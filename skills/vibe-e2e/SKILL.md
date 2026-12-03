@@ -78,7 +78,7 @@ Inspect browser console messages and network request logs across the entire test
 
 ## Step 4: Capture Visual and Video Evidence (`docs/evidence/`)
 
-Save clean `1280x720` artifacts under `docs/evidence/`:
+Save clean `1280x720` artifacts under `docs/evidence/` and maintain `docs/evidence/index.md` cataloging every file with relative Markdown links and concise descriptions (required for OKF subdirectory compliance):
 - `docs/evidence/01_landing.png`: Initial workspace / landing view in clean state.
 - `docs/evidence/02_agent_trace.png`: Active execution showing the visible Agent Activity / Tool-Call Trace panel.
 - `docs/evidence/03_workflow.png`: Primary domain workflow interaction (e.g., structured editing or HITL approval state).
@@ -94,9 +94,9 @@ ffmpeg -y -i docs/evidence/demo.mp4 -t 6 -vf "scale=960:-2:flags=lanczos" -movfl
 
 Terminate every frontend and backend server process started in Step 1 and confirm listening ports are released so no orphaned processes remain running in the workspace.
 
-## Step 6: Generate `docs/05_WALKTHROUGH.md` (and Optional Offline HTML)
+## Step 6: Generate `docs/05_WALKTHROUGH.md` (OKF Format + Optional Offline HTML)
 
-1. Write `docs/05_WALKTHROUGH.md` containing:
+1. Write `docs/05_WALKTHROUGH.md` in **Open Knowledge Format (OKF)**, beginning on line 1 with YAML frontmatter (`id: 05_WALKTHROUGH`, `type: walkthrough`, `name`, `description`, `inputs: [02_CUJ.md, 03_SPEC.md]`, `outputs: [evidence/index.md]`), containing:
    - **Verification Summary**: Timestamp, build/test status, `agents-cli eval run` score summary, `Console Errors: 0`, and `HTTP 5xx Responses: 0`.
    - **AC-by-AC Pass/Fail Table**: Columns for `AC ID`, `CUJ`, `Mode (Fixture/Live)`, `Assertion`, `Result`, and `Evidence File`.
    - **Embedded Screenshots**: Always use **repository-root-relative paths WITHOUT a leading slash** so images render cleanly in GitHub PRs and Markdown viewers:
@@ -105,10 +105,16 @@ Terminate every frontend and backend server process started in Step 1 and confir
      - `![Core Workflow](docs/evidence/03_workflow.png)`
      - `![Final Grounded Result](docs/evidence/04_result.png)`
      - Link to `docs/evidence/demo.mp4` (and optional highlight clip).
-2. **Optional Standalone Offline Report**: Run the bundled Markdown-to-HTML converter to generate a single-file offline `docs/05_WALKTHROUGH.html` with embedded media for judges:
+2. Update `docs/index.md` to reference `05_WALKTHROUGH.md` and `evidence/index.md`, append a verification entry to `docs/log.md`, and run OKF validation:
+
+```bash
+python3 "${PLUGIN_ROOT}/scripts/validate_okf.py" docs
+```
+
+3. **Optional Standalone Offline Report**: Run the bundled Markdown-to-HTML converter to generate a single-file offline `docs/05_WALKTHROUGH.html` with embedded media for judges:
 
 ```bash
 python3 "${PLUGIN_ROOT}/scripts/md2html.py" docs/05_WALKTHROUGH.md -o docs/05_WALKTHROUGH.html
 ```
 
-3. Proceed immediately to `/vibe-deck-html` to build, audit, and publish the 9-slide HTML pitch deck.
+4. Proceed immediately to `/vibe-deck-html` to build, audit, and publish the 9-slide HTML pitch deck.

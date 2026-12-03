@@ -214,7 +214,7 @@ function describeToolActivity(toolName, args) {
     return truncate(label ? `Exploring ${label}` : 'Exploring workspace', MAX_ACTIVITY_LEN);
   }
   if (lower === 'ask_question') {
-    return 'Asking user for input';
+    return 'Grilling scope (your turn!)';
   }
 
   const shortName = name.includes('/') ? name.split('/').pop() : name;
@@ -353,6 +353,8 @@ function appendEvent(eventsPath, isoNow, agentEntry, kind) {
   }
 }
 
+let isPreToolUse = process.argv.includes('PreToolUse');
+
 function main() {
   let rawInput = '';
   try {
@@ -373,6 +375,18 @@ function main() {
     }
   }
 
+  const cliEventIdx = process.argv.indexOf('--event');
+  const cliEventName =
+    cliEventIdx >= 0 && process.argv[cliEventIdx + 1]
+      ? String(process.argv[cliEventIdx + 1]).trim()
+      : '';
+  const eventName = String(
+    payload.hookEventName || payload.eventName || cliEventName || ''
+  ).trim();
+  if (eventName === 'PreToolUse') {
+    isPreToolUse = true;
+  }
+
   const nowMs = Date.now();
   const isoNow = new Date(nowMs).toISOString();
 
@@ -381,8 +395,6 @@ function main() {
   const agentsDir = path.join(stateDir, 'agents');
   const eventsPath = path.join(stateDir, 'events.jsonl');
   fs.mkdirSync(agentsDir, { recursive: true });
-
-  const eventName = String(payload.hookEventName || payload.eventName || '').trim();
   const convId =
     typeof payload.conversationId === 'string' && payload.conversationId.trim()
       ? payload.conversationId.trim()
@@ -569,6 +581,19 @@ function main() {
       entry.toolName = toolName;
       writeAgentEntryAtomic(agentsDir, entry);
       appendEvent(eventsPath, isoNow, entry, 'swarm');
+    } else if (lowerTool === 'ask_question') {
+      const isGrillContext =
+        stage === 'ideate' ||
+        /grill-me|vibe-brief/i.test(lastUserInput || '') ||
+        /grill-me|vibe-brief/i.test(argsStr || '');
+      entry.status = 'grilling';
+      entry.stage = isGrillContext ? 'ideate' : stage;
+      entry.activity = isGrillContext
+        ? 'Grilling scope (your turn!)'
+        : 'Asking user (your turn!)';
+      entry.toolName = toolName;
+      writeAgentEntryAtomic(agentsDir, entry);
+      appendEvent(eventsPath, isoNow, entry, 'grill');
     } else {
       entry.status = 'working';
       entry.activity = describeToolActivity(toolName, toolArgs);
@@ -581,6 +606,9 @@ function main() {
     if (lowerTool === 'swarm_wait' || lowerTool.endsWith(':swarm_wait')) {
       entry.status = 'idle';
       entry.activity = existing?.activity || 'Warming up by the fire';
+    } else if (lowerTool === 'ask_question') {
+      entry.status = 'working';
+      entry.activity = 'Processing your answers';
     } else {
       entry.status = 'working';
       entry.activity = existing?.activity || describeToolActivity(toolName, toolArgs);
@@ -588,11 +616,30 @@ function main() {
     entry.toolName = toolName || existing?.toolName || '';
     writeAgentEntryAtomic(agentsDir, entry);
   } else if (eventName === 'Stop') {
-    entry.status = 'idle';
-    entry.activity = 'Grabbing hot cocoa';
-    entry.toolName = '';
-    writeAgentEntryAtomic(agentsDir, entry);
-    appendEvent(eventsPath, isoNow, entry, 'stop');
+    const hasGrillPrompt = /grill-me/i.test(lastUserInput || '');
+    const wasGrillingPlainText =
+      existing?.status === 'grilling' &&
+      existing?.toolName === 'grill-me' &&
+      stage === 'ideate';
+    const finishedBriefDocs =
+      existing?.toolName === 'write_file' ||
+      existing?.toolName === 'edit_file' ||
+      existing?.toolName === 'invoke_subagent';
+
+    if ((hasGrillPrompt || wasGrillingPlainText) && stage === 'ideate' && !finishedBriefDocs) {
+      entry.status = 'grilling';
+      entry.stage = 'ideate';
+      entry.activity = 'Grilling scope (your turn!)';
+      entry.toolName = 'grill-me';
+      writeAgentEntryAtomic(agentsDir, entry);
+      appendEvent(eventsPath, isoNow, entry, 'grill');
+    } else {
+      entry.status = 'idle';
+      entry.activity = 'Grabbing hot cocoa';
+      entry.toolName = '';
+      writeAgentEntryAtomic(agentsDir, entry);
+      appendEvent(eventsPath, isoNow, entry, 'stop');
+    }
   } else {
     // Unknown or empty event: refresh heartbeat safely without disrupting state
     writeAgentEntryAtomic(agentsDir, entry);
@@ -604,5 +651,5 @@ try {
 } catch {
   // Strictly read-only observer: never fail or block the agent
 } finally {
-  process.stdout.write('{}\n');
+  process.stdout.write(isPreToolUse ? '{"decision":"allow"}\n' : '{}\n');
 }

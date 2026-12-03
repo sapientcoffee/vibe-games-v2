@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./scripts/log_stage_event.mjs",
+            "command": "node ./scripts/log_stage_event.mjs --event PreToolUse",
             "timeout": 5
           }
         ]

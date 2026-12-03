@@ -50,9 +50,19 @@ Inspect `docs/01_BRIEF.md`, `docs/02_CUJ.md`, any existing codebase files, and i
 
 # Output Format
 
-Return structured Markdown ready to embed directly into `docs/03_SPEC.md`:
+Return structured Open Knowledge Format (OKF) Markdown beginning on line 1 with YAML frontmatter (using strict relative paths without leading slashes), ready to embed directly into `docs/03_SPEC.md`:
 
 ```markdown
+---
+id: 03_SPEC
+type: spec
+name: Technical & Agent Architecture Specification
+description: Full-stack Gemini/ADK agent topology, typed tools, trace stream, HITL gates, fixtures, and eval plan.
+inputs:
+  - 01_BRIEF.md
+  - 02_CUJ.md
+---
+
 ## System & Agent Topology
 - Runtime choice and rationale (Python ADK via `agents-cli` vs FastAPI/Node)
 - Mermaid `flowchart LR` diagram showing Frontend (+ Agent Trace UI) -> API/ADK Layer -> Tools / Grounding / Fixture Layer

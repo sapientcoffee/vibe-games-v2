@@ -43,15 +43,20 @@ Once `/grill-me` answers are settled, spawn **2 to 3 parallel `cuj-researcher` s
 - **Researcher 2 (Agent Tools & Failure Modes)**: Tool boundaries, grounding sources, ambiguity handling, HITL gates, latency expectations, and failure recovery.
 - **Researcher 3 (Verifiable CUJs & Edge Cases)**: Concrete `AC1..ACN` test scenarios, accessibility states, and deterministic fixture datasets for reliable E2E checks.
 
-### 3. Write `docs/01_BRIEF.md`
-Synthesize the `/grill-me` decisions and researcher outputs into `docs/01_BRIEF.md`:
+### 3. Initialize OKF Bundle Root (`docs/index.md`, `docs/log.md`) and Write `docs/01_BRIEF.md`
+All generated documentation under `docs/` MUST follow **Open Knowledge Format (OKF)**:
+- Create `docs/index.md` starting on line 1 with YAML frontmatter (`id: <project-slug>`, `type: bundle`, `name`, `description`, `version: 1.0.0`, `stewards`, `tags`) followed by a concise overview and relative links to all bundle documents.
+- Create `docs/log.md` and append a dated changelog entry for Phase A (and for every subsequent revision).
+- If the app defines domain datasets, tables, metrics, computations, policies, joins, attesters, or skills, organize them into standard OKF subdirectories (`datasets/`, `tables/`, `metrics/`, `computations/`, `policies/`, `references/joins/<left>___<right>.md`, `attesters/`, `skills/`), each with a mandatory `index.md` catalog.
+
+Synthesize the `/grill-me` decisions and researcher outputs into `docs/01_BRIEF.md`, beginning on line 1 with OKF YAML frontmatter (`id: 01_BRIEF`, `type: brief`, `name`, `description`):
 - **Problem Statement**: Real-world pain point and why a standard CRUD app falls short without an embedded agent.
 - **Target User Persona**: Role, daily environment, inputs, and success criteria.
 - **Built-In Gemini / ADK Agent Capabilities**: Agent responsibilities, explicit tool list, grounding sources, structured outputs, and strict safety/HITL boundaries.
 - **Explicit Anti-Scope (Non-Goals)**: Bullet list of features deliberately excluded to protect the T-45m freeze cutline.
 
 ### 4. Write `docs/02_CUJ.md`
-Define **3 real-world Critical User Journeys (`CUJ-1`, `CUJ-2`, `CUJ-3`)** with numbered acceptance criteria (`AC1..ACN`):
+Define **3 real-world Critical User Journeys (`CUJ-1`, `CUJ-2`, `CUJ-3`)** with numbered acceptance criteria (`AC1..ACN`), beginning on line 1 with OKF YAML frontmatter (`id: 02_CUJ`, `type: cuj`, `name`, `description`, `inputs: [01_BRIEF.md]`):
 - Every AC must state the user trigger, expected UI state, expected visible **Agent Activity / Tool-Call Trace** update, and verification mode.
 - Cover **both**:
   - **Deterministic Fixture / Replay Mode**: Exact assertions on seeded data so automated E2E runs are 100% reproducible.
@@ -63,7 +68,7 @@ Define **3 real-world Critical User Journeys (`CUJ-1`, `CUJ-2`, `CUJ-3`)** with 
 During native `/plan`, invoke the **`agent-architect` subagent** (`model: pro`) to design the application's Gemini / ADK agent layer. Because `agent-architect` is intentionally read-only and restricts its tools to `read_file` and `search_web` (no directory listing), explicitly pass the exact workspace file paths to read (`docs/01_BRIEF.md`, `docs/02_CUJ.md`, and any relevant existing source or manifest files) along with `~/.agents/skills/google-agents-cli-workflow/SKILL.md` so it can leverage the installed official `google-agents-cli-*` skills alongside the bundled **`vibe-adk-agent`** skill for ADK project layout, typed tools, structured outputs, grounding, and `agents-cli eval` test sets.
 
 ### 2. Write `docs/03_SPEC.md`
-Document the full-stack technical contract concisely in `docs/03_SPEC.md`:
+Document the full-stack technical contract concisely in `docs/03_SPEC.md`, beginning on line 1 with OKF YAML frontmatter (`id: 03_SPEC`, `type: spec`, `name`, `description`, `inputs: [01_BRIEF.md, 02_CUJ.md]`):
 - **Architecture Diagram**: Mermaid diagram (`flowchart LR` or `flowchart TD`) showing Frontend UI, Agent Activity Trace panel, backend API, ADK/Gemini agent and tools, and dual-mode fixture layer.
 - **API & Streaming Contracts**: REST, SSE, or WebSocket endpoints with exact JSON request/response schemas and streaming event payloads.
 - **Agent Tool & Eval Specs**: Backend Gemini/ADK agent implementation anchored on the **`vibe-adk-agent`** skill (typed tool signatures, structured JSON outputs, grounding sources, HITL confirmation triggers, and `agents-cli eval` criteria scored on structured fields like tool calls, JSON schema, and citations rather than brittle prose checks).
@@ -76,7 +81,7 @@ Document the full-stack technical contract concisely in `docs/03_SPEC.md`:
   - Strict local Vite CORS passed explicitly to ADK `get_fast_api_app` or FastAPI `CORSMiddleware`: `allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"]` (never `"*"`).
 
 ### 3. Write `docs/04_SLICES.md` with Ready-to-Paste Prompts
-Break delivery into **3 to 4 vertical slices** and include copy-pasteable prompts designed for fresh chats:
+Break delivery into **3 to 4 vertical slices** in `docs/04_SLICES.md`, beginning on line 1 with OKF YAML frontmatter (`id: 04_SLICES`, `type: slices`, `name`, `description`, `inputs: [01_BRIEF.md, 02_CUJ.md, 03_SPEC.md]`), and include copy-pasteable prompts designed for fresh chats:
 
 - **Slice 1 (Walking Skeleton - Single Fresh-Chat `/goal` Prompt)**:
   Provide a complete ready-to-paste `/goal` prompt that builds:
@@ -94,4 +99,4 @@ Break delivery into **3 to 4 vertical slices** and include copy-pasteable prompt
 
 ## Completion Check
 
-Confirm all 4 documents exist (`docs/01_BRIEF.md`, `docs/02_CUJ.md`, `docs/03_SPEC.md`, `docs/04_SLICES.md`), contain zero hardcoded `MODEL_ID` values, include explicit `AC1..ACN` IDs, and remind the user of the **T-45m hard feature freeze cutline** before they open a fresh chat to paste the Slice 1 `/goal` prompt.
+Confirm all OKF bundle files exist (`docs/index.md`, `docs/log.md`, `docs/01_BRIEF.md`, `docs/02_CUJ.md`, `docs/03_SPEC.md`, `docs/04_SLICES.md`), update `docs/index.md` and append a Phase B entry to `docs/log.md`, verify `python3 "${PLUGIN_ROOT}/scripts/validate_okf.py" docs` passes with 0 errors, confirm zero hardcoded `MODEL_ID` values and explicit `AC1..ACN` IDs, and remind the user of the **T-45m hard feature freeze cutline** before they open a fresh chat to paste the Slice 1 `/goal` prompt.

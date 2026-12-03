@@ -29,10 +29,18 @@ When building or verifying a Vibe Games competition project (a real-world web ap
 
 ## Competition Workflow
 Combine native Antigravity commands with bundled Vibe Games skills in sequence:
-1. **Stage 1 (Scope)**: `/grill-me` + `/vibe-brief` -> `docs/01_BRIEF.md` and `docs/02_CUJ.md`.
+1. **Stage 1 (Scope)**: `/grill-me` + `/vibe-brief` -> `docs/index.md`, `docs/log.md`, `docs/01_BRIEF.md`, and `docs/02_CUJ.md`.
 2. **Stage 2 (Design)**: `/plan` + `/vibe-brief` -> `docs/03_SPEC.md` and `docs/04_SLICES.md`.
 3. **Stage 3 (Build)**: Slice 1 in `/goal` (walking skeleton, `/api/health`, fixture mode, live smoke call), then Slices 2 and 3 in `/swarm` with disjoint file ownership.
 4. **Stage 4 (Verify and Pitch)**: Enforce the T-45m hard feature freeze, then run `/vibe-e2e` -> `/vibe-deck-html` -> publish `docs/` to GitHub Pages (`main:/docs`).
+
+## Open Knowledge Format (OKF) Outputs
+All generated documentation, reports, and knowledge artifacts under `docs/` MUST conform to Open Knowledge Format (OKF) as a self-contained bundle:
+- **Mandatory Root Files**: Maintain `docs/index.md` (`type: bundle`, `id`, `name`, `description`, `version`, `stewards`, `tags`) and chronological `docs/log.md` (append an entry for every creation, revision, or deprecation).
+- **YAML Frontmatter Integrity**: Every Markdown output file (`docs/01_BRIEF.md`, `docs/02_CUJ.md`, `docs/03_SPEC.md`, `docs/04_SLICES.md`, `docs/05_WALKTHROUGH.md`, and any domain entity files) MUST begin on line 1 with `---`-delimited YAML frontmatter containing `id` (matching the filename stem exactly, e.g. `id: 01_BRIEF` in `01_BRIEF.md`), `type`, `name`, and `description`.
+- **Mandatory Subdirectory Indexing**: Every subdirectory under `docs/` that contains files (including `docs/evidence/`, `docs/deck/`, `docs/deck/assets/`, and any OKF domain subdirectories such as `datasets/`, `tables/`, `metrics/`, `computations/`, `policies/`, `references/joins/`, `attesters/`, `skills/`) MUST contain an `index.md` catalog listing all members with relative Markdown links and concise descriptions.
+- **Strict Relative Linking & Join Naming**: All cross-document references (`related_tables`, `inputs`, `outputs`, `foreign_key`, `left_table`, `right_table`, and Markdown links/media) MUST use relative paths without leading slashes. Relational join files in `references/joins/` MUST use the `<left>___<right>.md` triple-underscore convention.
+- **OKF Validation Gate**: Validate the `docs/` bundle with `python3 "${PLUGIN_ROOT}/scripts/validate_okf.py" docs` and resolve all errors before finishing any documentation or release stage.
 
 ## Zero-Error Release Bar
 Before cutting the pitch deck or submitting the project, confirm all release gates pass:
@@ -40,6 +48,7 @@ Before cutting the pitch deck or submitting the project, confirm all release gat
 - Unit, API, and `agents-cli eval run` suites pass on structured assertions.
 - All CUJs in `docs/02_CUJ.md` pass via `vibe_browser` with **0 browser console errors** and **0 HTTP 5xx responses**.
 - Evidence (`docs/evidence/*.png`, `docs/evidence/demo.mp4`) and `docs/deck/index.html` render cleanly at `1280x720` with zero overflow.
+- All `docs/` outputs pass `python3 "${PLUGIN_ROOT}/scripts/validate_okf.py" docs` with **0 errors** (valid YAML frontmatter, filename-matched `id`, subdirectory `index.md` catalogs, relative links, and updated `docs/log.md`).
 - Visually audit all 9 rendered pitch deck PNGs with `deck-auditor` and fix any contrast, clipping, or overlap issues before pushing.
 - Publish the final deck and verified evidence via GitHub Pages (`main:/docs`) and confirm keyboard (`ArrowRight`, `ArrowLeft`, `S`, `G`) and hash (`#slide-1`..`#slide-9`) navigation.
 - Keep git history clean with atomic commits per verified slice and zero untracked temporary files.

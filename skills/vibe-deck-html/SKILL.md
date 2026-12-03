@@ -70,13 +70,20 @@ Also update every slide's `<aside class="speaker-notes">` with crisp 20-to-30-se
 3. For any slide marked `NEEDS_FIX`, apply targeted HTML/CSS/copy fixes in `docs/deck/index.html`, re-capture the affected slide(s) at `1280x720` via `vibe_browser`, and re-run `deck-auditor` until all 9 slides pass with zero defects.
 4. Remove the temporary `/tmp/vibe-deck-audit/` folder once all 9 slides pass.
 
-## Step 5: Publish to GitHub Pages (`main:/docs`)
+## Step 5: Validate OKF Bundle and Publish to GitHub Pages (`main:/docs`)
 
-Stage and push the deck and competition docs, then enable GitHub Pages serving from branch `main`, folder `/docs`:
+1. Keep the `docs/` OKF bundle valid by adding `docs/deck/index.md` and `docs/deck/assets/index.md` catalogs (listing `index.html` and copied media assets with relative links), updating `docs/index.md`, and appending a release entry to `docs/log.md`.
+2. Run OKF validation and confirm 0 errors:
 
 ```bash
-git add docs/deck docs/01_BRIEF.md docs/02_CUJ.md docs/03_SPEC.md docs/04_SLICES.md docs/05_WALKTHROUGH.md docs/evidence
-git commit -m "docs: add verified E2E walkthrough and HTML pitch deck"
+python3 "${PLUGIN_ROOT}/scripts/validate_okf.py" docs
+```
+
+3. Stage and push the OKF bundle, deck, and competition docs, then enable GitHub Pages serving from branch `main`, folder `/docs`:
+
+```bash
+git add docs/index.md docs/log.md docs/deck docs/01_BRIEF.md docs/02_CUJ.md docs/03_SPEC.md docs/04_SLICES.md docs/05_WALKTHROUGH.md docs/evidence
+git commit -m "docs: add OKF-validated E2E walkthrough and HTML pitch deck"
 git push origin main
 ```
 

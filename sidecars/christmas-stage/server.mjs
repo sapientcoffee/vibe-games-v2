@@ -10,6 +10,7 @@ const __dirname = path.dirname(__filename);
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4321;
 const IDLE_TIMEOUT_MS = 25000;
+const GRILL_IDLE_TIMEOUT_MS = 600000;
 const STALE_TTL_MS = 7200000;
 
 const STAGES = [
@@ -22,8 +23,8 @@ const STAGES = [
 
 const VALID_STAGES = new Set(STAGES.map((s) => s.id));
 const VALID_ROLES = new Set(['coordinator', 'worker', 'subagent', 'agent']);
-const VALID_STATUSES = new Set(['working', 'idle', 'done']);
-const VALID_KINDS = new Set(['tool', 'board', 'subagent', 'swarm', 'stop']);
+const VALID_STATUSES = new Set(['working', 'grilling', 'idle', 'done']);
+const VALID_KINDS = new Set(['tool', 'board', 'subagent', 'swarm', 'grill', 'stop']);
 
 const STANDBY_ROSTER = [
   {
@@ -637,10 +638,11 @@ function buildStateResponse(requestedConv) {
       const role = normalizeRole(raw.role, rawName);
       let status = typeof raw.status === 'string' && VALID_STATUSES.has(raw.status) ? raw.status : 'idle';
       let activity = sanitizeText(raw.activity || '', 48);
-      const isFresh = lastSeenMs > 0 && nowMs - lastSeenMs <= IDLE_TIMEOUT_MS;
+      const timeoutMs = status === 'grilling' ? GRILL_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS;
+      const isFresh = lastSeenMs > 0 && nowMs - lastSeenMs <= timeoutMs;
 
       if (lastSeenMs > 0 && !isFresh) {
-        if (status === 'working') {
+        if (status === 'working' || status === 'grilling') {
           status = 'idle';
           activity = 'Warming up by the fire';
         } else if (status !== 'done') {
@@ -649,7 +651,12 @@ function buildStateResponse(requestedConv) {
       }
 
       if (!activity) {
-        activity = status === 'working' ? 'Working on stage' : 'Warming up by the fire';
+        activity =
+          status === 'grilling'
+            ? 'Grilling scope (your turn!)'
+            : status === 'working'
+              ? 'Working on stage'
+              : 'Warming up by the fire';
       }
 
       const stage =
@@ -761,7 +768,9 @@ function buildStateResponse(requestedConv) {
       const latestPost = latestPostByAgent.get(memberKey) || null;
 
       let status;
-      if (wakeMode === 'working') {
+      if (matchedTel && matchedTel._isFresh && matchedTel.status === 'grilling') {
+        status = 'grilling';
+      } else if (wakeMode === 'working') {
         status = 'working';
       } else if (wakeMode === 'mentions' || wakeMode === 'any') {
         status = 'idle';
@@ -913,7 +922,7 @@ function buildStateResponse(requestedConv) {
 
   let currentStage = null;
   const workingLive = liveAgents
-    .filter((a) => a.status === 'working')
+    .filter((a) => a.status === 'working' || a.status === 'grilling')
     .sort((a, b) => b.lastSeenMs - a.lastSeenMs);
 
   if (workingLive.length > 0) {

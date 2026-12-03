@@ -42,9 +42,18 @@ Audit every single slide against all 6 criteria:
 
 # Output Format
 
-Return concise Markdown using this exact format:
+Return concise Open Knowledge Format (OKF) Markdown beginning on line 1 with YAML frontmatter and using strict relative paths (no leading slashes):
 
 ```markdown
+---
+id: deck-audit-report
+type: audit-report
+name: Pitch Deck Visual Audit Report
+description: Per-slide 1280x720 visual QA scorecard and actionable CSS/HTML patch instructions.
+inputs:
+  - deck/index.md
+---
+
 ## Deck Audit Summary
 - **Overall Status**: `ALL_PASS` | `NEEDS_FIX`
 - **Slides Audited**: `9 / 9`

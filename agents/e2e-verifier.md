@@ -74,9 +74,21 @@ Validate every Acceptance Criterion (`AC1..ACN`) from `docs/02_CUJ.md`, enforce 
 
 # Output Format
 
-Return a structured Markdown verification report containing:
+Return a structured Open Knowledge Format (OKF) Markdown verification report beginning on line 1 with YAML frontmatter (using strict relative paths without leading slashes):
 
 ```markdown
+---
+id: 05_WALKTHROUGH
+type: walkthrough
+name: E2E Verification & Walkthrough Report
+description: Build, unit/API test, ADK eval, and headless browser CUJ verification results with visual evidence.
+inputs:
+  - 02_CUJ.md
+  - 03_SPEC.md
+outputs:
+  - evidence/index.md
+---
+
 ## Overall Verdict
 **Status**: `PASS` | `FAIL`
 **Summary**: <1-sentence factual outcome>
@@ -102,6 +114,7 @@ Return a structured Markdown verification report containing:
 | AC2 | CUJ 1 | Live | PASS | <live stream gate + trace observation> |
 
 ## Captured Evidence Artifacts
+- `docs/evidence/index.md` (<bytes>)
 - `docs/evidence/01_landing.png` (<bytes>)
 - `docs/evidence/02_agent_trace.png` (<bytes>)
 - `docs/evidence/03_workflow.png` (<bytes>)

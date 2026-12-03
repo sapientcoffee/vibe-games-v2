@@ -42,9 +42,18 @@ Given a problem space, target user persona, or workflow slice from the parent ag
 
 # Output Format
 
-Return concise Markdown using this exact structure:
+Return concise Open Knowledge Format (OKF) Markdown beginning on line 1 with YAML frontmatter and using strict relative links (no leading slashes):
 
 ```markdown
+---
+id: cuj-research-<focus-slug>
+type: cuj-research
+name: CUJ Research - <Focus Area>
+description: Domain workflow friction, agent failure modes, and measurable AC1..ACN acceptance criteria.
+inputs:
+  - 01_BRIEF.md
+---
+
 ## Domain Pain Points
 - <Concrete workflow friction 1 with real-world impact>
 - <Concrete workflow friction 2 with real-world impact>
