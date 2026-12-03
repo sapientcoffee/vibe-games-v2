@@ -1,0 +1,22 @@
+{
+  "name": "vibe-games-v2",
+  "displayName": "Vibe Games Studio",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Runs a time-boxed Vibe Games competition to build a real-world web application with built-in Gemini and ADK AI agent capabilities, automated E2E verification, and a GitHub Pages HTML pitch deck.",
+  "logo": "assets/logo.svg",
+  "keywords": [
+    "vibe-games",
+    "competition",
+    "gemini",
+    "adk",
+    "agents-cli",
+    "e2e",
+    "pitch-deck"
+  ],
+  "suggestedPrompts": [
+    "Bootstrap my Vibe Games toolchain and verify agents-cli, skills, and vibe_browser with /vibe-bootstrap",
+    "Scope a new real-world agentic web app using /grill-me and /vibe-brief",
+    "Run end-to-end CUJ verification with /vibe-e2e and build the GitHub Pages HTML pitch deck with /vibe-deck-html"
+  ]
+}

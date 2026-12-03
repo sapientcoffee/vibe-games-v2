@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Vibe Games Studio logo">
+  <defs>
+    <linearGradient id="bg-grad" x1="28" y1="28" x2="228" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#0B253A"/>
+    </linearGradient>
+    <linearGradient id="border-grad" x1="28" y1="28" x2="228" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="50%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="v-grad" x1="64" y1="74" x2="192" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="52%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="spark-grad" x1="128" y1="52" x2="128" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#67E8F9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded squircle badge inside ~10% transparent margin (28..228) -->
+  <rect x="28" y="28" width="200" height="200" rx="46" fill="url(#bg-grad)" stroke="url(#border-grad)" stroke-width="4"/>
+
+  <!-- Subtle agent orbit ring -->
+  <circle cx="128" cy="128" r="68" fill="none" stroke="#38BDF8" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="8 8"/>
+
+  <!-- Interconnecting agent trace lines -->
+  <path d="M74 88 L128 184 L182 88" fill="none" stroke="url(#v-grad)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M74 88 L128 184 L182 88" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Stylized AI spark above the V apex -->
+  <path d="M128 54 L136 74 L156 82 L136 90 L128 110 L120 90 L100 82 L120 74 Z" fill="url(#spark-grad)"/>
+
+  <!-- Three high-contrast agent nodes at the V vertices -->
+  <circle cx="74" cy="88" r="13" fill="#818CF8" stroke="#0F172A" stroke-width="4"/>
+  <circle cx="182" cy="88" r="13" fill="#34D399" stroke="#0F172A" stroke-width="4"/>
+  <circle cx="128" cy="184" r="14" fill="#22D3EE" stroke="#0F172A" stroke-width="4"/>
+  <circle cx="128" cy="184" r="5" fill="#F8FAFC"/>
+</svg>

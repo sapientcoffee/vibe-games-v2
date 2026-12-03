@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vibe Games Christmas Stage</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar" aria-label="Christmas Stage Controls">
+      <div class="top-bar-row top-bar-main">
+        <div class="brand-group">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <polygon points="12,2 14.3,7.2 19.8,7.6 15.6,11.1 17,16.5 12,13.5 7,16.5 8.4,11.1 4.2,7.6 9.7,7.2" fill="#fbbf24"/>
+              <path d="M12 13.5L6.5 21H17.5L12 13.5Z" fill="#22c55e"/>
+              <rect x="10.8" y="20.5" width="2.4" height="2.2" rx="0.6" fill="#92400e"/>
+            </svg>
+          </span>
+          <h1 class="stage-title">Vibe Games Christmas Stage</h1>
+          <span class="mode-badge mode-standby" id="mode-badge" title="Connection state">STANDBY</span>
+          <span class="swarm-tag" id="swarm-tag" hidden></span>
+        </div>
+
+        <div class="controls-group">
+          <span class="counter-pill" id="stage-counter" aria-live="polite">0 on stage | 5 in coffee shop</span>
+          <div class="toggle-group" role="group" aria-label="Stage toggles">
+            <button type="button" class="toggle-btn" id="btn-demo" aria-pressed="false" title="Run 45-second choreographed showcase">
+              <span class="toggle-dot" aria-hidden="true"></span>
+              <span class="btn-label">Demo Mode</span>
+            </button>
+            <button type="button" class="toggle-btn is-active" id="btn-standby" aria-pressed="true" title="Show standby crew by the fireplace">
+              <span class="toggle-dot" aria-hidden="true"></span>
+              <span class="btn-label">Show Standby Crew</span>
+            </button>
+            <button type="button" class="toggle-btn is-active" id="btn-snow" aria-pressed="true" title="Toggle falling snow">
+              <span class="toggle-dot" aria-hidden="true"></span>
+              <span class="btn-label">Snow</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="top-bar-row stage-pills" id="stage-pills" aria-label="Competition stages">
+        <div class="stage-pill is-active" data-stage="ideate">
+          <span class="pill-idx">1</span>
+          <span class="pill-name">Ideate</span>
+        </div>
+        <div class="stage-pill" data-stage="plan">
+          <span class="pill-idx">2</span>
+          <span class="pill-name">Plan</span>
+        </div>
+        <div class="stage-pill" data-stage="build">
+          <span class="pill-idx">3</span>
+          <span class="pill-name">Build</span>
+        </div>
+        <div class="stage-pill" data-stage="e2e">
+          <span class="pill-idx">4</span>
+          <span class="pill-name">E2E</span>
+        </div>
+        <div class="stage-pill" data-stage="deck">
+          <span class="pill-idx">5</span>
+          <span class="pill-name">Deck</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="stage-viewport" id="stage-viewport">
+      <canvas id="stage-canvas" aria-label="Animated Christmas Workshop Stage and Cocoa and Code Fireplace Coffee Shop"></canvas>
+
+      <aside class="inspect-drawer" id="inspect-drawer" hidden role="dialog" aria-label="Agent Details">
+        <div class="drawer-header">
+          <div class="drawer-identity">
+            <span class="drawer-avatar" id="drawer-avatar" aria-hidden="true"></span>
+            <div class="drawer-titles">
+              <h2 class="drawer-name" id="drawer-name">@coordinator</h2>
+              <div class="drawer-submeta">
+                <span class="meta-chip" id="drawer-role">coordinator</span>
+                <span class="meta-model" id="drawer-model"></span>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="drawer-close" id="drawer-close" aria-label="Close inspector">&times;</button>
+        </div>
+
+        <div class="drawer-badges">
+          <span class="status-pill" id="drawer-status">By the Fire</span>
+          <span class="stage-chip" id="drawer-stage">Stage: Ideate</span>
+        </div>
+
+        <div class="drawer-activity-box">
+          <div class="activity-label">Current Activity</div>
+          <p class="activity-text" id="drawer-activity">Warming up by the hearth</p>
+          <div class="activity-tool" id="drawer-tool" hidden></div>
+        </div>
+
+        <div class="drawer-actions">
+          <button type="button" class="open-conv-btn" id="btn-open-conv" hidden>Open Conversation</button>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="live-ticker" aria-live="polite">
+      <span class="ticker-pulse" id="ticker-pulse" aria-hidden="true"></span>
+      <span class="ticker-stage-badge" id="ticker-stage">IDEATE</span>
+      <span class="ticker-agent" id="ticker-agent">@coordinator</span>
+      <span class="ticker-text" id="ticker-text">Warming up by the fireplace in Cocoa &amp; Code...</span>
+      <span class="ticker-time" id="ticker-time">--:--:--</span>
+    </footer>
+  </div>
+
+  <script defer src="./stage.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+{
+  "vibe-env-check": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./scripts/check_env.sh",
+        "timeout": 10
+      }
+    ]
+  },
+  "christmas-stage-telemetry": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./scripts/log_stage_event.mjs",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/log_stage_event.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/log_stage_event.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/log_stage_event.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
