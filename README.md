@@ -2,7 +2,7 @@
 
 An Antigravity (AGY) plugin for running time-boxed Vibe Games competitions where teams design, build, verify, and pitch **real-world web applications with built-in Gemini and ADK AI agent capabilities** (not video games).
 
-Vibe Games Studio amplifies native Antigravity commands (`/plan`, `/goal`, `/swarm`) rather than replacing them, works consistently across **Antigravity 2.0 Hub** and the **`agy` CLI**, keeps all subagents aligned to your active chat model via `model: inherit`, and ships with a live 2D **Christmas Stage** UI sidecar that visualizes every active agent, subagent, and swarm worker in real time.
+Vibe Games Studio amplifies native Antigravity primitives (`run_workflow`, `/plan`, `/goal`, `/swarm`) rather than replacing them, works consistently across **Antigravity 2.0 Hub** and the **`agy` CLI**, keeps all workflow and subagent specialists aligned to your active chat model via `model: inherit`, and ships with a live 2D **Christmas Stage** UI sidecar that visualizes every active agent, subagent, workflow specialist, and swarm worker in real time.
 
 ## 1. One-Time Machine Setup (Before Event Day)
 
@@ -84,9 +84,23 @@ Complete these four quick actions before the timer starts:
 
 ## 3. 30-Minute Sprint Playbook (Default `sprint` Mode, ~20 to 23m Target)
 
-Use fresh chats between phases to keep context crisp and fast.
+### Option A (Recommended): `/vibe-sprint <app idea>` (1-Chat Hands-Free Autopilot)
 
-### Phase 1: Brief, CUJs, Contract Spec, and 2-Slice Plan (~3 to 4m)
+Run an entire 30-minute Vibe Games sprint from **one single chat** with zero copy-paste handoffs between windows, powered by Antigravity's native `run_workflow` tool (`scripts/vibe_sprint_workflow.py`):
+
+1. **Open ONE chat** in Antigravity Hub on your target repo with your primary flagship model set to **Medium** effort, **Turbo** enabled, and the **Christmas Stage** panel open.
+2. **Run `/vibe-sprint <your real-world app idea>`** and reply `"accept defaults"` (or tweak 1 to 2 items) to the single batched 5-decision card:
+   ```text
+   /vibe-sprint <describe your real-world agentic web app idea in 2 to 3 sentences>
+   ```
+3. **Hands off the keyboard**: Python deterministically drives all 5 phases while the live Hub workflow card ticks through **1. Research & Spec**, **2. Slice 1 - Walking Skeleton**, **3. Slice 2 - Parallel Build**, **4. Unified E2E Verification** (with automatic self-healing fix retry), and **5. Pitch Deck & Visual Audit** (with automatic `deck-auditor` fix retry), finishing with a built-in per-phase wall-clock benchmark table and local preview links (`docs/deck/index.html` and `docs/05_WALKTHROUGH.html`).
+   - **Live demo tip**: Click any running agent card on the Hub workflow view (`CUJ Researcher - Domain & Personas`, `Backend Engineer`, `Frontend UI Engineer`, `E2E Verifier`, `Deck Auditor`) to show attendees live thoughts and tool calls in the right-hand panel while the Christmas Stage animates every specialist concurrently.
+
+### Option B: Manual / Phase-by-Phase & Swarm Board Mode
+
+Use the standalone skills below when you want manual phase control between fresh chats or want to specifically showcase the interactive `/swarm` message board UI:
+
+#### Phase 1: Brief, CUJs, Contract Spec, and 2-Slice Plan (~3 to 4m)
 
 In Chat 1, run:
 
@@ -98,7 +112,7 @@ In Chat 1, run:
 - Reply `accept defaults` (or tweak 1 to 2 numbered items) in a single turn.
 - Parallel `cuj-researcher` + `agent-architect` (`model: inherit`) synthesize `docs/01_BRIEF.md`, `docs/02_CUJ.md`, `docs/03_SPEC.md` (<=120-line contract-only spec), and `docs/04_SLICES.md` (2 vertical slices) in one continuous pass, validate OKF, commit `docs/`, and print your ready-to-paste Slice 1 prompt (no separate `/plan` step).
 
-### Phase 2: Slice 1 Walking Skeleton (~7 to 8m)
+#### Phase 2: Slice 1 Walking Skeleton (~7 to 8m)
 
 Open **Fresh Chat 2** and paste the Slice 1 `/goal` prompt from Phase 1:
 
@@ -106,7 +120,7 @@ Open **Fresh Chat 2** and paste the Slice 1 `/goal` prompt from Phase 1:
 /goal Implement Slice 1 from docs/04_SLICES.md and docs/03_SPEC.md: backend/ + frontend/ walking skeleton, inline SVG favicon in frontend/index.html, auto-seeded gitignored backend/.env when host credentials exist, GET /api/health with live_ready + provider, strict Vite CORS, M3 shell with Agent Activity Trace + AC9 error banner, live Gemini smoke test, prefix-safe builds/tests, and clean commit.
 ```
 
-### Phase 3: Slice 2 Features + Unified Playwright `/vibe-e2e` (~7 to 8m)
+#### Phase 3: Slice 2 Features + Unified Playwright `/vibe-e2e` (~7 to 8m)
 
 Open **Fresh Chat 3** and paste the Slice 2 `/swarm` prompt from `docs/04_SLICES.md`:
 
@@ -114,7 +128,7 @@ Open **Fresh Chat 3** and paste the Slice 2 `/swarm` prompt from `docs/04_SLICES
 /swarm Implement Slice 2 from docs/04_SLICES.md: call swarm(action="models") first; spawn parallel agent-backend (backend/) and frontend-ui (frontend/) on coordinator's inherited model (skip monitor worker); then run verifier (same-family Low effort if listed, else inherit) executing /vibe-e2e once via run_local_tests.py --e2e-cmd directly into docs/evidence/ (0 console errors, 0 HTTP 5xx, Fixture + AC8 Live Mode, 01..05.png, demo.mp4, docs/05_WALKTHROUGH.md and .html), validate OKF, and commit cleanly.
 ```
 
-### Phase 4: 9-Slide HTML Pitch Deck + GitHub Pages (~2.5 to 3m)
+#### Phase 4: 9-Slide HTML Pitch Deck + GitHub Pages (~2.5 to 3m)
 
 Open **Fresh Chat 4** and run:
 
@@ -206,6 +220,7 @@ node sidecars/christmas-stage/server.mjs --project /path/to/my-vibe-app
 #### Competition Workflow Skills (`skills/vibe-*`)
 | Skill | Role in the Competition |
 | :--- | :--- |
+| `vibe-sprint` | Single-chat, hands-free 30-minute sprint autopilot powered by native `run_workflow` (`scripts/vibe_sprint_workflow.py`): 1 batched 5-decision card, then deterministic execution across Phases 1 to 5 with parallel fan-outs, self-healing E2E and visual-audit retries, and per-phase timing benchmarks. |
 | `vibe-bootstrap` | Verifies `node`, `uv`, `agents-cli`, the 7 official ADK skills, Chrome/Chromium, Playwright, `vibe_browser` MCP, `gh auth status`, and Gemini/Vertex credentials. |
 | `vibe-brief` | Runs a 1-turn batched 5-decision card and produces OKF `docs/01_BRIEF.md` through `docs/04_SLICES.md` in either default 30-min `sprint` mode (2 slices, zero `/plan` overlap) or 2 to 3h `full` mode (3 slices). |
 | `vibe-e2e` | Runs clean build, unit/API tests, `agents-cli eval run`, fast single-script Playwright CUJ verification via `scripts/run_local_tests.py --e2e-cmd` (with hardened `vibe_browser` fallback), screenshot capture, `docs/evidence/demo.mp4`, and `docs/05_WALKTHROUGH.{md,html}`. |
@@ -222,6 +237,7 @@ node sidecars/christmas-stage/server.mjs --project /path/to/my-vibe-app
 #### Native Utility Scripts (`scripts/`)
 | Script | Purpose |
 | :--- | :--- |
+| `scripts/vibe_sprint_workflow.py` | Deterministic 5-phase `run_workflow` orchestrator invoked by `/vibe-sprint`, coordinating parallel research, spec authoring, Slice 1, parallel Slice 2, self-healing Playwright E2E, audited 9-slide HTML pitch deck, and wall-clock benchmarks. |
 | `scripts/ensure_agents_cli.sh` | Idempotently installs or verifies `node`/`npx`, `uv`/`uvx`, `agents-cli` (`google-agents-cli`), and all 7 official `google-agents-cli-*` skills. |
 | `scripts/run_local_tests.py` | Local full-stack E2E harness (`--pre-cmd`, `--e2e-cmd`) that boots backend + frontend, waits for `/api/health`, runs Playwright/CUJ checks, and tears down servers cleanly. |
 | `scripts/capture_deck.mjs` | Zero-dependency Node 22+ CDP script that captures all 9 slides at `1280x720` in ~4s and audits console errors, media loads, and `S`/`G`/`Escape` overlays. |

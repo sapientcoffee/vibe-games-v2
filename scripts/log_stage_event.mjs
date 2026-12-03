@@ -47,6 +47,7 @@ const PLAN_KEYWORDS = [
 const IDEATE_KEYWORDS = [
   'grill-me',
   'vibe-brief',
+  'vibe-sprint',
   'cuj-researcher',
   '01_brief',
   '02_cuj',
@@ -394,6 +395,10 @@ function describeToolActivity(toolName, args) {
   if (lower === 'ask_question') {
     return 'Grilling scope (your turn!)';
   }
+  if (lower === 'run_workflow') {
+    const desc = String(args.Description || args.description || '').trim();
+    return truncate(desc || 'Running sprint workflow', MAX_ACTIVITY_LEN);
+  }
 
   const shortName = name.includes('/') ? name.split('/').pop() : name;
   return truncate(shortName ? `Running ${shortName}` : 'Working on task', MAX_ACTIVITY_LEN);
@@ -407,11 +412,50 @@ function slugify(input) {
   return slug || 'subagent';
 }
 
+const VIBE_ROLE_TAG_RE = /^\s*\[vibe-role:\s*([a-z0-9][a-z0-9 _-]{1,32})\]\s*/i;
+
+function extractVibeRoleTag(lastUserInput) {
+  const match = String(lastUserInput || '').match(VIBE_ROLE_TAG_RE);
+  if (!match || !match[1]) return '';
+  return slugify(match[1]);
+}
+
+function stripVibeRoleTag(text) {
+  return String(text || '').replace(VIBE_ROLE_TAG_RE, '').trim();
+}
+
+function inferStageFromRoleTag(roleSlug) {
+  if (!roleSlug) return null;
+  if (Object.prototype.hasOwnProperty.call(SUBAGENT_STAGE_MAP, roleSlug)) {
+    return SUBAGENT_STAGE_MAP[roleSlug];
+  }
+  if (roleSlug.includes('cuj') || roleSlug.includes('brief') || roleSlug.includes('research')) {
+    return 'ideate';
+  }
+  if (roleSlug.includes('arch') || roleSlug.includes('spec') || roleSlug.includes('plan')) {
+    return 'plan';
+  }
+  if (roleSlug.includes('e2e') || roleSlug.includes('verif')) return 'e2e';
+  if (roleSlug.includes('deck') || roleSlug.includes('audit')) return 'deck';
+  return 'build';
+}
+
 function inferAgentIdentity(payload, existing, id, rootId) {
   const explicitName =
     typeof payload.agentName === 'string' && payload.agentName.trim()
       ? payload.agentName.trim()
       : '';
+  const vibeRoleTag = extractVibeRoleTag(payload.lastUserInput);
+
+  if (vibeRoleTag) {
+    const isSubagent =
+      Object.prototype.hasOwnProperty.call(SUBAGENT_STAGE_MAP, vibeRoleTag) ||
+      vibeRoleTag.startsWith('cuj-');
+    return {
+      name: vibeRoleTag,
+      role: isSubagent ? 'subagent' : 'worker',
+    };
+  }
 
   if (existing && existing.name) {
     return {
@@ -704,12 +748,13 @@ function main() {
   }
 
   const isBrandNewStart = !existing && eventName === 'SessionStart';
+  const vibeRoleStage = inferStageFromRoleTag(extractVibeRoleTag(lastUserInput));
   const stage = inferStage({
     toolName,
     toolArgs,
     argsStr,
-    lastUserInput,
-    prevStage: existing?.stage,
+    lastUserInput: stripVibeRoleTag(lastUserInput),
+    prevStage: !toolName && vibeRoleStage ? vibeRoleStage : existing?.stage || vibeRoleStage,
     isBrandNewStart,
   });
 
@@ -757,10 +802,11 @@ function main() {
     entry.status = 'working';
     entry.inFlightTool = '';
     entry.inFlightSinceMs = 0;
+    const cleanUserInput = stripVibeRoleTag(lastUserInput);
     if (existing?.focus) {
       entry.activity = truncate(existing.focus, MAX_ACTIVITY_LEN);
-    } else if (lastUserInput && lastUserInput.trim()) {
-      entry.activity = truncate(lastUserInput, MAX_ACTIVITY_LEN);
+    } else if (cleanUserInput) {
+      entry.activity = truncate(cleanUserInput, MAX_ACTIVITY_LEN);
     } else {
       entry.activity = existing?.activity && existing.status === 'working'
         ? existing.activity
@@ -958,8 +1004,8 @@ function main() {
     } else if (lowerTool === 'ask_question') {
       const isGrillContext =
         stage === 'ideate' ||
-        /grill-me|vibe-brief/i.test(lastUserInput || '') ||
-        /grill-me|vibe-brief/i.test(argsStr || '');
+        /grill-me|vibe-brief|vibe-sprint/i.test(lastUserInput || '') ||
+        /grill-me|vibe-brief|vibe-sprint/i.test(argsStr || '');
       entry.status = 'grilling';
       entry.stage = isGrillContext ? 'ideate' : stage;
       entry.activity = isGrillContext

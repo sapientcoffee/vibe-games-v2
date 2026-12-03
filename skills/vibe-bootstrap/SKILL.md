@@ -82,5 +82,6 @@ Then display this **5-Minute Pre-Flight Checklist (Right Before the Clock Starts
 - [ ] **Configure Antigravity Hub once**: Open the target repo in Antigravity Hub, select your primary flagship model at **Medium** effort, and enable **Turbo** mode. (`model: inherit` keeps all 4 subagents on your active model automatically, and Slice 2 `/swarm` handles worker effort pinning automatically, so you never need to touch the model picker mid-sprint.)
 - [ ] **Open Christmas Stage**: Toggle the **Christmas Stage** plugin side panel in Antigravity Hub for live audience viewing.
 - [ ] **Start the clock**:
-  - **30-Minute Sprint (`sprint` mode, default)**: Run `/vibe-brief <your real-world app idea>` and reply `"accept defaults"` (or tweak 1 to 2 items) on the single batched decision card.
+  - **30-Minute Sprint Autopilot (Recommended, 1-chat hands-free)**: Run `/vibe-sprint <your real-world app idea>` and reply `"accept defaults"` (or tweak 1 to 2 items) on the single batched 5-decision card; `run_workflow` then executes Phases 1 to 5 end to end with live agent cards and timing benchmarks.
+  - **Manual / Swarm Board Sprint Mode**: Run `/vibe-brief <your real-world app idea>`, then step manually through `/goal`, `/swarm`, `/vibe-e2e`, and `/vibe-deck-html`.
   - **2 to 3-Hour Competition (`full` mode)**: Run `/vibe-brief full <your real-world app idea>`, then `/plan` after Phase A.
