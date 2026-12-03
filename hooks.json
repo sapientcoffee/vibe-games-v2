@@ -12,7 +12,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "node ./scripts/log_stage_event.mjs",
+        "command": "node ./scripts/log_stage_event.mjs --event SessionStart",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./scripts/log_stage_event.mjs --event PreInvocation",
         "timeout": 5
       }
     ],
@@ -34,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./scripts/log_stage_event.mjs",
+            "command": "node ./scripts/log_stage_event.mjs --event PostToolUse",
             "timeout": 5
           }
         ]
@@ -43,7 +50,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "node ./scripts/log_stage_event.mjs",
+        "command": "node ./scripts/log_stage_event.mjs --event Stop",
         "timeout": 5
       }
     ]

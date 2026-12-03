@@ -95,6 +95,12 @@
   const ctx = canvas.getContext('2d');
 
   const modeBadgeEl = document.getElementById('mode-badge');
+  const projectSelectEl = document.getElementById('project-select');
+  const btnPinCustom = document.getElementById('btn-pin-custom');
+  const pinPathBarEl = document.getElementById('pin-path-bar');
+  const pinPathInputEl = document.getElementById('pin-path-input');
+  const btnPinCancel = document.getElementById('btn-pin-cancel');
+  const pinPathErrorEl = document.getElementById('pin-path-error');
   const swarmTagEl = document.getElementById('swarm-tag');
   const counterEl = document.getElementById('stage-counter');
   const stagePillsEl = document.getElementById('stage-pills');
@@ -117,13 +123,16 @@
   const drawerModelEl = document.getElementById('drawer-model');
   const drawerStatusEl = document.getElementById('drawer-status');
   const drawerStageEl = document.getElementById('drawer-stage');
+  const drawerProjectEl = document.getElementById('drawer-project');
   const drawerActivityEl = document.getElementById('drawer-activity');
   const drawerToolEl = document.getElementById('drawer-tool');
+  const drawerStepsEl = document.getElementById('drawer-steps');
   const btnOpenConv = document.getElementById('btn-open-conv');
 
   // ---------- URL Params & App State ----------
   const params = new URLSearchParams(window.location.search);
   const urlConv = params.get('conv') || '';
+  const urlProject = (params.get('project') || '').trim();
   const isProjector = params.get('mode') === 'projector';
   if (isProjector) {
     document.body.classList.add('projector-mode');
@@ -145,6 +154,8 @@
     showStandby: true,
     snowEnabled: true,
     sketchMode: initialSketchMode,
+    projectOverride: urlProject,
+    lastProjectListKey: '',
     lastBoilSeed: 1,
     demoElapsed: 0,
     lastDemoPhase: -1,
@@ -152,8 +163,16 @@
     liveData: {
       mode: 'standby',
       updatedAt: new Date().toISOString(),
+      projectRoot: null,
+      projectName: '',
+      pinSource: 'all',
+      conversationCount: 0,
+      projects: [],
       swarmTitle: '',
       currentStage: 'ideate',
+      completedStages: [],
+      activeStages: [],
+      stageStatus: null,
       stages: STAGES,
       agents: DEFAULT_STANDBY_CREW,
       ticker: [],
@@ -1125,12 +1144,88 @@
     return '';
   }
 
+  function syncProjectSelector(data) {
+    if (!projectSelectEl) return;
+    const projects = Array.isArray(data.projects) ? data.projects : [];
+    const activeRoot = data.projectRoot || '';
+    const isPinned = Boolean(activeRoot && data.pinSource !== 'all');
+
+    const listKey = `${activeRoot}|${data.pinSource}|${projects
+      .map((p) => `${p.path}:${p.activeCount}:${p.conversationCount}`)
+      .join(',')}`;
+
+    projectSelectEl.classList.toggle('is-pinned', isPinned);
+    projectSelectEl.title = activeRoot
+      ? `Pinned to ${activeRoot} (${data.conversationCount || 0} conversations)`
+      : 'Showing all projects - select one to pin';
+
+    if (listKey === appState.lastProjectListKey) return;
+    appState.lastProjectListKey = listKey;
+
+    const prevFocused = document.activeElement === projectSelectEl;
+    if (prevFocused) return; // Avoid disrupting an open dropdown menu
+
+    projectSelectEl.textContent = '';
+
+    const allOpt = document.createElement('option');
+    allOpt.value = '__all__';
+    allOpt.textContent = 'All Projects';
+    projectSelectEl.appendChild(allOpt);
+
+    for (const proj of projects) {
+      const opt = document.createElement('option');
+      opt.value = proj.path;
+      const activeTag = proj.activeCount > 0 ? ` (${proj.activeCount} live)` : '';
+      opt.textContent = `${proj.name || proj.path}${activeTag}`;
+      opt.title = proj.path;
+      projectSelectEl.appendChild(opt);
+    }
+
+    if (activeRoot && !projects.some((p) => p.path === activeRoot)) {
+      const extraOpt = document.createElement('option');
+      extraOpt.value = activeRoot;
+      extraOpt.textContent = data.projectName || activeRoot;
+      projectSelectEl.appendChild(extraOpt);
+    }
+
+    projectSelectEl.value = activeRoot || '__all__';
+  }
+
+  async function pinProject(projectPath) {
+    const clean = typeof projectPath === 'string' ? projectPath.trim() : '';
+    const isUnpin = !clean || clean === '__all__';
+
+    try {
+      const resp = await fetch('/api/pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: isUnpin ? null : clean }),
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        return { ok: false, error: errData.error || 'Unable to pin project' };
+      }
+      // Server pin updated successfully; clear URL override so server pin drives all views
+      appState.projectOverride = isUnpin ? '__all__' : '';
+    } catch (_) {
+      appState.projectOverride = isUnpin ? '__all__' : clean;
+    }
+
+    appState.lastProjectListKey = '';
+    await pollLiveState();
+    return { ok: true };
+  }
+
   async function pollLiveState() {
     if (appState.pollInFlight) return;
     appState.pollInFlight = true;
     try {
       const conv = getConversationId();
-      const url = conv ? `/api/state?conv=${encodeURIComponent(conv)}` : '/api/state';
+      const qs = new URLSearchParams();
+      if (conv) qs.set('conv', conv);
+      if (appState.projectOverride) qs.set('project', appState.projectOverride);
+      const queryStr = qs.toString();
+      const url = queryStr ? `/api/state?${queryStr}` : '/api/state';
       const resp = await fetch(url, { cache: 'no-store' });
       if (resp.ok) {
         const data = await resp.json();
@@ -1138,12 +1233,21 @@
           appState.liveData = {
             mode: data.mode || 'standby',
             updatedAt: data.updatedAt || new Date().toISOString(),
+            projectRoot: data.projectRoot || null,
+            projectName: data.projectName || '',
+            pinSource: data.pinSource || 'all',
+            conversationCount: Number(data.conversationCount) || 0,
+            projects: Array.isArray(data.projects) ? data.projects : [],
             swarmTitle: data.swarmTitle || '',
             currentStage: STAGE_MAP[data.currentStage] ? data.currentStage : 'ideate',
+            completedStages: Array.isArray(data.completedStages) ? data.completedStages : [],
+            activeStages: Array.isArray(data.activeStages) ? data.activeStages : [],
+            stageStatus: data.stageStatus && typeof data.stageStatus === 'object' ? data.stageStatus : null,
             stages: Array.isArray(data.stages) && data.stages.length === 5 ? data.stages : STAGES,
             agents: Array.isArray(data.agents) && data.agents.length > 0 ? data.agents : DEFAULT_STANDBY_CREW,
             ticker: Array.isArray(data.ticker) ? data.ticker : [],
           };
+          syncProjectSelector(appState.liveData);
           if (!appState.demoMode) {
             applyStateToUI(appState.liveData);
           }
@@ -1194,19 +1298,52 @@
         inCoffeeCount += 1;
       }
     }
-    counterEl.textContent = `${onStageCount} on stage | ${inCoffeeCount} in coffee shop`;
+    const convSuffix =
+      !appState.demoMode && state.conversationCount > 1
+        ? ` | ${state.conversationCount} chats`
+        : '';
+    counterEl.textContent = `${onStageCount} on stage | ${inCoffeeCount} in coffee shop${convSuffix}`;
 
-    // Stage progress pills
+    // Stage progress pills (real artifact + live agent status when available; positional fallback in Demo Mode)
     const activeStageObj = STAGE_MAP[state.currentStage] || STAGES[0];
+    const hasRichStageStatus = !appState.demoMode && state.stageStatus && typeof state.stageStatus === 'object';
     const pillEls = stagePillsEl.querySelectorAll('.stage-pill');
     pillEls.forEach((el) => {
       const stId = el.getAttribute('data-stage');
       const stObj = STAGE_MAP[stId];
-      el.classList.toggle('is-active', stId === activeStageObj.id);
-      el.classList.toggle('is-done', Boolean(stObj && stObj.index < activeStageObj.index));
+      const idxEl = el.querySelector('.pill-idx');
+
+      if (hasRichStageStatus && state.stageStatus[stId]) {
+        const info = state.stageStatus[stId];
+        const isActive = Boolean(info.isWorking);
+        const isDone = Boolean(info.isDone);
+        const isInProgress = Boolean(info.isInProgress);
+        el.classList.toggle('is-active', isActive);
+        el.classList.toggle('is-done', isDone && !isActive);
+        el.classList.toggle('is-in-progress', isInProgress && !isActive && !isDone);
+        if (idxEl && stObj) {
+          idxEl.textContent = isDone && !isActive ? '✓' : String(stObj.index);
+        }
+        const parts = [`${stObj ? stObj.label : stId}: ${info.status}`];
+        if (info.workingCount > 0) parts.push(`${info.workingCount} active`);
+        if (Array.isArray(info.artifacts) && info.artifacts.length > 0) {
+          parts.push(`Artifacts: ${info.artifacts.join(', ')}`);
+        }
+        el.title = parts.join(' - ');
+      } else {
+        const isDone = Boolean(stObj && stObj.index < activeStageObj.index);
+        const isActive = stId === activeStageObj.id;
+        el.classList.toggle('is-active', isActive);
+        el.classList.toggle('is-done', isDone);
+        el.classList.toggle('is-in-progress', false);
+        if (idxEl && stObj) {
+          idxEl.textContent = isDone ? '✓' : String(stObj.index);
+        }
+        el.title = stObj ? stObj.label : stId;
+      }
     });
 
-    // Bottom ticker
+    // Bottom ticker (ticker[0] is newest-first from server.mjs)
     const latest = state.ticker && state.ticker.length > 0 ? state.ticker[0] : null;
     if (latest) {
       const stLabel = (STAGE_MAP[latest.stage]?.label || activeStageObj.label).toUpperCase();
@@ -1216,11 +1353,13 @@
       tickerTimeEl.textContent = formatClock(latest.ts);
     } else {
       tickerStageEl.textContent = activeStageObj.label.toUpperCase();
-      tickerAgentEl.textContent = '@coordinator';
+      tickerAgentEl.textContent = state.projectName ? `[${state.projectName}]` : '@coordinator';
       tickerTextEl.textContent =
         onStageCount > 0
           ? `${onStageCount} active on stage at ${activeStageObj.label}`
-          : 'Crew warming up by the open fireplace in Cocoa & Code';
+          : state.projectName
+            ? `Pinned to ${state.projectName} - crew warming up in Cocoa & Code`
+            : 'Crew warming up by the open fireplace in Cocoa & Code';
       tickerTimeEl.textContent = formatClock(state.updatedAt);
     }
 
@@ -1267,7 +1406,19 @@
 
     const stageObj = STAGE_MAP[a.stage] || STAGE_MAP[appState.activeState?.currentStage] || STAGES[0];
     drawerStageEl.textContent = `Stage: ${stageObj.label}`;
+
+    if (drawerProjectEl) {
+      if (a.projectName) {
+        drawerProjectEl.textContent = a.projectName;
+        drawerProjectEl.title = a.projectRoot || a.projectName;
+        drawerProjectEl.hidden = false;
+      } else {
+        drawerProjectEl.hidden = true;
+      }
+    }
+
     drawerActivityEl.textContent =
+      a.focus ||
       a.activity ||
       (a.status === 'grilling'
         ? 'Grilling scope (your turn!)'
@@ -1280,6 +1431,30 @@
       drawerToolEl.hidden = false;
     } else {
       drawerToolEl.hidden = true;
+    }
+
+    if (drawerStepsEl) {
+      const steps = Array.isArray(a.steps) ? a.steps : [];
+      if (steps.length > 0) {
+        drawerStepsEl.textContent = '';
+        for (const step of steps) {
+          const li = document.createElement('li');
+          li.className = `drawer-step-item step-${step.status || 'pending'}`;
+          const icon =
+            step.status === 'done'
+              ? '[x]'
+              : step.status === 'in_progress'
+                ? '[>]'
+                : step.status === 'failed'
+                  ? '[!]'
+                  : '[ ]';
+          li.textContent = `${icon} ${step.title}`;
+          drawerStepsEl.appendChild(li);
+        }
+        drawerStepsEl.hidden = false;
+      } else {
+        drawerStepsEl.hidden = true;
+      }
     }
 
     const canOpen = Boolean(
@@ -4363,8 +4538,63 @@
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
       closeInspectDrawer();
+      if (pinPathBarEl && !pinPathBarEl.hidden) {
+        pinPathBarEl.hidden = true;
+        if (btnPinCustom) btnPinCustom.setAttribute('aria-expanded', 'false');
+      }
     }
   });
+
+  if (projectSelectEl) {
+    projectSelectEl.addEventListener('change', () => {
+      pinProject(projectSelectEl.value);
+    });
+  }
+
+  if (btnPinCustom && pinPathBarEl && pinPathInputEl) {
+    btnPinCustom.addEventListener('click', () => {
+      const opening = pinPathBarEl.hidden;
+      pinPathBarEl.hidden = !opening;
+      btnPinCustom.setAttribute('aria-expanded', String(opening));
+      if (pinPathErrorEl) pinPathErrorEl.hidden = true;
+      if (opening) {
+        pinPathInputEl.value = appState.liveData.projectRoot || '';
+        pinPathInputEl.focus();
+        pinPathInputEl.select();
+      }
+    });
+  }
+
+  if (btnPinCancel && pinPathBarEl) {
+    btnPinCancel.addEventListener('click', () => {
+      pinPathBarEl.hidden = true;
+      if (btnPinCustom) btnPinCustom.setAttribute('aria-expanded', 'false');
+      if (pinPathErrorEl) pinPathErrorEl.hidden = true;
+    });
+  }
+
+  if (pinPathBarEl && pinPathInputEl) {
+    pinPathBarEl.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const val = pinPathInputEl.value.trim();
+      if (!val || !val.startsWith('/')) {
+        if (pinPathErrorEl) {
+          pinPathErrorEl.textContent = 'Enter an absolute folder path (starting with /).';
+          pinPathErrorEl.hidden = false;
+        }
+        return;
+      }
+      const res = await pinProject(val);
+      if (res && res.ok) {
+        pinPathBarEl.hidden = true;
+        if (btnPinCustom) btnPinCustom.setAttribute('aria-expanded', 'false');
+        if (pinPathErrorEl) pinPathErrorEl.hidden = true;
+      } else if (pinPathErrorEl) {
+        pinPathErrorEl.textContent = (res && res.error) || 'Could not pin project.';
+        pinPathErrorEl.hidden = false;
+      }
+    });
+  }
 
   btnOpenConv.addEventListener('click', () => {
     if (!appState.selectedAgentId) return;

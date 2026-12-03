@@ -175,17 +175,18 @@ When `vibe-games-v2` is enabled in Antigravity 2.0 Hub, the sidecar starts autom
 ### Launching Standalone Projector Mode (`agy` CLI)
 
 ```bash
-node sidecars/christmas-stage/server.mjs
+node sidecars/christmas-stage/server.mjs --project /path/to/my-vibe-app
 ```
 
 - Projector view: `http://127.0.0.1:4321/?mode=projector`
 - Standard view: `http://127.0.0.1:4321/`
+- Pin via URL query: `http://127.0.0.1:4321/?project=/path/to/my-vibe-app` (or use the top-bar project picker / **Pin Path** control; pins persist across both AuxPane and Full Sidebar views)
 - Demo preview mode: `http://127.0.0.1:4321/?mode=projector&demo=1`
 
 ### Telemetry Architecture
 
-- **Read-Only Telemetry Hooks (`scripts/log_stage_event.mjs`)**: Registered in `hooks.json` for `SessionStart`, `PreToolUse`, `PostToolUse`, and `Stop` (<40ms, always outputs `{}` and exits `0`), writing lock-free per-agent atomic JSON files to `agents/<safeId>.json` and appending to `events.jsonl` under `PLUGIN_DATA`.
-- **Best-Effort Swarm Enrichment (`sidecars/christmas-stage/server.mjs`)**: Strictly sandbox-safe; enriches `/api/state` with active swarm rosters from `members.json` and recent `@mention` messages from `board.jsonl`.
+- **Read-Only Telemetry Hooks (`scripts/log_stage_event.mjs`)**: Registered in `hooks.json` for `SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse`, and `Stop` (<40ms, always exits `0` with `{"decision":"allow"}` for `PreToolUse` and `{}` for all other events). Resolves each conversation (and git worktrees / child subagents via `rootConversationId`) to its canonical `projectRoot`, captures `update_focus` / `update_steps` / in-flight tool timers, and writes atomic per-agent JSON + `events.jsonl` to both `~/.gemini/vibe-games-v2-state` and `PLUGIN_DATA`.
+- **Project-Pinned Stage & Swarm Aggregation (`sidecars/christmas-stage/server.mjs`)**: Strictly sandbox-safe; aggregates all conversations and matched swarms belonging to the pinned project, inspects actual workspace deliverables (`docs/01_BRIEF.md` through `docs/deck/index.html`, plus optional `.vibe-stage.json`) for real stage completion, and merges live tool activity with swarm `members.json` and `board.jsonl`.
 
 ## What Is Bundled
 
@@ -233,7 +234,7 @@ node sidecars/christmas-stage/server.mjs
 - **`mcp_config.json`**: Registers `vibe_browser`, an isolated headless Chromium MCP server (`--isolated --headless=true --no-usage-statistics --no-performance-crux`) named specifically to avoid colliding with built-in browser configs.
 - **`hooks.json`**:
   - `vibe-env-check` (`SessionStart`): Runs `./scripts/check_env.sh` (pure bash, <150ms, read-only) to warn if `agents-cli` or the 7 official ADK skills are missing.
-  - `christmas-stage-telemetry` (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`): Runs `node ./scripts/log_stage_event.mjs` (read-only telemetry observer, <40ms, always exits `0` with `{}`).
+  - `christmas-stage-telemetry` (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse`, `Stop`): Runs `node ./scripts/log_stage_event.mjs --event <Event>` (read-only telemetry observer, <40ms, always exits `0`).
 - **`sidecars/christmas-stage/`**: Zero-dependency Node.js HTTP server (`server.mjs`), manifest (`sidecar.json`), and procedural 2D HTML5 Canvas frontend (`index.html`, `styles.css`, `stage.js`).
 
 ## License

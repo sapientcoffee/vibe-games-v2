@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const MAX_EVENTS_BYTES = 262144; // ~256 KB trim threshold
-const TRIM_KEEP_LINES = 100;
-const MAX_ACTIVITY_LEN = 48;
+const TRIM_KEEP_LINES = 150;
+const MAX_ACTIVITY_LEN = 52;
 const VALID_STAGES = new Set(['ideate', 'plan', 'build', 'e2e', 'deck']);
 
 const DECK_KEYWORDS = [
@@ -13,11 +13,10 @@ const DECK_KEYWORDS = [
   'deck-auditor',
   'docs/deck',
   'deck-template',
+  'capture_deck',
   'github pages',
-  'gh api',
-  'gh repo',
-  'git push',
-  'gh pr',
+  'gh-pages',
+  'pitch deck',
 ];
 
 const E2E_KEYWORDS = [
@@ -31,6 +30,9 @@ const E2E_KEYWORDS = [
   'md2html',
   '05_walkthrough',
   'docs/evidence',
+  'pytest',
+  'vitest',
+  'cypress',
 ];
 
 const PLAN_KEYWORDS = [
@@ -40,7 +42,6 @@ const PLAN_KEYWORDS = [
   '04_slices',
   '03_prd',
   '05_plan',
-  'architecture',
 ];
 
 const IDEATE_KEYWORDS = [
@@ -49,20 +50,22 @@ const IDEATE_KEYWORDS = [
   'cuj-researcher',
   '01_brief',
   '02_cuj',
-  'search_web',
 ];
 
 const BUILD_KEYWORDS = [
-  'write_file',
-  'edit_file',
-  'write_to_file',
-  'replace_file_content',
-  'multi_replace_file_content',
-  'run_command',
   'vibe-ui-m3',
   'vibe-voice-live',
   'vibe-adk-agent',
   'vibe-deploy-cloud-run',
+  'npm run build',
+  'npm run dev',
+  'vite',
+  'uvicorn',
+  'fastapi',
+  'dockerfile',
+  'slice 1',
+  'slice 2',
+  'slice 3',
 ];
 
 const SUBAGENT_STAGE_MAP = {
@@ -72,8 +75,25 @@ const SUBAGENT_STAGE_MAP = {
   'deck-auditor': 'deck',
 };
 
+const WRITE_TOOLS = new Set([
+  'write_file',
+  'edit_file',
+  'write_to_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+]);
+
+const READ_TOOLS = new Set([
+  'read_file',
+  'view_file',
+  'grep_search',
+  'find_by_name',
+  'list_dir',
+]);
+
 function truncate(str, maxLen = MAX_ACTIVITY_LEN) {
   const clean = String(str || '')
+    .replace(/\u2014/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
   if (!clean) return '';
@@ -105,51 +125,195 @@ function matchesAny(haystack, keywords) {
   return false;
 }
 
-function detectStageFromText(text, includeBuildTools) {
-  const lower = String(text || '').toLowerCase();
-  if (!lower) return null;
-  if (matchesAny(lower, DECK_KEYWORDS)) return 'deck';
-  if (matchesAny(lower, E2E_KEYWORDS)) return 'e2e';
-  if (matchesAny(lower, PLAN_KEYWORDS)) return 'plan';
-  if (matchesAny(lower, IDEATE_KEYWORDS)) return 'ideate';
-  if (includeBuildTools && matchesAny(lower, BUILD_KEYWORDS)) return 'build';
-  if (
-    !includeBuildTools &&
-    (lower.includes('vibe-ui-m3') ||
-      lower.includes('vibe-voice-live') ||
-      lower.includes('vibe-adk-agent') ||
-      lower.includes('vibe-deploy-cloud-run'))
-  ) {
-    return 'build';
-  }
-  return null;
-}
-
-function inferStage({ toolName, argsStr, lastUserInput, prevStage, globalStage, isBrandNewStart }) {
-  const toolText = `${toolName || ''} ${argsStr || ''}`.trim();
-  const fromTool = detectStageFromText(toolText, true);
-  if (fromTool) return fromTool;
-
-  const fromInput = detectStageFromText(lastUserInput || '', false);
-  if (fromInput) return fromInput;
-
-  if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
-  if (isBrandNewStart) return 'ideate';
-  if (globalStage && VALID_STAGES.has(globalStage)) return globalStage;
-  return 'build';
-}
-
-function basenameFromArgs(args) {
+function extractTargetPath(args) {
   const candidate =
     args.Path ||
     args.path ||
     args.TargetFile ||
     args.target_file ||
     args.AbsolutePath ||
+    args.DirectoryPath ||
     args.file ||
     args.File ||
     '';
-  if (!candidate || typeof candidate !== 'string') return '';
+  return typeof candidate === 'string' ? candidate.trim() : '';
+}
+
+function detectStageFromText(text, includeBuildKeywords = true) {
+  const lower = String(text || '').toLowerCase();
+  if (!lower) return null;
+  if (matchesAny(lower, DECK_KEYWORDS)) return 'deck';
+  if (matchesAny(lower, E2E_KEYWORDS)) return 'e2e';
+  if (matchesAny(lower, PLAN_KEYWORDS)) return 'plan';
+  if (matchesAny(lower, IDEATE_KEYWORDS)) return 'ideate';
+  if (includeBuildKeywords && matchesAny(lower, BUILD_KEYWORDS)) return 'build';
+  return null;
+}
+
+function detectStageFromPath(filePath, isWrite) {
+  if (!filePath) return null;
+  const normalized = filePath.replace(/\\/g, '/').toLowerCase();
+  const fromKeywords = detectStageFromText(normalized, false);
+  if (fromKeywords) return fromKeywords;
+
+  const isDocsPath = normalized.includes('/docs/') || normalized.startsWith('docs/');
+  if (isDocsPath) {
+    return null; // Let caller preserve prevStage for generic docs edits
+  }
+
+  if (isWrite) {
+    // Writing/editing application code outside docs/ is a strong Build signal
+    if (
+      normalized.includes('/frontend/') ||
+      normalized.includes('/backend/') ||
+      normalized.includes('/src/') ||
+      normalized.includes('/sidecars/') ||
+      normalized.includes('/scripts/') ||
+      /\.(tsx?|jsx?|py|css|scss|html|go|rs|java|sql|json)$/.test(normalized)
+    ) {
+      return 'build';
+    }
+  }
+  return null;
+}
+
+function inferStage({
+  toolName,
+  toolArgs,
+  argsStr,
+  lastUserInput,
+  prevStage,
+  isBrandNewStart,
+}) {
+  const lowerTool = String(toolName || '').toLowerCase();
+
+  // 1. High-signal explicit tool targets
+  if (WRITE_TOOLS.has(lowerTool) || READ_TOOLS.has(lowerTool)) {
+    const targetPath = extractTargetPath(toolArgs);
+    const fromPath = detectStageFromPath(targetPath, WRITE_TOOLS.has(lowerTool));
+    if (fromPath) return fromPath;
+    if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
+  } else if (lowerTool === 'update_focus') {
+    const fromFocus = detectStageFromText(toolArgs.focus || '', true);
+    if (fromFocus) return fromFocus;
+    if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
+  } else if (lowerTool === 'update_steps') {
+    const steps = Array.isArray(toolArgs.steps) ? toolArgs.steps : [];
+    const active = steps.find((s) => s && s.status === 'in_progress');
+    const fromStep = detectStageFromText(active?.title || '', true);
+    if (fromStep) return fromStep;
+    if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
+  } else if (lowerTool === 'run_command') {
+    const cmd = String(toolArgs.CommandLine || toolArgs.command || toolArgs.cmd || '');
+    const fromCmd = detectStageFromText(cmd, true);
+    if (fromCmd) return fromCmd;
+    if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
+  } else if (lowerTool) {
+    const fromTool = detectStageFromText(`${lowerTool} ${argsStr || ''}`, true);
+    if (fromTool) return fromTool;
+  }
+
+  // 2. User prompt intent (only strong stage cues)
+  const fromInput = detectStageFromText(lastUserInput || '', true);
+  if (fromInput) return fromInput;
+
+  // 3. Preserve existing stage rather than flickering
+  if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
+  if (isBrandNewStart) return 'ideate';
+  return 'build';
+}
+
+function resolveCanonicalProjectRoot(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
+  let resolved;
+  try {
+    resolved = path.resolve(rawPath.trim());
+  } catch {
+    return '';
+  }
+
+  // Pure-fs upward walk to find git root (and unwrap git worktrees to main repo root)
+  let cursor = resolved;
+  for (let depth = 0; depth < 12; depth += 1) {
+    const dotGit = path.join(cursor, '.git');
+    try {
+      const stat = fs.statSync(dotGit);
+      if (stat.isDirectory()) {
+        return cursor;
+      }
+      if (stat.isFile()) {
+        const content = fs.readFileSync(dotGit, 'utf8');
+        const match = content.match(/^gitdir:\s*(.+)$/im);
+        if (match && match[1]) {
+          const gitDirRaw = match[1].trim();
+          const gitDirAbs = path.isAbsolute(gitDirRaw)
+            ? path.resolve(gitDirRaw)
+            : path.resolve(cursor, gitDirRaw);
+          // Unwrap <main>/.git/worktrees/<name> -> <main>
+          const normalized = gitDirAbs.replace(/\\/g, '/');
+          const wtIdx = normalized.lastIndexOf('/.git/worktrees/');
+          if (wtIdx > 0) {
+            return path.resolve(normalized.slice(0, wtIdx));
+          }
+          // Fallback: if gitDir points directly to <main>/.git
+          if (path.basename(gitDirAbs) === '.git') {
+            return path.dirname(gitDirAbs);
+          }
+        }
+        return cursor;
+      }
+    } catch {
+      // No .git at this level; keep walking up
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  return resolved;
+}
+
+function extractRawWorkspace(payload) {
+  if (Array.isArray(payload.workspacePaths)) {
+    for (const wp of payload.workspacePaths) {
+      if (typeof wp === 'string' && wp.trim()) {
+        return wp.trim();
+      }
+    }
+  }
+  if (typeof payload.cwd === 'string' && payload.cwd.trim()) {
+    return payload.cwd.trim();
+  }
+  return '';
+}
+
+function resolveProjectInfo(payload, existing, rootEntry) {
+  const rawWorkspace = extractRawWorkspace(payload);
+  const canonicalFromPayload = resolveCanonicalProjectRoot(rawWorkspace);
+
+  // If this is a child subagent/swarm worker, prefer the root conversation's projectRoot
+  // so branched/isolated workspaces stay attached to the pinned project.
+  const rootProject =
+    rootEntry && typeof rootEntry.projectRoot === 'string' && rootEntry.projectRoot.trim()
+      ? rootEntry.projectRoot.trim()
+      : '';
+
+  const projectRoot =
+    rootProject ||
+    canonicalFromPayload ||
+    (existing && typeof existing.projectRoot === 'string' ? existing.projectRoot : '');
+
+  const projectName = projectRoot ? path.basename(projectRoot) : '';
+  const workspacePath = rawWorkspace
+    ? path.resolve(rawWorkspace)
+    : existing?.workspacePath || projectRoot;
+
+  return { projectRoot, projectName, workspacePath };
+}
+
+function basenameFromArgs(args) {
+  const candidate = extractTargetPath(args);
+  if (!candidate) return '';
   return path.basename(candidate);
 }
 
@@ -158,7 +322,6 @@ function describeCommand(args) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!cmd) return 'Running command';
-  // Strip leading cd ... && prefixes for cleaner bubbles
   const cleaned = cmd.replace(/^cd\s+[^&;]+(&&|;)\s*/i, '').trim();
   return truncate(`Running ${cleaned || cmd}`, MAX_ACTIVITY_LEN);
 }
@@ -169,6 +332,21 @@ function describeToolActivity(toolName, args) {
 
   if (lower === 'swarm_wait' || lower.endsWith(':swarm_wait')) {
     return 'Warming up by the fire';
+  }
+  if (lower === 'update_focus') {
+    const focus = String(args.focus || '').trim();
+    return focus ? truncate(focus, MAX_ACTIVITY_LEN) : 'Updating focus';
+  }
+  if (lower === 'update_steps') {
+    const steps = Array.isArray(args.steps) ? args.steps : [];
+    const active = steps.find((s) => s && s.status === 'in_progress');
+    if (active && active.title) {
+      return truncate(String(active.title), MAX_ACTIVITY_LEN);
+    }
+    const doneCount = steps.filter((s) => s && s.status === 'done').length;
+    return steps.length > 0
+      ? `Checklist: ${doneCount}/${steps.length} done`
+      : 'Updating checklist';
   }
   if (lower === 'post_message') {
     const text = String(args.text || args.message || '')
@@ -272,6 +450,33 @@ function inferAgentIdentity(payload, existing, id, rootId) {
   return { name: `agent-${suffix}`, role: 'subagent' };
 }
 
+function resolveTargetStateDirs() {
+  const dirs = [];
+  const seen = new Set();
+  const candidates = [];
+
+  if (process.env.VIBE_STAGE_STATE_DIR && process.env.VIBE_STAGE_STATE_DIR.trim()) {
+    candidates.push(process.env.VIBE_STAGE_STATE_DIR.trim());
+  }
+  candidates.push(path.join(os.homedir(), '.gemini', 'vibe-games-v2-state'));
+  if (process.env.PLUGIN_DATA && process.env.PLUGIN_DATA.trim()) {
+    candidates.push(process.env.PLUGIN_DATA.trim());
+  }
+
+  for (const dir of candidates) {
+    const resolved = path.resolve(dir);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    try {
+      fs.mkdirSync(path.join(resolved, 'agents'), { recursive: true });
+      dirs.push(resolved);
+    } catch {
+      // Ignore unwritable candidate directories (e.g. sandboxed path)
+    }
+  }
+  return dirs;
+}
+
 function safeAgentFile(agentsDir, id) {
   const safe =
     String(id || 'session-default')
@@ -282,75 +487,145 @@ function safeAgentFile(agentsDir, id) {
   return path.join(agentsDir, `${safe}.json`);
 }
 
-function readAgentEntry(agentsDir, id) {
-  const filePath = safeAgentFile(agentsDir, id);
-  try {
-    if (!fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf8');
-    if (!raw.trim()) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return parsed;
-  } catch {
-    return null;
+function readAgentEntryFromDirs(stateDirs, id) {
+  let newest = null;
+  let newestMs = -1;
+  for (const stateDir of stateDirs) {
+    const filePath = safeAgentFile(path.join(stateDir, 'agents'), id);
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      if (!raw.trim()) continue;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      const seenMs = Number(parsed.lastSeenMs) || 0;
+      if (seenMs >= newestMs) {
+        newestMs = seenMs;
+        newest = parsed;
+      }
+    } catch {
+      // Ignore unreadable or partially written file
+    }
   }
+  return newest;
 }
 
-function writeAgentEntryAtomic(agentsDir, entry) {
-  const filePath = safeAgentFile(agentsDir, entry.id);
-  const nonce = Math.random().toString(36).slice(2, 8);
-  const tmpPath = `${filePath}.${process.pid}.${nonce}.tmp`;
-  try {
-    fs.writeFileSync(tmpPath, JSON.stringify(entry) + '\n', 'utf8');
-    fs.renameSync(tmpPath, filePath);
-  } catch {
+function writeAgentEntryAtomic(stateDirs, entry) {
+  const serialized = JSON.stringify(entry) + '\n';
+  for (const stateDir of stateDirs) {
+    const agentsDir = path.join(stateDir, 'agents');
+    const filePath = safeAgentFile(agentsDir, entry.id);
+    const nonce = Math.random().toString(36).slice(2, 8);
+    const tmpPath = `${filePath}.${process.pid}.${nonce}.tmp`;
     try {
-      fs.unlinkSync(tmpPath);
+      fs.writeFileSync(tmpPath, serialized, 'utf8');
+      fs.renameSync(tmpPath, filePath);
     } catch {
-      // ignore cleanup error
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
     }
   }
 }
 
-function removeAgentEntry(agentsDir, id) {
-  try {
-    fs.unlinkSync(safeAgentFile(agentsDir, id));
-  } catch {
-    // ignore missing or concurrent unlink
+function removeAgentEntry(stateDirs, id) {
+  for (const stateDir of stateDirs) {
+    try {
+      fs.unlinkSync(safeAgentFile(path.join(stateDir, 'agents'), id));
+    } catch {
+      // ignore missing or concurrent unlink
+    }
   }
 }
 
-function appendEvent(eventsPath, isoNow, agentEntry, kind) {
+function markSubagentsDone(stateDirs, rootId, targetConvIds, nowMs) {
+  const idSet = Array.isArray(targetConvIds) && targetConvIds.length > 0 ? new Set(targetConvIds) : null;
+  for (const stateDir of stateDirs) {
+    const agentsDir = path.join(stateDir, 'agents');
+    let entries;
+    try {
+      entries = fs.readdirSync(agentsDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const dirent of entries) {
+      if (!dirent.isFile() || !dirent.name.endsWith('.json')) continue;
+      const filePath = path.join(agentsDir, dirent.name);
+      try {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (!parsed || typeof parsed !== 'object') continue;
+        const matchesRoot = parsed.rootId === rootId && parsed.id !== rootId;
+        const matchesTarget = idSet ? idSet.has(parsed.id) : matchesRoot && parsed.role === 'subagent';
+        if (!matchesTarget) continue;
+        parsed.status = 'done';
+        parsed.inFlightTool = '';
+        parsed.inFlightSinceMs = 0;
+        parsed.activity = 'Task completed';
+        parsed.lastSeenMs = nowMs;
+        writeAgentEntryAtomic([stateDir], parsed);
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+function appendEvent(stateDirs, isoNow, agentEntry, kind) {
   const record = {
     ts: isoNow,
     agent: agentEntry.name,
     stage: agentEntry.stage,
     text: agentEntry.activity,
     kind,
+    convId: agentEntry.id,
+    rootId: agentEntry.rootId,
+    projectRoot: agentEntry.projectRoot || '',
+    projectName: agentEntry.projectName || '',
   };
-  try {
-    fs.appendFileSync(eventsPath, JSON.stringify(record) + '\n', 'utf8');
-    const stat = fs.statSync(eventsPath);
-    if (stat.size > MAX_EVENTS_BYTES) {
-      const raw = fs.readFileSync(eventsPath, 'utf8');
-      const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
-      const trimmed = lines.slice(-TRIM_KEEP_LINES).join('\n') + '\n';
-      const nonce = Math.random().toString(36).slice(2, 8);
-      const tmpPath = `${eventsPath}.${process.pid}.${nonce}.tmp`;
-      try {
-        fs.writeFileSync(tmpPath, trimmed, 'utf8');
-        fs.renameSync(tmpPath, eventsPath);
-      } catch {
+  const line = JSON.stringify(record) + '\n';
+
+  for (const stateDir of stateDirs) {
+    const eventsPath = path.join(stateDir, 'events.jsonl');
+    try {
+      fs.appendFileSync(eventsPath, line, 'utf8');
+      const stat = fs.statSync(eventsPath);
+      if (stat.size > MAX_EVENTS_BYTES) {
+        const raw = fs.readFileSync(eventsPath, 'utf8');
+        const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const trimmed = lines.slice(-TRIM_KEEP_LINES).join('\n') + '\n';
+        const nonce = Math.random().toString(36).slice(2, 8);
+        const tmpPath = `${eventsPath}.${process.pid}.${nonce}.tmp`;
         try {
-          fs.unlinkSync(tmpPath);
+          fs.writeFileSync(tmpPath, trimmed, 'utf8');
+          fs.renameSync(tmpPath, eventsPath);
         } catch {
-          // ignore cleanup error
+          try {
+            fs.unlinkSync(tmpPath);
+          } catch {
+            // ignore cleanup error
+          }
         }
       }
+    } catch {
+      // non-fatal observer error
     }
-  } catch {
-    // non-fatal observer error
   }
+}
+
+function normalizeSteps(rawSteps) {
+  if (!Array.isArray(rawSteps)) return [];
+  const validStatuses = new Set(['pending', 'in_progress', 'done', 'skipped', 'failed']);
+  const out = [];
+  for (const item of rawSteps.slice(0, 12)) {
+    if (!item || typeof item !== 'object') continue;
+    const title = truncate(item.title || '', 64);
+    if (!title) continue;
+    const status = validStatuses.has(item.status) ? item.status : 'pending';
+    out.push({ title, status });
+  }
+  return out;
 }
 
 let isPreToolUse = process.argv.includes('PreToolUse');
@@ -390,11 +665,9 @@ function main() {
   const nowMs = Date.now();
   const isoNow = new Date(nowMs).toISOString();
 
-  const stateDir =
-    process.env.PLUGIN_DATA || path.join(os.homedir(), '.gemini', 'vibe-games-v2-state');
-  const agentsDir = path.join(stateDir, 'agents');
-  const eventsPath = path.join(stateDir, 'events.jsonl');
-  fs.mkdirSync(agentsDir, { recursive: true });
+  const stateDirs = resolveTargetStateDirs();
+  if (stateDirs.length === 0) return;
+
   const convId =
     typeof payload.conversationId === 'string' && payload.conversationId.trim()
       ? payload.conversationId.trim()
@@ -417,36 +690,56 @@ function main() {
   const lastUserInput =
     typeof payload.lastUserInput === 'string' ? payload.lastUserInput : '';
 
-  const existing = readAgentEntry(agentsDir, convId);
+  const existing = readAgentEntryFromDirs(stateDirs, convId);
+  const rootEntry = convId !== rootId ? readAgentEntryFromDirs(stateDirs, rootId) : null;
   const identity = inferAgentIdentity(payload, existing, convId, rootId);
+  const projectInfo = resolveProjectInfo(payload, existing, rootEntry);
 
   // Deduplicate synthetic placeholder if the real child conversation starts reporting
   if (convId !== rootId) {
     const subKey = `subagent:${slugify(identity.name)}`;
     const swarmKey = `swarm:${slugify(identity.name)}`;
-    if (subKey !== convId) removeAgentEntry(agentsDir, subKey);
-    if (swarmKey !== convId) removeAgentEntry(agentsDir, swarmKey);
+    if (subKey !== convId) removeAgentEntry(stateDirs, subKey);
+    if (swarmKey !== convId) removeAgentEntry(stateDirs, swarmKey);
   }
 
   const isBrandNewStart = !existing && eventName === 'SessionStart';
   const stage = inferStage({
     toolName,
+    toolArgs,
     argsStr,
     lastUserInput,
     prevStage: existing?.stage,
-    globalStage: null,
     isBrandNewStart,
   });
+
+  const modelName =
+    (typeof payload.modelName === 'string' && payload.modelName.trim()) ||
+    existing?.model ||
+    '';
+  const transcriptPath =
+    (typeof payload.transcriptPath === 'string' && payload.transcriptPath.trim()) ||
+    existing?.transcriptPath ||
+    '';
 
   const entry = {
     id: convId,
     rootId,
     name: identity.name,
     role: identity.role,
+    model: modelName,
+    projectRoot: projectInfo.projectRoot,
+    projectName: projectInfo.projectName,
+    workspacePath: projectInfo.workspacePath,
+    transcriptPath,
     stage,
     status: existing?.status || 'idle',
     activity: existing?.activity || 'Warming up with cocoa',
+    focus: existing?.focus || '',
+    steps: Array.isArray(existing?.steps) ? existing.steps : [],
     toolName: existing?.toolName || '',
+    inFlightTool: existing?.inFlightTool || '',
+    inFlightSinceMs: Number(existing?.inFlightSinceMs) || 0,
     lastSeenMs: nowMs,
   };
 
@@ -454,9 +747,28 @@ function main() {
     entry.status = 'idle';
     entry.activity = existing?.activity || 'Warming up with cocoa';
     entry.toolName = '';
-    writeAgentEntryAtomic(agentsDir, entry);
+    entry.inFlightTool = '';
+    entry.inFlightSinceMs = 0;
+    writeAgentEntryAtomic(stateDirs, entry);
     if (!existing) {
-      appendEvent(eventsPath, isoNow, entry, 'tool');
+      appendEvent(stateDirs, isoNow, entry, 'tool');
+    }
+  } else if (eventName === 'PreInvocation') {
+    entry.status = 'working';
+    entry.inFlightTool = '';
+    entry.inFlightSinceMs = 0;
+    if (existing?.focus) {
+      entry.activity = truncate(existing.focus, MAX_ACTIVITY_LEN);
+    } else if (lastUserInput && lastUserInput.trim()) {
+      entry.activity = truncate(lastUserInput, MAX_ACTIVITY_LEN);
+    } else {
+      entry.activity = existing?.activity && existing.status === 'working'
+        ? existing.activity
+        : 'Thinking through next step';
+    }
+    writeAgentEntryAtomic(stateDirs, entry);
+    if (!existing || existing.status !== 'working') {
+      appendEvent(stateDirs, isoNow, entry, 'tool');
     }
   } else if (eventName === 'PreToolUse') {
     const lowerTool = toolName.toLowerCase();
@@ -465,8 +777,33 @@ function main() {
       entry.status = 'idle';
       entry.activity = 'Warming up by the fire';
       entry.toolName = toolName;
-      writeAgentEntryAtomic(agentsDir, entry);
-      appendEvent(eventsPath, isoNow, entry, 'swarm');
+      entry.inFlightTool = '';
+      entry.inFlightSinceMs = 0;
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'swarm');
+    } else if (lowerTool === 'update_focus') {
+      const focus = truncate(toolArgs.focus || '', 80);
+      entry.status = 'working';
+      entry.focus = focus;
+      entry.activity = truncate(focus || 'Updating focus', MAX_ACTIVITY_LEN);
+      entry.toolName = toolName;
+      entry.inFlightTool = '';
+      entry.inFlightSinceMs = 0;
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'tool');
+    } else if (lowerTool === 'update_steps') {
+      const normalizedSteps = normalizeSteps(toolArgs.steps);
+      const activeStep = normalizedSteps.find((s) => s.status === 'in_progress');
+      entry.status = 'working';
+      entry.steps = normalizedSteps;
+      entry.activity = activeStep
+        ? truncate(activeStep.title, MAX_ACTIVITY_LEN)
+        : describeToolActivity(toolName, toolArgs);
+      entry.toolName = toolName;
+      entry.inFlightTool = '';
+      entry.inFlightSinceMs = 0;
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'tool');
     } else if (lowerTool === 'invoke_subagent') {
       const targetName = String(
         toolArgs.Role ||
@@ -488,7 +825,9 @@ function main() {
       entry.status = 'working';
       entry.activity = truncate(`Launching ${targetName}`, MAX_ACTIVITY_LEN);
       entry.toolName = toolName;
-      writeAgentEntryAtomic(agentsDir, entry);
+      entry.inFlightTool = toolName;
+      entry.inFlightSinceMs = nowMs;
+      writeAgentEntryAtomic(stateDirs, entry);
 
       const taskSnippet = String(
         toolArgs.Task || toolArgs.task || toolArgs.Prompt || toolArgs.prompt || ''
@@ -500,23 +839,46 @@ function main() {
         rootId,
         name: targetName,
         role: 'subagent',
+        model: String(toolArgs.Model || modelName || ''),
+        projectRoot: projectInfo.projectRoot,
+        projectName: projectInfo.projectName,
+        workspacePath: projectInfo.workspacePath,
         stage: subStage,
         status: 'working',
         activity: truncate(taskSnippet || `Working as ${targetName}`, MAX_ACTIVITY_LEN),
+        focus: '',
+        steps: [],
         toolName,
+        inFlightTool: 'subagent',
+        inFlightSinceMs: nowMs,
         lastSeenMs: nowMs,
       };
-      writeAgentEntryAtomic(agentsDir, subEntry);
-      appendEvent(eventsPath, isoNow, subEntry, 'subagent');
+      writeAgentEntryAtomic(stateDirs, subEntry);
+      appendEvent(stateDirs, isoNow, subEntry, 'subagent');
+    } else if (lowerTool === 'manage_subagents') {
+      const action = String(toolArgs.Action || toolArgs.action || '').toLowerCase();
+      entry.status = 'working';
+      entry.toolName = toolName;
+      entry.inFlightTool = toolName;
+      entry.inFlightSinceMs = nowMs;
+      entry.activity = truncate(`Subagents: ${action || 'manage'}`, MAX_ACTIVITY_LEN);
+      writeAgentEntryAtomic(stateDirs, entry);
+      if (action === 'kill' || action === 'kill_all') {
+        const ids = action === 'kill' ? toolArgs.ConversationIds || toolArgs.conversationIds : [];
+        markSubagentsDone(stateDirs, rootId, ids, nowMs);
+        appendEvent(stateDirs, isoNow, entry, 'subagent');
+      }
     } else if (lowerTool === 'swarm') {
       const action = String(toolArgs.action || '').toLowerCase();
       const workerBase = String(toolArgs.name || '').trim();
       entry.status = 'working';
       entry.toolName = toolName;
+      entry.inFlightTool = toolName;
+      entry.inFlightSinceMs = nowMs;
 
       if (action === 'add' && workerBase) {
         entry.activity = truncate(`Spawning @${workerBase}`, MAX_ACTIVITY_LEN);
-        writeAgentEntryAtomic(agentsDir, entry);
+        writeAgentEntryAtomic(stateDirs, entry);
 
         const briefText = String(toolArgs.brief || '')
           .replace(/\s+/g, ' ')
@@ -546,41 +908,53 @@ function main() {
             rootId,
             name: wName,
             role: 'worker',
+            model: String(toolArgs.model || ''),
+            projectRoot: projectInfo.projectRoot,
+            projectName: projectInfo.projectName,
+            workspacePath: projectInfo.workspacePath,
             stage: wStage,
             status: 'working',
             activity: truncate(briefText || `Working as @${wName}`, MAX_ACTIVITY_LEN),
+            focus: '',
+            steps: [],
             toolName,
+            inFlightTool: 'swarm',
+            inFlightSinceMs: nowMs,
             lastSeenMs: nowMs,
           };
-          writeAgentEntryAtomic(agentsDir, wEntry);
+          writeAgentEntryAtomic(stateDirs, wEntry);
         }
-        appendEvent(eventsPath, isoNow, entry, 'swarm');
+        appendEvent(stateDirs, isoNow, entry, 'swarm');
       } else if (action === 'kill' && workerBase) {
         entry.activity = truncate(`Finishing @${workerBase}`, MAX_ACTIVITY_LEN);
-        writeAgentEntryAtomic(agentsDir, entry);
+        writeAgentEntryAtomic(stateDirs, entry);
         const wKey = `swarm:${slugify(workerBase)}`;
-        const wExisting = readAgentEntry(agentsDir, wKey);
+        const wExisting = readAgentEntryFromDirs(stateDirs, wKey);
         if (wExisting) {
           wExisting.status = 'done';
+          wExisting.inFlightTool = '';
+          wExisting.inFlightSinceMs = 0;
           wExisting.activity = 'Task completed';
           wExisting.lastSeenMs = nowMs;
-          writeAgentEntryAtomic(agentsDir, wExisting);
+          writeAgentEntryAtomic(stateDirs, wExisting);
         }
-        appendEvent(eventsPath, isoNow, entry, 'swarm');
+        appendEvent(stateDirs, isoNow, entry, 'swarm');
       } else {
         entry.activity = truncate(
           action ? `Swarm ${action}` : 'Coordinating swarm',
           MAX_ACTIVITY_LEN
         );
-        writeAgentEntryAtomic(agentsDir, entry);
-        appendEvent(eventsPath, isoNow, entry, 'swarm');
+        writeAgentEntryAtomic(stateDirs, entry);
+        appendEvent(stateDirs, isoNow, entry, 'swarm');
       }
     } else if (lowerTool === 'post_message') {
       entry.status = 'working';
       entry.activity = describeToolActivity(toolName, toolArgs);
       entry.toolName = toolName;
-      writeAgentEntryAtomic(agentsDir, entry);
-      appendEvent(eventsPath, isoNow, entry, 'swarm');
+      entry.inFlightTool = toolName;
+      entry.inFlightSinceMs = nowMs;
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'swarm');
     } else if (lowerTool === 'ask_question') {
       const isGrillContext =
         stage === 'ideate' ||
@@ -592,17 +966,23 @@ function main() {
         ? 'Grilling scope (your turn!)'
         : 'Asking user (your turn!)';
       entry.toolName = toolName;
-      writeAgentEntryAtomic(agentsDir, entry);
-      appendEvent(eventsPath, isoNow, entry, 'grill');
+      entry.inFlightTool = '';
+      entry.inFlightSinceMs = 0;
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'grill');
     } else {
       entry.status = 'working';
       entry.activity = describeToolActivity(toolName, toolArgs);
       entry.toolName = toolName;
-      writeAgentEntryAtomic(agentsDir, entry);
-      appendEvent(eventsPath, isoNow, entry, 'tool');
+      entry.inFlightTool = toolName;
+      entry.inFlightSinceMs = nowMs;
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'tool');
     }
   } else if (eventName === 'PostToolUse') {
     const lowerTool = toolName.toLowerCase();
+    entry.inFlightTool = '';
+    entry.inFlightSinceMs = 0;
     if (lowerTool === 'swarm_wait' || lowerTool.endsWith(':swarm_wait')) {
       entry.status = 'idle';
       entry.activity = existing?.activity || 'Warming up by the fire';
@@ -614,8 +994,10 @@ function main() {
       entry.activity = existing?.activity || describeToolActivity(toolName, toolArgs);
     }
     entry.toolName = toolName || existing?.toolName || '';
-    writeAgentEntryAtomic(agentsDir, entry);
+    writeAgentEntryAtomic(stateDirs, entry);
   } else if (eventName === 'Stop') {
+    entry.inFlightTool = '';
+    entry.inFlightSinceMs = 0;
     const hasGrillPrompt = /grill-me/i.test(lastUserInput || '');
     const wasGrillingPlainText =
       existing?.status === 'grilling' &&
@@ -631,18 +1013,18 @@ function main() {
       entry.stage = 'ideate';
       entry.activity = 'Grilling scope (your turn!)';
       entry.toolName = 'grill-me';
-      writeAgentEntryAtomic(agentsDir, entry);
-      appendEvent(eventsPath, isoNow, entry, 'grill');
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'grill');
     } else {
       entry.status = 'idle';
       entry.activity = 'Grabbing hot cocoa';
       entry.toolName = '';
-      writeAgentEntryAtomic(agentsDir, entry);
-      appendEvent(eventsPath, isoNow, entry, 'stop');
+      writeAgentEntryAtomic(stateDirs, entry);
+      appendEvent(stateDirs, isoNow, entry, 'stop');
     }
   } else {
     // Unknown or empty event: refresh heartbeat safely without disrupting state
-    writeAgentEntryAtomic(agentsDir, entry);
+    writeAgentEntryAtomic(stateDirs, entry);
   }
 }
 
