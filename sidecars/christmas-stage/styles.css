@@ -444,6 +444,13 @@ body {
   border: 1px solid rgba(34, 197, 94, 0.45);
 }
 
+.status-pill.status-grilling {
+  background: rgba(249, 115, 22, 0.24);
+  color: #fed7aa;
+  border: 1px solid rgba(251, 146, 60, 0.72);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.25);
+}
+
 .status-pill.status-idle {
   background: rgba(251, 146, 60, 0.2);
   color: #fdba74;
@@ -722,4 +729,246 @@ body.projector-mode .ticker-stage-badge {
     padding: 0 5px;
     font-size: 9.5px;
   }
+}
+
+/* ---------- C2. Full Color Marker Sketch Style (body.sketch-mode) ---------- */
+body.sketch-mode {
+  --bg: #faf7f0;
+  --fg: #1e293b;
+  --surface: #faf7f0;
+  --line: #2d3748;
+  --accent: #d97706;
+  --muted: #475569;
+  --font-sketch: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Marker Felt", cursive, var(--font-sans);
+  font-family: var(--font-sketch);
+}
+
+body.sketch-mode .top-bar {
+  background: #faf7f0;
+  background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border-bottom: 1.5px solid #2d3748;
+}
+
+body.sketch-mode .brand-icon {
+  background: #fef08a;
+  border: 1.5px solid #2d3748;
+  box-shadow: 1.5px 1.5px 0 #2d3748;
+}
+
+body.sketch-mode .stage-title {
+  color: #1e293b;
+  letter-spacing: 0;
+}
+
+body.sketch-mode .mode-badge.mode-live {
+  background: #bbf7d0;
+  color: #14532d;
+  border: 1.5px solid #2d3748;
+}
+
+body.sketch-mode .mode-badge.mode-demo {
+  background: #fed7aa;
+  color: #9a3412;
+  border: 1.5px solid #2d3748;
+}
+
+body.sketch-mode .mode-badge.mode-standby {
+  background: #e2e8f0;
+  color: #334155;
+  border: 1.5px solid #475569;
+}
+
+body.sketch-mode .counter-pill {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1.5px solid #2d3748;
+  box-shadow: 1.5px 1.5px 0 rgba(45, 55, 72, 0.25);
+}
+
+body.sketch-mode .toggle-btn {
+  font-family: var(--font-sketch);
+  background: #ffffff;
+  color: #334155;
+  border: 1.5px solid #2d3748;
+  box-shadow: 1.5px 1.5px 0 rgba(45, 55, 72, 0.22);
+}
+
+body.sketch-mode .toggle-btn:hover {
+  color: #0f172a;
+  background: #fef9c3;
+  border-color: #1e293b;
+}
+
+body.sketch-mode .toggle-btn.is-active {
+  background: #fde047;
+  color: #1e293b;
+  border-color: #1e293b;
+  box-shadow: 2px 2px 0 #2d3748;
+}
+
+body.sketch-mode .toggle-btn.is-active .toggle-dot {
+  background: #ea580c;
+  box-shadow: none;
+}
+
+body.sketch-mode #btn-demo.is-active {
+  background: #fecaca;
+  border-color: #1e293b;
+  color: #7f1d1d;
+}
+
+body.sketch-mode #btn-demo.is-active .toggle-dot {
+  background: #dc2626;
+  box-shadow: none;
+}
+
+body.sketch-mode #btn-sketch.is-active {
+  background: #bbf7d0;
+  border-color: #1e293b;
+  color: #14532d;
+}
+
+body.sketch-mode #btn-sketch.is-active .toggle-dot {
+  background: #16a34a;
+  box-shadow: none;
+}
+
+body.sketch-mode .stage-pill {
+  background: #ffffff;
+  border: 1.5px dashed #64748b;
+  color: #475569;
+}
+
+body.sketch-mode .stage-pill .pill-idx {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+body.sketch-mode .stage-pill.is-done {
+  background: #dcfce7;
+  border: 1.5px solid #166534;
+  color: #14532d;
+}
+
+body.sketch-mode .stage-pill.is-done .pill-idx {
+  background: #86efac;
+  color: #14532d;
+}
+
+body.sketch-mode .stage-pill.is-active {
+  background: linear-gradient(120deg, #fde047 0%, #fdba74 100%);
+  border: 1.5px solid #1e293b;
+  color: #1e293b;
+  box-shadow: 2px 2px 0 #2d3748;
+}
+
+body.sketch-mode .stage-pill.is-active .pill-idx {
+  background: #1e293b;
+  color: #fef08a;
+}
+
+body.sketch-mode .stage-viewport {
+  background: #faf8f3;
+}
+
+body.sketch-mode #stage-canvas {
+  filter: url(#sketch-boil);
+}
+
+body.sketch-mode .inspect-drawer {
+  background: #fffdf7;
+  border: 1.5px solid #1e293b;
+  box-shadow: 4px 4px 0 #2d3748;
+  color: #1e293b;
+  backdrop-filter: none;
+}
+
+body.sketch-mode .drawer-avatar {
+  border-color: #1e293b;
+}
+
+body.sketch-mode .meta-chip {
+  background: #e2e8f0;
+  color: #1e293b;
+  border: 1px solid #64748b;
+}
+
+body.sketch-mode .drawer-close {
+  background: #f1f5f9;
+  color: #1e293b;
+  border: 1px solid #475569;
+}
+
+body.sketch-mode .status-pill.status-working {
+  background: #bbf7d0;
+  color: #14532d;
+  border-color: #166534;
+}
+
+body.sketch-mode .status-pill.status-grilling {
+  background: #fed7aa;
+  color: #9a3412;
+  border-color: #c2410c;
+  box-shadow: none;
+}
+
+body.sketch-mode .status-pill.status-idle {
+  background: #fef08a;
+  color: #713f12;
+  border-color: #a16207;
+}
+
+body.sketch-mode .status-pill.status-done {
+  background: #bae6fd;
+  color: #0c4a6e;
+  border-color: #0369a1;
+}
+
+body.sketch-mode .stage-chip {
+  background: #fef9c3;
+  color: #713f12;
+  border-color: #a16207;
+}
+
+body.sketch-mode .drawer-activity-box {
+  background: #faf8f3;
+  border: 1.5px dashed #475569;
+}
+
+body.sketch-mode .activity-tool {
+  color: #0369a1;
+}
+
+body.sketch-mode .open-conv-btn {
+  font-family: var(--font-sketch);
+  background: #fde047;
+  color: #1e293b;
+  border: 1.5px solid #1e293b;
+  box-shadow: 2px 2px 0 #2d3748;
+}
+
+body.sketch-mode .live-ticker {
+  background: #faf7f0;
+  border-top: 1.5px solid #2d3748;
+  color: #1e293b;
+}
+
+body.sketch-mode .ticker-pulse {
+  background: #ea580c;
+  box-shadow: none;
+}
+
+body.sketch-mode .ticker-stage-badge {
+  background: #fde047;
+  color: #1e293b;
+  border: 1.5px solid #1e293b;
+}
+
+body.sketch-mode .ticker-agent {
+  color: #0369a1;
+}
+
+body.sketch-mode .ticker-text {
+  color: #1e293b;
 }

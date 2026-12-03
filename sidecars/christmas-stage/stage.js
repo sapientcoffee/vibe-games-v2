@@ -12,6 +12,10 @@
 
   const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.id, s]));
 
+  function isOnStageStatus(status) {
+    return status === 'working' || status === 'grilling';
+  }
+
   const DEFAULT_STANDBY_CREW = [
     {
       id: 'standby-coordinator',
@@ -97,6 +101,8 @@
   const btnDemo = document.getElementById('btn-demo');
   const btnStandby = document.getElementById('btn-standby');
   const btnSnow = document.getElementById('btn-snow');
+  const btnSketch = document.getElementById('btn-sketch');
+  const sketchBoilEl = document.getElementById('sketch-boil-turbulence');
 
   const tickerStageEl = document.getElementById('ticker-stage');
   const tickerAgentEl = document.getElementById('ticker-agent');
@@ -123,10 +129,23 @@
     document.body.classList.add('projector-mode');
   }
 
+  const SKETCH_STORAGE_KEY = 'vibe-christmas-stage-sketch';
+  const urlStyle = (params.get('style') || '').toLowerCase();
+  let initialSketchMode = urlStyle === 'sketch';
+  if (!urlStyle) {
+    try {
+      initialSketchMode = window.localStorage.getItem(SKETCH_STORAGE_KEY) === '1';
+    } catch (_) {
+      initialSketchMode = false;
+    }
+  }
+
   const appState = {
     demoMode: params.get('demo') === '1',
     showStandby: true,
     snowEnabled: true,
+    sketchMode: initialSketchMode,
+    lastBoilSeed: 1,
     demoElapsed: 0,
     lastDemoPhase: -1,
     lastDemoStage: 'ideate',
@@ -581,7 +600,7 @@
 
     const rawAgents = Array.isArray(state.agents) ? state.agents : [];
     const visibleAgents = rawAgents.filter((a) => {
-      if (a.status === 'working') return true;
+      if (isOnStageStatus(a.status)) return true;
       if (appState.showStandby) return true;
       return !a.isStandby;
     });
@@ -600,7 +619,7 @@
     const idleAgents = [];
 
     for (const agent of visibleAgents) {
-      const onStage = agent.status === 'working';
+      const onStage = isOnStageStatus(agent.status);
       if (onStage) {
         const st = STAGE_MAP[agent.stage] ? agent.stage : 'build';
         deskBuckets[st].push(agent);
@@ -647,7 +666,7 @@
 
     // Compute targets for every visible agent
     for (const agent of visibleAgents) {
-      const onStage = agent.status === 'working';
+      const onStage = isOnStageStatus(agent.status);
       const stageId = STAGE_MAP[agent.stage] ? agent.stage : 'build';
       let targetX;
       let targetY;
@@ -714,14 +733,20 @@
         };
         actors.set(agent.id, actor);
       } else {
-        // Trigger celebration burst when transitioning from working -> idle/done or finishing a stage
-        if (actor.prevStatus === 'working' && (agent.status === 'done' || agent.status === 'idle')) {
+        // Trigger celebration burst when finishing /grill-me, transitioning off stage, or advancing stages
+        if (actor.prevStatus === 'grilling' && agent.status === 'working') {
+          const prevDesk = layout.desks[actor.prevStage];
+          if (prevDesk) {
+            spawnCelebration(prevDesk.x, prevDesk.y - 14, 1.05);
+          }
+          actor.celebrateTimer = 1.2;
+        } else if (isOnStageStatus(actor.prevStatus) && (agent.status === 'done' || agent.status === 'idle')) {
           const prevDesk = layout.desks[actor.prevStage];
           if (prevDesk) {
             spawnCelebration(prevDesk.x, prevDesk.y - 12, 1.0);
           }
           actor.celebrateTimer = 1.6;
-        } else if (actor.prevStatus === 'working' && agent.status === 'working' && actor.prevStage !== stageId) {
+        } else if (isOnStageStatus(actor.prevStatus) && isOnStageStatus(agent.status) && actor.prevStage !== stageId) {
           const prevDesk = layout.desks[actor.prevStage];
           if (prevDesk) {
             spawnCelebration(prevDesk.x, prevDesk.y - 12, 0.75);
@@ -936,24 +961,28 @@
     };
 
     if (t < 8) {
-      // 0-8s: Ideate
+      // 0-8s: Ideate (0-3.6s /grill-me chestnuts roasting Q&A, then CUJ researcher rushes up!)
       phase = 0;
       currentStage = 'ideate';
-      crew.coordinator.status = 'working';
       crew.coordinator.stage = 'ideate';
-      crew.coordinator.activity = 'Kicking off /grill-me';
-      crew.coordinator.toolName = 'ask_question';
 
-      if (t >= 1.2) {
+      if (t < 3.6) {
+        crew.coordinator.status = 'grilling';
+        crew.coordinator.activity = 'Grilling scope (your turn!)';
+        crew.coordinator.toolName = 'ask_question';
+        tickerAgent = '@coordinator';
+        tickerText = 'Roasting chestnuts at Ideate: /grill-me Q&A (your turn!)';
+      } else {
+        crew.coordinator.status = 'working';
+        crew.coordinator.activity = 'Synthesizing 01_BRIEF.md';
+        crew.coordinator.toolName = 'write_file';
+
         crew.cuj.status = 'working';
         crew.cuj.stage = 'ideate';
         crew.cuj.activity = 'Mapping real-world CUJs';
         crew.cuj.toolName = 'write_file';
         tickerAgent = 'cuj-researcher';
-        tickerText = 'Mapping real-world CUJs in 02_CUJ.md';
-      } else {
-        tickerAgent = '@coordinator';
-        tickerText = 'Kicking off /grill-me discovery at Ideate';
+        tickerText = 'Answers locked! Mapping real-world CUJs in 02_CUJ.md';
       }
     } else if (t < 16) {
       // 8-16s: Plan
@@ -1159,7 +1188,7 @@
     let onStageCount = 0;
     let inCoffeeCount = 0;
     for (const actor of actors.values()) {
-      if (actor.agent.status === 'working') {
+      if (isOnStageStatus(actor.agent.status)) {
         onStageCount += 1;
       } else {
         inCoffeeCount += 1;
@@ -1217,13 +1246,34 @@
     drawerRoleEl.textContent = a.role || 'agent';
     drawerModelEl.textContent = a.model ? `| ${a.model}` : '';
 
-    const statusLabel = a.status === 'working' ? 'On Stage' : a.status === 'done' ? 'Done' : 'By the Fire';
+    const statusLabel =
+      a.status === 'grilling'
+        ? 'Grilling (Q&A)'
+        : a.status === 'working'
+          ? 'On Stage'
+          : a.status === 'done'
+            ? 'Done'
+            : 'By the Fire';
     drawerStatusEl.textContent = statusLabel;
-    drawerStatusEl.className = `status-pill status-${a.status === 'working' ? 'working' : a.status === 'done' ? 'done' : 'idle'}`;
+    const statusClass =
+      a.status === 'grilling'
+        ? 'grilling'
+        : a.status === 'working'
+          ? 'working'
+          : a.status === 'done'
+            ? 'done'
+            : 'idle';
+    drawerStatusEl.className = `status-pill status-${statusClass}`;
 
     const stageObj = STAGE_MAP[a.stage] || STAGE_MAP[appState.activeState?.currentStage] || STAGES[0];
     drawerStageEl.textContent = `Stage: ${stageObj.label}`;
-    drawerActivityEl.textContent = a.activity || (a.status === 'working' ? `Working at ${stageObj.label}` : 'Warming up by the fireplace');
+    drawerActivityEl.textContent =
+      a.activity ||
+      (a.status === 'grilling'
+        ? 'Grilling scope (your turn!)'
+        : a.status === 'working'
+          ? `Working at ${stageObj.label}`
+          : 'Warming up by the fireplace');
 
     if (a.toolName) {
       drawerToolEl.textContent = `tool: ${a.toolName}`;
@@ -1254,6 +1304,129 @@
     appState.selectedAgentId = null;
     drawerEl.hidden = true;
   }
+
+  // ---------- C2. Full Color Marker Sketch Pipeline ----------
+  const SKETCH_FONT = '"Segoe Print", "Bradley Hand", "Chalkboard SE", "Marker Felt", cursive, system-ui, sans-serif';
+
+  function drawSketchPaperAndDots(c, x, y, w, h) {
+    c.save();
+    c.fillStyle = '#faf8f3';
+    c.fillRect(x, y, w, h);
+    c.fillStyle = 'rgba(100, 116, 139, 0.24)';
+    const startX = Math.floor(x / 18) * 18 + 12;
+    const startY = Math.floor(y / 18) * 18 + 12;
+    for (let dx = startX; dx < x + w; dx += 18) {
+      for (let dy = startY; dy < y + h; dy += 18) {
+        c.fillRect(dx, dy, 1.4, 1.4);
+      }
+    }
+    c.restore();
+  }
+
+  function drawSketchHatching(c, x, y, w, h, spacing = 10, alpha = 0.1) {
+    c.save();
+    c.beginPath();
+    c.rect(x, y, w, h);
+    c.clip();
+    c.strokeStyle = '#475569';
+    c.globalAlpha = alpha;
+    c.lineWidth = 1;
+    for (let d = -h; d < w + h; d += spacing) {
+      c.beginPath();
+      c.moveTo(x + d, y);
+      c.lineTo(x + d - h, y + h);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function setSketchOutlines(c, enabled) {
+    if (c && c.__isSketchProxy) {
+      c.__outlinesEnabled = enabled;
+    }
+  }
+
+  function createSketchContextProxy(baseCtx) {
+    const state = { outlinesEnabled: true };
+    return new Proxy(baseCtx, {
+      get(target, prop) {
+        if (prop === '__isSketchProxy') return true;
+        if (prop === '__outlinesEnabled') return state.outlinesEnabled;
+
+        if (prop === 'fill') {
+          return function (...args) {
+            const res = target.fill(...args);
+            if (
+              state.outlinesEnabled &&
+              typeof target.fillStyle === 'string' &&
+              target.globalAlpha >= 0.45 &&
+              !target.fillStyle.startsWith('rgba(0, 0, 0')
+            ) {
+              const prevStroke = target.strokeStyle;
+              const prevLW = target.lineWidth;
+              const prevJoin = target.lineJoin;
+              const prevCap = target.lineCap;
+              const prevAlpha = target.globalAlpha;
+              target.strokeStyle = 'rgba(30, 41, 59, 0.65)';
+              target.lineWidth = 1.15;
+              target.lineJoin = 'round';
+              target.lineCap = 'round';
+              target.globalAlpha = Math.min(0.85, prevAlpha);
+              target.stroke();
+              target.strokeStyle = prevStroke;
+              target.lineWidth = prevLW;
+              target.lineJoin = prevJoin;
+              target.lineCap = prevCap;
+              target.globalAlpha = prevAlpha;
+            }
+            return res;
+          };
+        }
+
+        if (prop === 'fillRect') {
+          return function (x, y, w, h) {
+            target.fillRect(x, y, w, h);
+            if (
+              state.outlinesEnabled &&
+              typeof target.fillStyle === 'string' &&
+              target.globalAlpha >= 0.45 &&
+              Math.abs(w) >= 5 &&
+              Math.abs(h) >= 5 &&
+              Math.abs(w) < appState.width * 0.55
+            ) {
+              const prevStroke = target.strokeStyle;
+              const prevLW = target.lineWidth;
+              const prevAlpha = target.globalAlpha;
+              target.strokeStyle = 'rgba(30, 41, 59, 0.65)';
+              target.lineWidth = 1.15;
+              target.globalAlpha = Math.min(0.85, prevAlpha);
+              target.strokeRect(x, y, w, h);
+              target.strokeStyle = prevStroke;
+              target.lineWidth = prevLW;
+              target.globalAlpha = prevAlpha;
+            }
+          };
+        }
+
+        const val = target[prop];
+        return typeof val === 'function' ? val.bind(target) : val;
+      },
+      set(target, prop, value) {
+        if (prop === '__outlinesEnabled') {
+          state.outlinesEnabled = Boolean(value);
+          return true;
+        }
+        if (prop === 'font' && typeof value === 'string') {
+          target.font = value.replace(/system-ui,\s*-apple-system,\s*sans-serif/g, SKETCH_FONT);
+          return true;
+        }
+        target[prop] = value;
+        return true;
+      },
+    });
+  }
+
+  const sketchCtx = createSketchContextProxy(ctx);
 
   // ---------- Drawing Helpers ----------
   function roundRectPath(c, x, y, w, h, r) {
@@ -1287,48 +1460,94 @@
   }
 
   // ---------- Scene Rendering: Workshop Stage ----------
-  function drawWorkshopStage(c, layout, time, activeStageId, workingStages) {
+  function drawWorkshopStage(c, layout, time, activeStageId, workingStages, grillingStages = new Set()) {
     const st = layout.stage;
     c.save();
     c.beginPath();
     c.rect(st.x, st.y, st.w, st.h);
     c.clip();
 
-    // 1. Back Wall (cozy winter timber & dark evergreen wainscoting)
-    const wallGrad = c.createLinearGradient(st.x, st.y, st.x, st.wallY);
-    wallGrad.addColorStop(0, '#101d2e');
-    wallGrad.addColorStop(0.58, '#172a3a');
-    wallGrad.addColorStop(1, '#142c24');
-    c.fillStyle = wallGrad;
-    c.fillRect(st.x, st.y, st.w, st.wallY);
+    // 1. Back Wall (cozy winter timber & dark evergreen wainscoting — or C2 Dot-Grid Sketch)
+    if (appState.sketchMode) {
+      setSketchOutlines(c, false);
+      drawSketchPaperAndDots(c, st.x, st.y, st.w, st.h);
 
-    // Evergreen wainscoting lower half of back wall
-    const wainscotY = st.y + st.wallY * 0.56;
-    c.fillStyle = '#122923';
-    c.fillRect(st.x, wainscotY, st.w, st.wallY - (wainscotY - st.y));
+      // Soft cool winter-sky marker tint on upper wall
+      c.fillStyle = 'rgba(219, 234, 254, 0.34)';
+      c.fillRect(st.x, st.y, st.w, st.wallY - st.y);
 
-    // Vertical wainscoting grooves
-    c.strokeStyle = 'rgba(255, 255, 255, 0.04)';
-    c.lineWidth = 1;
-    const grooveStep = 22;
-    for (let gx = st.x + 12; gx < st.x + st.w; gx += grooveStep) {
+      // Soft mint/evergreen marker wainscoting wash
+      const wainscotY = st.y + st.wallY * 0.56;
+      c.fillStyle = 'rgba(187, 247, 208, 0.24)';
+      c.fillRect(st.x, wainscotY, st.w, st.wallY - (wainscotY - st.y));
+
+      // Graphite wainscoting grooves
+      c.strokeStyle = 'rgba(71, 85, 105, 0.24)';
+      c.lineWidth = 1;
+      const grooveStep = 22;
+      for (let gx = st.x + 12; gx < st.x + st.w; gx += grooveStep) {
+        c.beginPath();
+        c.moveTo(gx, wainscotY);
+        c.lineTo(gx, st.wallY);
+        c.stroke();
+      }
+
+      // Warm amber marker chair-rail molding + graphite line
+      c.fillStyle = 'rgba(217, 119, 6, 0.35)';
+      c.fillRect(st.x, wainscotY - 3, st.w, 6);
+      c.strokeStyle = '#334155';
+      c.lineWidth = 1.25;
       c.beginPath();
-      c.moveTo(gx, wainscotY);
-      c.lineTo(gx, st.wallY);
+      c.moveTo(st.x, wainscotY - 3);
+      c.lineTo(st.x + st.w, wainscotY - 3);
+      c.moveTo(st.x, wainscotY + 3);
+      c.lineTo(st.x + st.w, wainscotY + 3);
       c.stroke();
-    }
 
-    // Warm wood chair-rail molding
-    c.fillStyle = '#5c3822';
-    c.fillRect(st.x, wainscotY - 3, st.w, 6);
-    c.fillStyle = 'rgba(251, 191, 36, 0.14)';
-    c.fillRect(st.x, wainscotY - 3, st.w, 1.5);
+      // Timber wall pilasters
+      c.fillStyle = 'rgba(180, 83, 9, 0.30)';
+      const pilasterPositions = [0.02, 0.45, 0.94];
+      for (const p of pilasterPositions) {
+        c.fillRect(st.x + st.w * p, st.y, 8, st.wallY);
+        c.strokeRect(st.x + st.w * p, st.y, 8, st.wallY);
+      }
+      setSketchOutlines(c, true);
+    } else {
+      const wallGrad = c.createLinearGradient(st.x, st.y, st.x, st.wallY);
+      wallGrad.addColorStop(0, '#101d2e');
+      wallGrad.addColorStop(0.58, '#172a3a');
+      wallGrad.addColorStop(1, '#142c24');
+      c.fillStyle = wallGrad;
+      c.fillRect(st.x, st.y, st.w, st.wallY);
 
-    // Timber wall pilasters
-    c.fillStyle = '#3b2416';
-    const pilasterPositions = [0.02, 0.45, 0.94];
-    for (const p of pilasterPositions) {
-      c.fillRect(st.x + st.w * p, st.y, 8, st.wallY);
+      // Evergreen wainscoting lower half of back wall
+      const wainscotY = st.y + st.wallY * 0.56;
+      c.fillStyle = '#122923';
+      c.fillRect(st.x, wainscotY, st.w, st.wallY - (wainscotY - st.y));
+
+      // Vertical wainscoting grooves
+      c.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      c.lineWidth = 1;
+      const grooveStep = 22;
+      for (let gx = st.x + 12; gx < st.x + st.w; gx += grooveStep) {
+        c.beginPath();
+        c.moveTo(gx, wainscotY);
+        c.lineTo(gx, st.wallY);
+        c.stroke();
+      }
+
+      // Warm wood chair-rail molding
+      c.fillStyle = '#5c3822';
+      c.fillRect(st.x, wainscotY - 3, st.w, 6);
+      c.fillStyle = 'rgba(251, 191, 36, 0.14)';
+      c.fillRect(st.x, wainscotY - 3, st.w, 1.5);
+
+      // Timber wall pilasters
+      c.fillStyle = '#3b2416';
+      const pilasterPositions = [0.02, 0.45, 0.94];
+      for (const p of pilasterPositions) {
+        c.fillRect(st.x + st.w * p, st.y, 8, st.wallY);
+      }
     }
 
     // 2. Frosty Multi-Paned Winter Windows (Calgary Skyline + Rockies)
@@ -1347,56 +1566,91 @@
     drawFestiveGarlandAndLights(c, st.x + 8, st.x + st.w - 8, st.y + 14, time, 18);
 
     // 4. Warm Timber Plank Stage Floor
-    const floorGrad = c.createLinearGradient(st.x, st.wallY, st.x, st.y + st.h);
-    floorGrad.addColorStop(0, '#5a361e');
-    floorGrad.addColorStop(0.55, '#6e4225');
-    floorGrad.addColorStop(1, '#4b2c17');
-    c.fillStyle = floorGrad;
-    c.fillRect(st.x, st.wallY, st.w, st.h - (st.wallY - st.y));
-
-    // Horizontal timber plank seams + subtle staggered vertical joints
     const plankCount = layout.isVertical ? 8 : 11;
     const floorH = st.apronY - st.wallY;
-    c.strokeStyle = 'rgba(24, 12, 5, 0.34)';
-    c.lineWidth = 1;
-    for (let i = 0; i <= plankCount; i += 1) {
-      const py = st.wallY + (floorH * i) / plankCount;
+    if (appState.sketchMode) {
+      setSketchOutlines(c, false);
+      c.fillStyle = 'rgba(254, 243, 199, 0.42)';
+      c.fillRect(st.x, st.wallY, st.w, st.h - (st.wallY - st.y));
+      drawSketchHatching(c, st.x, st.wallY, st.w, floorH, 11, 0.09);
+
+      c.strokeStyle = 'rgba(51, 65, 85, 0.28)';
+      c.lineWidth = 1;
+      for (let i = 0; i <= plankCount; i += 1) {
+        const py = st.wallY + (floorH * i) / plankCount;
+        c.beginPath();
+        c.moveTo(st.x, py);
+        c.lineTo(st.x + st.w, py);
+        c.stroke();
+      }
+      // Crisp graphite baseboard line
+      c.strokeStyle = '#334155';
+      c.lineWidth = 1.5;
       c.beginPath();
-      c.moveTo(st.x, py);
-      c.lineTo(st.x + st.w, py);
+      c.moveTo(st.x, st.wallY);
+      c.lineTo(st.x + st.w, st.wallY);
       c.stroke();
 
-      if (i < plankCount) {
-        const nextPy = st.wallY + (floorH * (i + 1)) / plankCount;
-        const offset = (i % 3) * 58 + 34;
-        for (let jx = st.x + offset; jx < st.x + st.w - 15; jx += 135) {
-          c.beginPath();
-          c.moveTo(jx, py);
-          c.lineTo(jx, nextPy);
-          c.stroke();
+      // Sketch stage front apron
+      c.fillStyle = 'rgba(217, 119, 6, 0.24)';
+      c.fillRect(st.x, st.apronY, st.w, st.y + st.h - st.apronY);
+      c.strokeStyle = '#334155';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(st.x, st.apronY);
+      c.lineTo(st.x + st.w, st.apronY);
+      c.stroke();
+      setSketchOutlines(c, true);
+    } else {
+      const floorGrad = c.createLinearGradient(st.x, st.wallY, st.x, st.y + st.h);
+      floorGrad.addColorStop(0, '#5a361e');
+      floorGrad.addColorStop(0.55, '#6e4225');
+      floorGrad.addColorStop(1, '#4b2c17');
+      c.fillStyle = floorGrad;
+      c.fillRect(st.x, st.wallY, st.w, st.h - (st.wallY - st.y));
+
+      // Horizontal timber plank seams + subtle staggered vertical joints
+      c.strokeStyle = 'rgba(24, 12, 5, 0.34)';
+      c.lineWidth = 1;
+      for (let i = 0; i <= plankCount; i += 1) {
+        const py = st.wallY + (floorH * i) / plankCount;
+        c.beginPath();
+        c.moveTo(st.x, py);
+        c.lineTo(st.x + st.w, py);
+        c.stroke();
+
+        if (i < plankCount) {
+          const nextPy = st.wallY + (floorH * (i + 1)) / plankCount;
+          const offset = (i % 3) * 58 + 34;
+          for (let jx = st.x + offset; jx < st.x + st.w - 15; jx += 135) {
+            c.beginPath();
+            c.moveTo(jx, py);
+            c.lineTo(jx, nextPy);
+            c.stroke();
+          }
         }
       }
+
+      // Subtle warm spotlight pool across stage center
+      const stageAmbient = c.createRadialGradient(
+        st.x + st.w * 0.5,
+        st.wallY + floorH * 0.45,
+        20,
+        st.x + st.w * 0.5,
+        st.wallY + floorH * 0.45,
+        st.w * 0.65
+      );
+      stageAmbient.addColorStop(0, 'rgba(251, 191, 36, 0.11)');
+      stageAmbient.addColorStop(1, 'rgba(0, 0, 0, 0.2)');
+      c.fillStyle = stageAmbient;
+      c.fillRect(st.x, st.wallY, st.w, floorH);
+
+      // 5. Stage Front Apron & Warm Footlights
+      c.fillStyle = '#2d180c';
+      c.fillRect(st.x, st.apronY, st.w, st.y + st.h - st.apronY);
+      c.fillStyle = '#854d27';
+      c.fillRect(st.x, st.apronY, st.w, 3);
     }
-
-    // Subtle warm spotlight pool across stage center
-    const stageAmbient = c.createRadialGradient(
-      st.x + st.w * 0.5,
-      st.wallY + floorH * 0.45,
-      20,
-      st.x + st.w * 0.5,
-      st.wallY + floorH * 0.45,
-      st.w * 0.65
-    );
-    stageAmbient.addColorStop(0, 'rgba(251, 191, 36, 0.11)');
-    stageAmbient.addColorStop(1, 'rgba(0, 0, 0, 0.2)');
-    c.fillStyle = stageAmbient;
-    c.fillRect(st.x, st.wallY, st.w, floorH);
-
-    // 5. Stage Front Apron & Warm Footlights
-    c.fillStyle = '#2d180c';
-    c.fillRect(st.x, st.apronY, st.w, st.y + st.h - st.apronY);
-    c.fillStyle = '#854d27';
-    c.fillRect(st.x, st.apronY, st.w, 3);
 
     const bulbSpacing = layout.isVertical ? 54 : 74;
     for (let bx = st.x + 28; bx < st.x + st.w - 20; bx += bulbSpacing) {
@@ -1423,8 +1677,9 @@
     // 7. Overhead Conical Spotlights (workstation surfaces & labels are layered in front of working agents)
     for (const stage of STAGES) {
       const desk = layout.desks[stage.id];
-      const isActive = stage.id === activeStageId || workingStages.has(stage.id);
-      drawOverheadSpotlight(c, desk.x, st.y + 14, desk.x, desk.y + 24, desk.w * 0.72, isActive, time);
+      const isGrilling = grillingStages.has(stage.id);
+      const isActive = stage.id === activeStageId || workingStages.has(stage.id) || isGrilling;
+      drawOverheadSpotlight(c, desk.x, st.y + 14, desk.x, desk.y + 24, desk.w * 0.72, isActive, time, isGrilling);
     }
 
     // Subtle zone title plaque on back wall
@@ -1907,15 +2162,25 @@
     c.restore();
   }
 
-  function drawOverheadSpotlight(c, topX, topY, deskX, deskY, spreadW, isActive, time) {
+  function drawOverheadSpotlight(c, topX, topY, deskX, deskY, spreadW, isActive, time, isGrilling = false) {
     c.save();
-    const pulse = isActive ? 0.92 + 0.08 * Math.sin(time * 2.6) : 1;
-    const alphaTop = isActive ? 0.22 * pulse : 0.055;
-    const alphaBottom = isActive ? 0.03 : 0.0;
+    const pulse = isGrilling
+      ? 0.86 + 0.14 * Math.sin(time * 4.2)
+      : isActive
+        ? 0.92 + 0.08 * Math.sin(time * 2.6)
+        : 1;
+    const alphaTop = isGrilling ? 0.3 * pulse : isActive ? 0.22 * pulse : 0.055;
+    const alphaBottom = isGrilling ? 0.06 : isActive ? 0.03 : 0.0;
 
     const grad = c.createLinearGradient(topX, topY, deskX, deskY + 22);
-    grad.addColorStop(0, `rgba(254, 240, 138, ${alphaTop})`);
-    grad.addColorStop(1, `rgba(251, 191, 36, ${alphaBottom})`);
+    if (isGrilling) {
+      grad.addColorStop(0, `rgba(251, 146, 60, ${alphaTop})`);
+      grad.addColorStop(0.55, `rgba(253, 224, 71, ${alphaTop * 0.55})`);
+      grad.addColorStop(1, `rgba(249, 115, 22, ${alphaBottom})`);
+    } else {
+      grad.addColorStop(0, `rgba(254, 240, 138, ${alphaTop})`);
+      grad.addColorStop(1, `rgba(251, 191, 36, ${alphaBottom})`);
+    }
 
     c.fillStyle = grad;
     c.beginPath();
@@ -1929,25 +2194,169 @@
     // Spotlight fixture lamp
     c.fillStyle = '#1e293b';
     c.fillRect(topX - 7, topY - 2, 14, 7);
-    c.fillStyle = isActive ? '#fef08a' : '#64748b';
+    c.fillStyle = isGrilling ? '#fb923c' : isActive ? '#fef08a' : '#64748b';
     c.beginPath();
     c.arc(topX, topY + 5, 3.2, 0, Math.PI * 2);
     c.fill();
 
     // Warm golden floor halo under active workstation
     if (isActive) {
-      const floorHalo = c.createRadialGradient(deskX, deskY + 12, 8, deskX, deskY + 12, spreadW * 1.05);
-      floorHalo.addColorStop(0, `rgba(251, 191, 36, ${0.24 * pulse})`);
-      floorHalo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      const floorHalo = c.createRadialGradient(deskX, deskY + 12, 8, deskX, deskY + 12, spreadW * (isGrilling ? 1.14 : 1.05));
+      if (isGrilling) {
+        floorHalo.addColorStop(0, `rgba(251, 146, 60, ${0.34 * pulse})`);
+        floorHalo.addColorStop(0.55, `rgba(251, 191, 36, ${0.18 * pulse})`);
+        floorHalo.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      } else {
+        floorHalo.addColorStop(0, `rgba(251, 191, 36, ${0.24 * pulse})`);
+        floorHalo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      }
       c.fillStyle = floorHalo;
       c.beginPath();
-      c.ellipse(deskX, deskY + 12, spreadW * 1.05, spreadW * 0.42, 0, 0, Math.PI * 2);
+      c.ellipse(deskX, deskY + 12, spreadW * (isGrilling ? 1.14 : 1.05), spreadW * 0.44, 0, 0, Math.PI * 2);
       c.fill();
     }
     c.restore();
   }
 
-  function drawWorkstation(c, stageId, label, cx, cy, deskW, scale, isActive, time) {
+  function drawChestnutMiniGrill(c, w, scale, time) {
+    c.save();
+    const gx = w * 0.14;
+    const gy = -4 * scale;
+    const rw = 24 * scale;
+    const rh = 11 * scale;
+
+    // Warm ember glow halo across the Ideate tabletop
+    const glowPulse = 0.85 + 0.15 * Math.sin(time * 5.2);
+    const deskGlow = c.createRadialGradient(gx, gy - 4 * scale, 2 * scale, gx, gy - 4 * scale, 26 * scale);
+    deskGlow.addColorStop(0, `rgba(251, 146, 60, ${0.52 * glowPulse})`);
+    deskGlow.addColorStop(0.55, `rgba(245, 158, 11, ${0.22 * glowPulse})`);
+    deskGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    c.fillStyle = deskGlow;
+    c.beginPath();
+    c.arc(gx, gy - 4 * scale, 26 * scale, 0, Math.PI * 2);
+    c.fill();
+
+    // Short cast-iron brazier legs
+    c.strokeStyle = '#1e293b';
+    c.lineWidth = 2.2 * scale;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(gx - rw * 0.36, gy + 1 * scale);
+    c.lineTo(gx - rw * 0.44, gy + 5 * scale);
+    c.moveTo(gx + rw * 0.36, gy + 1 * scale);
+    c.lineTo(gx + rw * 0.44, gy + 5 * scale);
+    c.stroke();
+
+    // Cast-iron mini-grill bowl
+    c.fillStyle = '#1f2937';
+    c.beginPath();
+    c.moveTo(gx - rw * 0.5, gy - rh * 0.4);
+    c.lineTo(gx + rw * 0.5, gy - rh * 0.4);
+    c.quadraticCurveTo(gx + rw * 0.42, gy + rh * 0.42, gx, gy + rh * 0.46);
+    c.quadraticCurveTo(gx - rw * 0.42, gy + rh * 0.42, gx - rw * 0.5, gy - rh * 0.4);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = '#475569';
+    c.lineWidth = 1;
+    c.stroke();
+
+    // Glowing coal bed inside the rim
+    const coalGrad = c.createRadialGradient(gx, gy - rh * 0.36, 1 * scale, gx, gy - rh * 0.36, rw * 0.48);
+    coalGrad.addColorStop(0, '#fef08a');
+    coalGrad.addColorStop(0.45, '#f97316');
+    coalGrad.addColorStop(1, '#991b1b');
+    c.fillStyle = coalGrad;
+    c.beginPath();
+    c.ellipse(gx, gy - rh * 0.38, rw * 0.44, 3.2 * scale, 0, 0, Math.PI * 2);
+    c.fill();
+
+    // Iron grill grate bars
+    c.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+    c.lineWidth = 1.1 * scale;
+    for (let i = -3; i <= 3; i += 1) {
+      const barX = gx + i * (rw * 0.12);
+      c.beginPath();
+      c.moveTo(barX, gy - rh * 0.62);
+      c.lineTo(barX, gy - rh * 0.14);
+      c.stroke();
+    }
+
+    // Flickering tiny flames licking up around the chestnuts
+    for (let f = 0; f < 3; f += 1) {
+      const fx = gx + (f - 1) * 5.2 * scale;
+      const fh = (4.5 + 2.4 * Math.sin(time * 9.5 + f * 2.1)) * scale;
+      const fw = 2.6 * scale;
+      c.fillStyle = f === 1 ? 'rgba(254, 240, 138, 0.85)' : 'rgba(251, 146, 60, 0.78)';
+      c.beginPath();
+      c.moveTo(fx - fw, gy - rh * 0.42);
+      c.quadraticCurveTo(fx, gy - rh * 0.42 - fh, fx + fw, gy - rh * 0.42);
+      c.closePath();
+      c.fill();
+    }
+
+    // 4 cute glossy chestnuts roasting on the grate
+    const chestnuts = [
+      { dx: -6.2, dy: -4.8 },
+      { dx: -1.8, dy: -5.4 },
+      { dx: 2.6, dy: -5.0 },
+      { dx: 6.4, dy: -4.5 },
+    ];
+    for (let i = 0; i < chestnuts.length; i += 1) {
+      const ch = chestnuts[i];
+      const sizzle = Math.sin(time * 12 + i * 1.7) * 0.35 * scale;
+      const cx = gx + ch.dx * scale;
+      const cy = gy + ch.dy * scale + sizzle;
+      c.fillStyle = '#78350f';
+      c.beginPath();
+      c.ellipse(cx, cy, 2.7 * scale, 2.1 * scale, 0, 0, Math.PI * 2);
+      c.fill();
+      // Golden scored cross mark + glossy highlight
+      c.strokeStyle = '#fde68a';
+      c.lineWidth = 0.8 * scale;
+      c.beginPath();
+      c.moveTo(cx - 1 * scale, cy - 0.5 * scale);
+      c.lineTo(cx + 1 * scale, cy + 0.5 * scale);
+      c.stroke();
+    }
+
+    // Rising orange/gold ember sparks
+    for (let e = 0; e < 5; e += 1) {
+      const phase = (time * 0.95 + e * 0.21) % 1;
+      const ex = gx + Math.sin(time * 3.2 + e * 2.4) * 7 * scale + (e - 2) * 2.4 * scale;
+      const ey = gy - 7 * scale - phase * 24 * scale;
+      const alpha = Math.sin(phase * Math.PI) * 0.9;
+      c.fillStyle = e % 2 === 0 ? `rgba(254, 240, 138, ${alpha})` : `rgba(251, 146, 60, ${alpha})`;
+      c.beginPath();
+      c.arc(ex, ey, (1.4 - phase * 0.6) * scale, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // Floating translucent steam wisps + golden '?' puffs drifting upward
+    const qFontSize = Math.max(8, Math.round(9.5 * scale));
+    c.font = `800 ${qFontSize}px system-ui, -apple-system, sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (let q = 0; q < 3; q += 1) {
+      const phase = (time * 0.42 + q * 0.33) % 1;
+      const qx = gx + (q - 1) * 7.5 * scale + Math.sin(time * 2.1 + q * 2.2) * 3.5 * scale;
+      const qy = gy - 11 * scale - phase * 28 * scale;
+      const alpha = Math.sin(phase * Math.PI);
+
+      // Soft steam puff halo behind '?'
+      c.fillStyle = `rgba(254, 243, 199, ${alpha * 0.24})`;
+      c.beginPath();
+      c.arc(qx, qy, (4.2 + phase * 2.2) * scale, 0, Math.PI * 2);
+      c.fill();
+
+      // Golden '?' glyph
+      c.fillStyle = `rgba(253, 224, 71, ${alpha * 0.95})`;
+      c.fillText('?', qx, qy);
+    }
+
+    c.restore();
+  }
+
+  function drawWorkstation(c, stageId, label, cx, cy, deskW, scale, isActive, time, isGrilling = false) {
     c.save();
     c.translate(cx, cy);
 
@@ -1999,20 +2408,25 @@
         c.fillRect(n.x, n.y, 7.5 * scale, 6 * scale);
       }
 
-      // Banker's lamp on right corner
-      c.fillStyle = '#b45309';
-      c.fillRect(w * 0.28, -12 * scale, 3 * scale, 10 * scale);
-      c.fillStyle = '#15803d';
-      roundRectPath(c, w * 0.2, -17 * scale, 15 * scale, 6 * scale, 3);
-      c.fill();
-      if (isActive) {
-        const lg = c.createRadialGradient(w * 0.28, -10 * scale, 1, w * 0.28, -10 * scale, 16 * scale);
-        lg.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
-        lg.addColorStop(1, 'rgba(254, 240, 138, 0)');
-        c.fillStyle = lg;
-        c.beginPath();
-        c.arc(w * 0.28, -10 * scale, 16 * scale, 0, Math.PI * 2);
+      if (isGrilling) {
+        // Chestnut-roasting mini-grill replaces banker's lamp during /grill-me Q&A!
+        drawChestnutMiniGrill(c, w, scale, time);
+      } else {
+        // Banker's lamp on right corner
+        c.fillStyle = '#b45309';
+        c.fillRect(w * 0.28, -12 * scale, 3 * scale, 10 * scale);
+        c.fillStyle = '#15803d';
+        roundRectPath(c, w * 0.2, -17 * scale, 15 * scale, 6 * scale, 3);
         c.fill();
+        if (isActive) {
+          const lg = c.createRadialGradient(w * 0.28, -10 * scale, 1, w * 0.28, -10 * scale, 16 * scale);
+          lg.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+          lg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+          c.fillStyle = lg;
+          c.beginPath();
+          c.arc(w * 0.28, -10 * scale, 16 * scale, 0, Math.PI * 2);
+          c.fill();
+        }
       }
     } else if (stageId === 'plan') {
       // Angled cyan blueprint drafting sheet + rolled schematic + brass ruler
@@ -2181,54 +2595,108 @@
     c.rect(cf.x, cf.y, cf.w, cf.h);
     c.clip();
 
-    // 1. Cozy Brick & Warm Timber Back Wall
-    const wallGrad = c.createLinearGradient(cf.x, cf.y, cf.x, cf.wallY);
-    wallGrad.addColorStop(0, '#231410');
-    wallGrad.addColorStop(0.6, '#331c15');
-    wallGrad.addColorStop(1, '#2a1711');
-    c.fillStyle = wallGrad;
-    c.fillRect(cf.x, cf.y, cf.w, cf.wallY - cf.y);
+    // 1. Cozy Brick & Warm Timber Back Wall — or C2 Dot-Grid Sketch
+    const floorH = cf.y + cf.h - cf.wallY;
+    if (appState.sketchMode) {
+      setSketchOutlines(c, false);
+      drawSketchPaperAndDots(c, cf.x, cf.y, cf.w, cf.h);
 
-    // Subtle warm brick texture pattern on back wall
-    c.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-    c.lineWidth = 1;
-    const brickH = 14;
-    const brickW = 30;
-    for (let row = 0, by = cf.y; by < cf.wallY; row += 1, by += brickH) {
-      c.beginPath();
-      c.moveTo(cf.x, by);
-      c.lineTo(cf.x + cf.w, by);
-      c.stroke();
-      const offset = (row % 2) * (brickW * 0.5);
-      for (let bx = cf.x + offset; bx < cf.x + cf.w; bx += brickW) {
+      // Cozy terracotta/peach marker wall wash
+      c.fillStyle = 'rgba(254, 215, 170, 0.36)';
+      c.fillRect(cf.x, cf.y, cf.w, cf.wallY - cf.y);
+
+      // Delicate graphite brick lines on back wall
+      c.strokeStyle = 'rgba(100, 116, 139, 0.22)';
+      c.lineWidth = 1;
+      const brickH = 14;
+      const brickW = 30;
+      for (let row = 0, by = cf.y; by < cf.wallY; row += 1, by += brickH) {
         c.beginPath();
-        c.moveTo(bx, by);
-        c.lineTo(bx, Math.min(cf.wallY, by + brickH));
+        c.moveTo(cf.x, by);
+        c.lineTo(cf.x + cf.w, by);
+        c.stroke();
+        const offset = (row % 2) * (brickW * 0.5);
+        for (let bx = cf.x + offset; bx < cf.x + cf.w; bx += brickW) {
+          c.beginPath();
+          c.moveTo(bx, by);
+          c.lineTo(bx, Math.min(cf.wallY, by + brickH));
+          c.stroke();
+        }
+      }
+
+      // Warm amber ceiling trim
+      c.fillStyle = 'rgba(180, 83, 9, 0.26)';
+      c.fillRect(cf.x, cf.y, cf.w, 11);
+
+      // Warm caramel marker hardwood floor + graphite hatching
+      c.fillStyle = 'rgba(253, 186, 116, 0.26)';
+      c.fillRect(cf.x, cf.wallY, cf.w, floorH);
+      drawSketchHatching(c, cf.x, cf.wallY, cf.w, floorH, 9, 0.1);
+
+      c.strokeStyle = 'rgba(51, 65, 85, 0.26)';
+      c.lineWidth = 1;
+      for (let fy = cf.wallY + 18; fy < cf.y + cf.h; fy += 22) {
+        c.beginPath();
+        c.moveTo(cf.x, fy);
+        c.lineTo(cf.x + cf.w, fy);
         c.stroke();
       }
-    }
-
-    // Warm dark timber ceiling trim
-    c.fillStyle = '#29150d';
-    c.fillRect(cf.x, cf.y, cf.w, 12);
-
-    // 2. Cozy Hardwood Floor
-    const floorH = cf.y + cf.h - cf.wallY;
-    const floorGrad = c.createLinearGradient(cf.x, cf.wallY, cf.x, cf.y + cf.h);
-    floorGrad.addColorStop(0, '#3b2114');
-    floorGrad.addColorStop(0.5, '#4c2c1a');
-    floorGrad.addColorStop(1, '#311a0f');
-    c.fillStyle = floorGrad;
-    c.fillRect(cf.x, cf.wallY, cf.w, floorH);
-
-    // Floor seams
-    c.strokeStyle = 'rgba(18, 9, 4, 0.35)';
-    c.lineWidth = 1;
-    for (let fy = cf.wallY + 18; fy < cf.y + cf.h; fy += 22) {
+      // Crisp graphite baseboard line
+      c.strokeStyle = '#334155';
+      c.lineWidth = 1.5;
       c.beginPath();
-      c.moveTo(cf.x, fy);
-      c.lineTo(cf.x + cf.w, fy);
+      c.moveTo(cf.x, cf.wallY);
+      c.lineTo(cf.x + cf.w, cf.wallY);
       c.stroke();
+      setSketchOutlines(c, true);
+    } else {
+      const wallGrad = c.createLinearGradient(cf.x, cf.y, cf.x, cf.wallY);
+      wallGrad.addColorStop(0, '#231410');
+      wallGrad.addColorStop(0.6, '#331c15');
+      wallGrad.addColorStop(1, '#2a1711');
+      c.fillStyle = wallGrad;
+      c.fillRect(cf.x, cf.y, cf.w, cf.wallY - cf.y);
+
+      // Subtle warm brick texture pattern on back wall
+      c.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      c.lineWidth = 1;
+      const brickH = 14;
+      const brickW = 30;
+      for (let row = 0, by = cf.y; by < cf.wallY; row += 1, by += brickH) {
+        c.beginPath();
+        c.moveTo(cf.x, by);
+        c.lineTo(cf.x + cf.w, by);
+        c.stroke();
+        const offset = (row % 2) * (brickW * 0.5);
+        for (let bx = cf.x + offset; bx < cf.x + cf.w; bx += brickW) {
+          c.beginPath();
+          c.moveTo(bx, by);
+          c.lineTo(bx, Math.min(cf.wallY, by + brickH));
+          c.stroke();
+        }
+      }
+
+      // Warm dark timber ceiling trim
+      c.fillStyle = '#29150d';
+      c.fillRect(cf.x, cf.y, cf.w, 12);
+
+      // 2. Cozy Hardwood Floor
+      const floorGrad = c.createLinearGradient(cf.x, cf.wallY, cf.x, cf.y + cf.h);
+      floorGrad.addColorStop(0, '#3b2114');
+      floorGrad.addColorStop(0.5, '#4c2c1a');
+      floorGrad.addColorStop(1, '#311a0f');
+      c.fillStyle = floorGrad;
+      c.fillRect(cf.x, cf.wallY, cf.w, floorH);
+
+      // Floor seams
+      c.strokeStyle = 'rgba(18, 9, 4, 0.35)';
+      c.lineWidth = 1;
+      for (let fy = cf.wallY + 18; fy < cf.y + cf.h; fy += 22) {
+        c.beginPath();
+        c.moveTo(cf.x, fy);
+        c.lineTo(cf.x + cf.w, fy);
+        c.stroke();
+      }
     }
 
     // 3. Glowing "COCOA & CODE" Marquee Sign
@@ -2280,34 +2748,60 @@
     c.ellipse(cx, cy, w * 0.72, h * 1.15, 0, 0, Math.PI * 2);
     c.fill();
 
-    // Vintage wooden sign board
-    c.fillStyle = '#3b1d12';
-    roundRectPath(c, cx - w * 0.5, cy - h * 0.5, w, h, 7);
-    c.fill();
-    c.strokeStyle = '#d97706';
-    c.lineWidth = 2;
-    c.stroke();
-
-    // Glowing marquee mini-bulbs along top & bottom edge
-    const bulbs = 7;
-    for (let i = 0; i < bulbs; i += 1) {
-      const u = (i + 0.5) / bulbs;
-      const bx = cx - w * 0.44 + u * w * 0.88;
-      const bGlow = 0.6 + 0.4 * Math.sin(time * 3.8 + i * 0.9);
-      c.fillStyle = `rgba(254, 240, 138, ${bGlow})`;
-      c.beginPath();
-      c.arc(bx, cy - h * 0.5, 2, 0, Math.PI * 2);
-      c.arc(bx, cy + h * 0.5, 2, 0, Math.PI * 2);
+    // Vintage wooden sign board (or warm marker notebook banner in sketch mode)
+    if (appState.sketchMode) {
+      c.fillStyle = '#fef3c7';
+      roundRectPath(c, cx - w * 0.5, cy - h * 0.5, w, h, 7);
       c.fill();
-    }
+      c.strokeStyle = '#1e293b';
+      c.lineWidth = 1.6;
+      c.stroke();
 
-    // Crisp illuminated sign lettering
-    c.fillStyle = '#fef3c7';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.shadowColor = 'rgba(251, 146, 60, 0.85)';
-    c.shadowBlur = 7;
-    c.fillText(label, cx, cy + 0.5);
+      const bulbs = 7;
+      const bulbColors = ['#ef4444', '#facc15', '#22c55e', '#38bdf8'];
+      for (let i = 0; i < bulbs; i += 1) {
+        const u = (i + 0.5) / bulbs;
+        const bx = cx - w * 0.44 + u * w * 0.88;
+        c.fillStyle = bulbColors[i % bulbColors.length];
+        c.beginPath();
+        c.arc(bx, cy - h * 0.5, 2.3, 0, Math.PI * 2);
+        c.arc(bx, cy + h * 0.5, 2.3, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      c.fillStyle = '#9a3412';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(label, cx, cy + 0.5);
+    } else {
+      c.fillStyle = '#3b1d12';
+      roundRectPath(c, cx - w * 0.5, cy - h * 0.5, w, h, 7);
+      c.fill();
+      c.strokeStyle = '#d97706';
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Glowing marquee mini-bulbs along top & bottom edge
+      const bulbs = 7;
+      for (let i = 0; i < bulbs; i += 1) {
+        const u = (i + 0.5) / bulbs;
+        const bx = cx - w * 0.44 + u * w * 0.88;
+        const bGlow = 0.6 + 0.4 * Math.sin(time * 3.8 + i * 0.9);
+        c.fillStyle = `rgba(254, 240, 138, ${bGlow})`;
+        c.beginPath();
+        c.arc(bx, cy - h * 0.5, 2, 0, Math.PI * 2);
+        c.arc(bx, cy + h * 0.5, 2, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Crisp illuminated sign lettering
+      c.fillStyle = '#fef3c7';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.shadowColor = 'rgba(251, 146, 60, 0.85)';
+      c.shadowBlur = 7;
+      c.fillText(label, cx, cy + 0.5);
+    }
 
     c.restore();
   }
@@ -2897,14 +3391,14 @@
     const pw = tw + 16;
     const ph = fontSize + 8;
 
-    c.fillStyle = bg;
+    c.fillStyle = appState.sketchMode ? '#fef08a' : bg;
     roundRectPath(c, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5);
     c.fill();
-    c.strokeStyle = 'rgba(251, 191, 36, 0.35)';
-    c.lineWidth = 1;
+    c.strokeStyle = appState.sketchMode ? '#1e293b' : 'rgba(251, 191, 36, 0.35)';
+    c.lineWidth = appState.sketchMode ? 1.4 : 1;
     c.stroke();
 
-    c.fillStyle = fg;
+    c.fillStyle = appState.sketchMode ? '#1e293b' : fg;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(text, cx, cy + 0.5);
@@ -2924,14 +3418,24 @@
       cx = Math.max(clampMinX + pw * 0.5, Math.min(clampMaxX - pw * 0.5, cx));
     }
 
-    c.fillStyle = isSelected ? 'rgba(217, 119, 6, 0.95)' : 'rgba(15, 23, 42, 0.88)';
-    roundRectPath(c, cx - pw * 0.5, y, pw, ph, ph * 0.5);
-    c.fill();
-    c.strokeStyle = isWorking ? 'rgba(74, 222, 128, 0.78)' : 'rgba(251, 191, 36, 0.48)';
-    c.lineWidth = 1;
-    c.stroke();
+    if (appState.sketchMode) {
+      c.fillStyle = isSelected ? '#fde047' : isWorking ? '#dcfce7' : '#ffffff';
+      roundRectPath(c, cx - pw * 0.5, y, pw, ph, ph * 0.5);
+      c.fill();
+      c.strokeStyle = isWorking ? '#166534' : '#1e293b';
+      c.lineWidth = 1.3;
+      c.stroke();
+      c.fillStyle = '#1e293b';
+    } else {
+      c.fillStyle = isSelected ? 'rgba(217, 119, 6, 0.95)' : 'rgba(15, 23, 42, 0.88)';
+      roundRectPath(c, cx - pw * 0.5, y, pw, ph, ph * 0.5);
+      c.fill();
+      c.strokeStyle = isWorking ? 'rgba(74, 222, 128, 0.78)' : 'rgba(251, 191, 36, 0.48)';
+      c.lineWidth = 1;
+      c.stroke();
+      c.fillStyle = '#f8fafc';
+    }
 
-    c.fillStyle = '#f8fafc';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(label, cx, y + ph * 0.52);
@@ -2942,8 +3446,10 @@
     const s = layout.scale * (isProjector ? 1.08 : 1.0);
     const a = actor.agent;
     const t = actor.traits;
+    const onStage = isOnStageStatus(a.status);
+    const grilling = a.status === 'grilling' && !actor.isWalking;
     const working = a.status === 'working' && !actor.isWalking;
-    const seatedInCoffee = a.status !== 'working' && !actor.isWalking && (actor.seatKind === 'armchair' || actor.seatKind === 'bistro');
+    const seatedInCoffee = !onStage && !actor.isWalking && (actor.seatKind === 'armchair' || actor.seatKind === 'bistro');
 
     const bob = actor.isWalking ? Math.abs(Math.sin(actor.walkPhase)) * 4.5 * s : Math.sin(time * 2.2 + t.blinkOffset) * 1.0 * s;
     const cx = actor.x;
@@ -2964,8 +3470,18 @@
       c.restore();
     }
 
-    // Working progress ring beneath feet
-    if (working) {
+    // Working or grilling progress ring beneath feet
+    if (grilling) {
+      c.save();
+      c.translate(0, bob);
+      const pulseR = 14.5 + 1.5 * Math.sin(time * 4.2);
+      c.strokeStyle = 'rgba(251, 146, 60, 0.9)';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.ellipse(0, 6 * s, pulseR * s, 5.8 * s, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    } else if (working) {
       c.save();
       c.translate(0, bob);
       const startA = time * 3.2;
@@ -3055,7 +3571,7 @@
     c.lineWidth = 4 * s;
     c.lineCap = 'round';
 
-    const holdingCocoa = !actor.isWalking && a.status !== 'working' && (hashString(a.id) % 2 === 0 || !actor.nearFire);
+    const holdingCocoa = !actor.isWalking && !onStage && (hashString(a.id) % 2 === 0 || !actor.nearFire);
 
     if (actor.isWalking) {
       const armSwing = Math.sin(actor.walkPhase) * 6.5 * s;
@@ -3065,6 +3581,45 @@
       c.moveTo(7 * s, -24 * s);
       c.lineTo(8 * s - armSwing, -13 * s);
       c.stroke();
+    } else if (grilling) {
+      // Holding clipboard in left hand + roasting skewer bobbing over the chestnut mini-grill!
+      const roastBob = Math.sin(time * 3.4 + t.blinkOffset) * 2.2 * s;
+      c.beginPath();
+      c.moveTo(-7 * s, -24 * s);
+      c.lineTo(-10 * s, -16 * s);
+      c.moveTo(7 * s, -24 * s);
+      c.lineTo(13 * s, -17 * s + roastBob);
+      c.stroke();
+
+      // Tiny wooden clipboard with checklist lines
+      c.fillStyle = '#92400e';
+      roundRectPath(c, -15 * s, -22 * s, 8 * s, 10 * s, 1.4 * s);
+      c.fill();
+      c.fillStyle = '#fef3c7';
+      c.fillRect(-13.8 * s, -20.2 * s, 5.6 * s, 7 * s);
+      c.fillStyle = '#64748b';
+      c.fillRect(-13 * s, -18.8 * s, 4 * s, 0.9 * s);
+      c.fillRect(-13 * s, -16.8 * s, 3.2 * s, 0.9 * s);
+      c.fillRect(-13 * s, -14.8 * s, 4 * s, 0.9 * s);
+
+      // Roasting skewer extending forward with a golden chestnut/marshmallow tip
+      c.strokeStyle = '#cbd5e1';
+      c.lineWidth = 1.4 * s;
+      c.beginPath();
+      c.moveTo(13 * s, -17 * s + roastBob);
+      c.lineTo(24 * s, -14 * s + roastBob * 1.3);
+      c.stroke();
+      c.fillStyle = '#fef3c7';
+      c.beginPath();
+      c.arc(24.5 * s, -13.8 * s + roastBob * 1.3, 2.3 * s, 0, Math.PI * 2);
+      c.fill();
+
+      // Hands
+      c.fillStyle = t.skin;
+      c.beginPath();
+      c.arc(-10 * s, -16 * s, 2.2 * s, 0, Math.PI * 2);
+      c.arc(13 * s, -17 * s + roastBob, 2.2 * s, 0, Math.PI * 2);
+      c.fill();
     } else if (working) {
       // Typing / gesturing animation
       const typeL = Math.sin(actor.workPhase * 2.4) * 2.5 * s;
@@ -3227,7 +3782,7 @@
     const label = a.displayName || a.name || a.id;
     const badgeY = 9 * s + bob * 0.5;
     if (!deferNameBadge) {
-      drawNamePill(c, 0, badgeY, label, s, a.status === 'working', isSelected);
+      drawNamePill(c, 0, badgeY, label, s, onStage, isSelected);
     }
 
     c.restore();
@@ -3435,27 +3990,62 @@
     // Draw placed bubbles
     for (const b of placed) {
       c.save();
-      c.fillStyle = b.isWorking ? 'rgba(255, 251, 235, 0.96)' : 'rgba(15, 23, 42, 0.84)';
-      roundRectPath(c, b.x, b.y, b.w, b.h, 8);
-      c.fill();
-      c.strokeStyle = b.isWorking ? '#f59e0b' : 'rgba(251, 146, 60, 0.45)';
-      c.lineWidth = b.isWorking ? 1.5 : 1;
-      c.stroke();
+      if (appState.sketchMode) {
+        c.fillStyle = b.isGrilling
+          ? '#fed7aa'
+          : b.isWorking
+            ? '#fef08a'
+            : '#ffffff';
+        roundRectPath(c, b.x, b.y, b.w, b.h, 8);
+        c.fill();
+        c.strokeStyle = b.isGrilling ? '#c2410c' : '#1e293b';
+        c.lineWidth = b.isGrilling ? 1.8 : 1.4;
+        c.stroke();
 
-      // Subtle pointer tail
-      const tailX = Math.max(b.x + 8, Math.min(b.x + b.w - 8, b.anchorX));
-      c.fillStyle = b.isWorking ? 'rgba(255, 251, 235, 0.96)' : 'rgba(15, 23, 42, 0.84)';
-      c.beginPath();
-      c.moveTo(tailX - 4, b.y + b.h - 0.5);
-      c.lineTo(tailX + 4, b.y + b.h - 0.5);
-      c.lineTo(tailX, b.y + b.h + 5);
-      c.closePath();
-      c.fill();
+        const tailX = Math.max(b.x + 8, Math.min(b.x + b.w - 8, b.anchorX));
+        c.fillStyle = b.isGrilling ? '#fed7aa' : b.isWorking ? '#fef08a' : '#ffffff';
+        c.beginPath();
+        c.moveTo(tailX - 4, b.y + b.h - 0.5);
+        c.lineTo(tailX + 4, b.y + b.h - 0.5);
+        c.lineTo(tailX, b.y + b.h + 5);
+        c.closePath();
+        c.fill();
 
-      c.fillStyle = b.isWorking ? '#1e293b' : '#fde68a';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText(b.text, b.x + b.w * 0.5, b.y + b.h * 0.52);
+        c.fillStyle = '#1e293b';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(b.text, b.x + b.w * 0.5, b.y + b.h * 0.52);
+      } else {
+        c.fillStyle = b.isGrilling
+          ? 'rgba(255, 247, 237, 0.98)'
+          : b.isWorking
+            ? 'rgba(255, 251, 235, 0.96)'
+            : 'rgba(15, 23, 42, 0.84)';
+        roundRectPath(c, b.x, b.y, b.w, b.h, 8);
+        c.fill();
+        c.strokeStyle = b.isGrilling
+          ? '#ea580c'
+          : b.isWorking
+            ? '#f59e0b'
+            : 'rgba(251, 146, 60, 0.45)';
+        c.lineWidth = b.isGrilling ? 1.8 : b.isWorking ? 1.5 : 1;
+        c.stroke();
+
+        // Subtle pointer tail
+        const tailX = Math.max(b.x + 8, Math.min(b.x + b.w - 8, b.anchorX));
+        c.fillStyle = b.isWorking ? 'rgba(255, 251, 235, 0.96)' : 'rgba(15, 23, 42, 0.84)';
+        c.beginPath();
+        c.moveTo(tailX - 4, b.y + b.h - 0.5);
+        c.lineTo(tailX + 4, b.y + b.h - 0.5);
+        c.lineTo(tailX, b.y + b.h + 5);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = b.isWorking ? '#1e293b' : '#fde68a';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(b.text, b.x + b.w * 0.5, b.y + b.h * 0.52);
+      }
       c.restore();
     }
   }
@@ -3524,10 +4114,17 @@
       for (const f of ambientSnow) {
         const fx = ((f.u + Math.sin(time * f.sway + f.phase) * 0.015 + 1) % 1) * layout.w;
         const fy = f.v * layout.h;
-        c.fillStyle = `rgba(241, 245, 249, ${f.alpha})`;
+        c.fillStyle = appState.sketchMode
+          ? `rgba(56, 189, 248, ${Math.min(0.68, f.alpha + 0.18)})`
+          : `rgba(241, 245, 249, ${f.alpha})`;
         c.beginPath();
         c.arc(fx, fy, f.r, 0, Math.PI * 2);
         c.fill();
+        if (appState.sketchMode) {
+          c.strokeStyle = `rgba(30, 41, 59, ${f.alpha * 0.65})`;
+          c.lineWidth = 0.7;
+          c.stroke();
+        }
       }
       c.restore();
     }
@@ -3558,20 +4155,37 @@
       const state = appState.activeState || appState.liveData;
       const activeStageId = state.currentStage || 'ideate';
       const workingStages = new Set();
+      const grillingStages = new Set();
       for (const actor of actors.values()) {
-        if (actor.agent.status === 'working') {
-          workingStages.add(actor.agent.stage || activeStageId);
+        if (isOnStageStatus(actor.agent.status)) {
+          const st = actor.agent.stage || activeStageId;
+          workingStages.add(st);
+          if (actor.agent.status === 'grilling') {
+            grillingStages.add(st);
+          }
         }
       }
 
-      ctx.save();
-      ctx.setTransform(appState.dpr, 0, 0, appState.dpr, 0, 0);
-      ctx.clearRect(0, 0, layout.w, layout.h);
+      // Step 6 fps hand-drawn line boil seed when Sketch Mode is active
+      if (appState.sketchMode && sketchBoilEl) {
+        const boilSeed = 1 + (Math.floor(appState.time * 6) % 12);
+        if (boilSeed !== appState.lastBoilSeed) {
+          appState.lastBoilSeed = boilSeed;
+          sketchBoilEl.setAttribute('seed', String(boilSeed));
+        }
+      }
+
+      const activeCtx = appState.sketchMode ? sketchCtx : ctx;
+      setSketchOutlines(activeCtx, true);
+
+      activeCtx.save();
+      activeCtx.setTransform(appState.dpr, 0, 0, appState.dpr, 0, 0);
+      activeCtx.clearRect(0, 0, layout.w, layout.h);
 
       // Draw both festive zones (each strictly clipped to its own room) + connecting doorway
-      drawWorkshopStage(ctx, layout, appState.time, activeStageId, workingStages);
-      drawCoffeeShop(ctx, layout, appState.time);
-      drawConnectingDoorway(ctx, layout);
+      drawWorkshopStage(activeCtx, layout, appState.time, activeStageId, workingStages, grillingStages);
+      drawCoffeeShop(activeCtx, layout, appState.time);
+      drawConnectingDoorway(activeCtx, layout);
 
       const hitboxes = [];
       const bubbles = [];
@@ -3582,7 +4196,7 @@
       const deskWorkersByStage = { ideate: [], plan: [], build: [], e2e: [], deck: [] };
       const freeActors = [];
       for (const actor of allActors) {
-        if (actor.agent.status === 'working' && !actor.isWalking) {
+        if (isOnStageStatus(actor.agent.status) && !actor.isWalking) {
           const stId = STAGE_MAP[actor.agent.stage] ? actor.agent.stage : 'build';
           deskWorkersByStage[stId].push(actor);
         } else {
@@ -3603,7 +4217,7 @@
           for (const actor of deskWorkersByStage[st.id]) {
             const isSel = actor.id === appState.selectedAgentId;
             const isHov = actor.id === appState.hoveredAgentId;
-            const hb = drawCharacter(ctx, actor, layout, appState.time, isSel, isHov, true);
+            const hb = drawCharacter(activeCtx, actor, layout, appState.time, isSel, isHov, true);
             hitboxes.push(hb);
             rowWorkers.push({ actor, hb, desk: layout.desks[st.id], isSel });
             if (actor.agent.activity) {
@@ -3613,6 +4227,7 @@
                 anchorY: hb.bubbleAnchorY,
                 text: actor.agent.activity,
                 isWorking: true,
+                isGrilling: actor.agent.status === 'grilling',
                 forceShow: true,
               });
             }
@@ -3622,8 +4237,9 @@
         // 2. Workstations + crisp desk label pills in front of workers' lower torso/legs
         for (const st of row) {
           const desk = layout.desks[st.id];
-          const isActive = st.id === activeStageId || workingStages.has(st.id);
-          drawWorkstation(ctx, st.id, st.deskLabel, desk.x, desk.y, desk.w, layout.scale, isActive, appState.time);
+          const isGrilling = grillingStages.has(st.id);
+          const isActive = st.id === activeStageId || workingStages.has(st.id) || isGrilling;
+          drawWorkstation(activeCtx, st.id, st.deskLabel, desk.x, desk.y, desk.w, layout.scale, isActive, appState.time, isGrilling);
         }
 
         // 3. Staggered worker name badge pills cleanly below the desk label (0 overlap even with 3 swarm builders!)
@@ -3632,13 +4248,13 @@
           const label = actor.agent.displayName || actor.agent.name || actor.id;
           const staggerRow = actor.deskSlotCount > 1 && actor.deskSlotIndex % 2 === 1 ? 14 * s : 0;
           const pillY = desk.y + 28 * layout.scale + staggerRow;
-          drawNamePill(ctx, actor.x, pillY, label, s, true, isSel, layout.stage.x + 4, layout.stage.x + layout.stage.w - 4);
+          drawNamePill(activeCtx, actor.x, pillY, label, s, true, isSel, layout.stage.x + 4, layout.stage.x + layout.stage.w - 4);
         }
       }
 
       // Render walking characters and Coffee Shop idle regulars in natural Y depth order
       freeActors.sort((a, b) => a.y - b.y);
-      const idleSorted = freeActors.filter((ac) => ac.agent.status !== 'working' && !ac.isWalking);
+      const idleSorted = freeActors.filter((ac) => !isOnStageStatus(ac.agent.status) && !ac.isWalking);
       const featuredIdleId =
         idleSorted.length > 0
           ? idleSorted[Math.floor(appState.time / 5.5) % idleSorted.length].id
@@ -3647,7 +4263,7 @@
       for (const actor of freeActors) {
         const isSel = actor.id === appState.selectedAgentId;
         const isHov = actor.id === appState.hoveredAgentId;
-        const hb = drawCharacter(ctx, actor, layout, appState.time, isSel, isHov, false);
+        const hb = drawCharacter(activeCtx, actor, layout, appState.time, isSel, isHov, false);
         hitboxes.push(hb);
 
         if (!actor.isWalking && (isHov || isSel || actor.id === featuredIdleId)) {
@@ -3665,12 +4281,12 @@
       lastRenderedHitboxes = hitboxes;
 
       // Draw anti-overlap speech bubbles on top of characters
-      drawSpeechBubbles(ctx, bubbles, layout, hitboxes);
+      drawSpeechBubbles(activeCtx, bubbles, layout, hitboxes);
 
-      // Draw confetti & falling winter snow
+      // Draw confetti & falling winter snow (using base ctx to avoid double-outlining particles)
       drawForegroundEffects(ctx, layout, appState.time);
 
-      ctx.restore();
+      activeCtx.restore();
     }
 
     requestAnimationFrame(renderFrame);
@@ -3775,6 +4391,12 @@
 
     btnSnow.classList.toggle('is-active', appState.snowEnabled);
     btnSnow.setAttribute('aria-pressed', String(appState.snowEnabled));
+
+    if (btnSketch) {
+      btnSketch.classList.toggle('is-active', appState.sketchMode);
+      btnSketch.setAttribute('aria-pressed', String(appState.sketchMode));
+    }
+    document.body.classList.toggle('sketch-mode', appState.sketchMode);
   }
 
   btnDemo.addEventListener('click', () => {
@@ -3801,6 +4423,18 @@
     appState.snowEnabled = !appState.snowEnabled;
     syncToggleButtons();
   });
+
+  if (btnSketch) {
+    btnSketch.addEventListener('click', () => {
+      appState.sketchMode = !appState.sketchMode;
+      try {
+        window.localStorage.setItem(SKETCH_STORAGE_KEY, appState.sketchMode ? '1' : '0');
+      } catch (_) {
+        // Ignore storage errors in restricted contexts
+      }
+      syncToggleButtons();
+    });
+  }
 
   // ---------- Boot Sequence ----------
   initStaticParticles();
