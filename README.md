@@ -9,7 +9,7 @@ Vibe Games Studio amplifies native Antigravity commands (`/grill-me`, `/plan`, `
 Clone the repository and run the idempotent one-command bootstrapper:
 
 ```bash
-git clone <your-repo-url> vibe-games-v2
+git clone https://github.com/sapientcoffee/vibe-games-v2.git
 cd vibe-games-v2
 ./bootstrap.sh
 ```
@@ -47,8 +47,8 @@ Use this structured cadence from kickoff to live pitch (scales cleanly across 2-
 | Stage | Native Command + Skill | Primary Outputs | Goal |
 | :--- | :--- | :--- | :--- |
 | **0. Preflight** | `/vibe-bootstrap` | Verified toolchain & auth | Confirm `agents-cli info`, 7 ADK skills, `vibe_browser`, and `gh auth status`. |
-| **1. Ideate** | `/grill-me` + `/vibe-brief` | `docs/01_BRIEF.md`, `docs/02_CUJ.md` | Align on problem scope, fan out `cuj-researcher`, and lock measurable `AC1..ACN` criteria. |
-| **2. Plan** | `/plan` + `/vibe-brief` | `docs/03_SPEC.md`, `docs/04_SLICES.md` | Invoke `agent-architect` to lock ADK agent topology, typed tools, API contracts, and slice prompts. |
+| **1. Ideate** | `/grill-me` + `/vibe-brief` | `docs/index.md`, `docs/log.md`, `docs/01_BRIEF.md`, `docs/02_CUJ.md` | Align on problem scope, initialize the OKF `docs/` bundle, fan out `cuj-researcher`, and lock measurable `AC1..ACN` criteria. |
+| **2. Plan** | `/plan` + `/vibe-brief` | `docs/03_SPEC.md`, `docs/04_SLICES.md` | Invoke `agent-architect` to lock ADK agent topology, typed tools, API contracts, and slice prompts (OKF-validated). |
 | **3A. Build (Slice 1)** | `/goal` (fresh chat) | Walking skeleton + `/api/health` | Ship end-to-end app skeleton, fixture mode, visible Agent Activity Trace, and first live Gemini/ADK smoke call. |
 | **3B. Build (Slices 2-3)** | `/swarm` (fresh chat) | Full features & polish | Fan out disjoint ownership across `@agent-backend`, `@frontend-ui`, and `@verifier` until T-45m feature freeze. |
 | **4. E2E QA** | `/vibe-e2e` | `docs/evidence/*.png`, `demo.mp4` | Run clean build, unit/API tests, `agents-cli eval run`, and headless `vibe_browser` CUJs (0 console errors, 0 HTTP 5xx). |
@@ -107,7 +107,7 @@ The 2D canvas connects two cozy festive rooms through an arched doorway:
 ## What Is Bundled
 
 ### Rules (`rules/`)
-- **`rules/AGENTS.md`**: Always-on competition engineering standards covering React/Vite + ADK architecture, visible Agent Activity / Tool-Call Trace panels, dual-mode live + deterministic fixture testability, `.env` `MODEL_ID` hygiene, strict Vite CORS origins, `/api/health`, and the zero-error release bar.
+- **`rules/AGENTS.md`**: Always-on competition engineering standards covering React/Vite + ADK architecture, visible Agent Activity / Tool-Call Trace panels, dual-mode live + deterministic fixture testability, `.env` `MODEL_ID` hygiene, strict Vite CORS origins, `/api/health`, Open Knowledge Format (OKF) documentation outputs, and the zero-error release bar.
 
 ### Custom Subagents (`agents/`)
 | Subagent | Model | Purpose |
@@ -141,6 +141,7 @@ The 2D canvas connects two cozy festive rooms through an arched doorway:
 | `scripts/ensure_agents_cli.sh` | Idempotently installs or verifies `node`/`npx`, `uv`/`uvx`, `agents-cli` (`google-agents-cli`), and all 7 official `google-agents-cli-*` skills. |
 | `scripts/run_local_tests.py` | Local full-stack Playwright harness that boots backend + frontend, runs semantic CUJ checks, captures screenshots and `demo.mp4`, and tears down servers cleanly. |
 | `scripts/md2html.py` | Converts Markdown walkthrough reports (`docs/05_WALKTHROUGH.md`) into standalone offline HTML files with embedded assets. |
+| `scripts/validate_okf.py` | Validates Open Knowledge Format (OKF) bundles under `docs/` for YAML frontmatter, filename-matched `id`, subdirectory `index.md` catalogs, relative links, and `log.md`. |
 | `scripts/check_env.sh` | Fast (<150ms), read-only `SessionStart` preflight check for `agents-cli` and the 7 official ADK skills. |
 | `scripts/log_stage_event.mjs` | Read-only telemetry hook (<40ms, always exits `0` with `{}`) feeding live agent stage transitions to the Christmas Stage UI sidecar. |
 
@@ -191,4 +192,18 @@ Once `/vibe-deck-html` has built `docs/deck/index.html` and copied verified evid
 
 ## License
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for complete terms.
+Copyright 2026 Google LLC.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+See [LICENSE](LICENSE) for complete terms.
