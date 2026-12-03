@@ -89,9 +89,9 @@ else
   echo "  Tip: Install the Antigravity CLI ('agy') for plugin validation and CLI parity."
 fi
 
-# Step c: Check optional competition tools (non-fatal hints)
+# Step c: Check core and optional competition tools (non-blocking)
 echo ""
-echo "[3/5] Checking optional competition tools..."
+echo "[3/5] Checking competition toolchain and optional utilities..."
 check_opt_tool() {
   local bin="$1"
   local label="$2"
@@ -103,6 +103,9 @@ check_opt_tool() {
   fi
 }
 
+check_opt_tool "node" "Node.js (vibe_browser + capture_deck.mjs)" "brew install node  OR  https://nodejs.org/"
+check_opt_tool "uv" "uv (Python backend + Playwright runner)" "curl -LsSf https://astral.sh/uv/install.sh | sh"
+check_opt_tool "agents-cli" "agents-cli (Google ADK CLI)" "uv tool install google-agents-cli"
 check_opt_tool "ffmpeg" "ffmpeg (demo video capture/transcode)" "brew install ffmpeg  OR  sudo apt-get install -y ffmpeg"
 check_opt_tool "gh" "GitHub CLI (repo + GitHub Pages)" "brew install gh  OR  https://cli.github.com/"
 check_opt_tool "gcloud" "Google Cloud SDK (Vertex / Cloud Run)" "https://cloud.google.com/sdk/docs/install"
@@ -124,30 +127,40 @@ else
   echo "  [INFO] System Chrome/Chromium not on PATH (capture_deck.mjs will fall back to Playwright Chromium cache)"
 fi
 
-# Check Playwright Chromium cache and Node/Python Playwright availability without triggering downloads
-playwright_ok=0
+# Check Playwright availability (Node or Python) and Chromium cache without triggering downloads
+playwright_cache_ok=0
 for pw_dir in "${HOME}/.cache/ms-playwright" "${HOME}/Library/Caches/ms-playwright"; do
   if [[ -d "$pw_dir" ]] && compgen -G "${pw_dir}/chromium*" >/dev/null 2>&1; then
-    playwright_ok=1
+    playwright_cache_ok=1
     break
   fi
 done
-if [[ "$playwright_ok" -eq 1 ]]; then
+
+node_pw_ok=0
+if command -v node >/dev/null 2>&1 && (node -e "require.resolve('playwright')" >/dev/null 2>&1 || node -e "require.resolve('playwright-core')" >/dev/null 2>&1); then
+  node_pw_ok=1
+fi
+
+py_pw_ok=0
+if command -v python3 >/dev/null 2>&1 && python3 -c "import playwright" >/dev/null 2>&1; then
+  py_pw_ok=1
+elif command -v playwright >/dev/null 2>&1; then
+  py_pw_ok=1
+fi
+
+if [[ "$node_pw_ok" -eq 1 || "$py_pw_ok" -eq 1 ]]; then
+  pw_runtimes=()
+  [[ "$node_pw_ok" -eq 1 ]] && pw_runtimes+=("Node")
+  [[ "$py_pw_ok" -eq 1 ]] && pw_runtimes+=("Python/CLI")
+  echo "  [OK]   Playwright available (${pw_runtimes[*]})"
+else
+  echo "  [INFO] Playwright not preinstalled - optional fast /vibe-e2e hint: uv tool install playwright  OR  npm i -g playwright-core"
+fi
+
+if [[ "$playwright_cache_ok" -eq 1 ]]; then
   echo "  [OK]   Playwright Chromium cache detected"
 else
-  echo "  [MISS] Playwright Chromium - install hint: npx playwright install chromium"
-fi
-
-if command -v node >/dev/null 2>&1 && node -e "require.resolve('playwright')" >/dev/null 2>&1; then
-  echo "  [OK]   Node Playwright package available"
-else
-  echo "  [INFO] Node Playwright not globally resolved (install locally with 'npm i -D playwright' or use uv/Python Playwright)"
-fi
-
-if command -v python3 >/dev/null 2>&1 && python3 -c "import playwright" >/dev/null 2>&1; then
-  echo "  [OK]   Python Playwright module available"
-else
-  echo "  [INFO] Python Playwright not in default python3 (use 'uv run scripts/run_local_tests.py' or Node Playwright)"
+  echo "  [INFO] Playwright Chromium cache not found - optional hint: npx playwright install chromium"
 fi
 
 # Step d: Best-effort optional official plugins (non-fatal)
@@ -189,12 +202,12 @@ fi
 cat <<'EOF'
 
 ======================================================================
-Vibe Games Pre-Competition Checklist
+Vibe Games Pre-Sprint Checklist
 ======================================================================
-  1. In 'agy' CLI, press Shift+Tab to enable 'auto' mode for smooth execution.
-  2. Pre-allow localhost / 127.0.0.1 and vibe_browser/* tools for E2E runs.
-  3. Run 'agents-cli info' to confirm Gemini / Vertex auth and default model.
-  4. Pre-sprint tip: configure 'git remote add origin <url>' and export GOOGLE_CLOUD_PROJECT or GEMINI_API_KEY before starting the clock.
-  5. Start your sprint with /vibe-brief (30m sprint mode) or /grill-me + /vibe-brief (2 to 3h mode)!
+  1. Target app repo: initialize git and configure 'git remote add origin <url>'.
+  2. Live credentials: verify GOOGLE_CLOUD_PROJECT (with Vertex ADC) or GEMINI_API_KEY is exported, plus 'gh auth status'.
+  3. Antigravity Hub: select your primary flagship model at Medium effort once and enable Turbo mode (subagents inherit automatically; Slice 2 /swarm handles worker effort pinning automatically).
+  4. Optional stage view: open the Christmas Stage plugin side panel for live audience viewing.
+  5. Start the clock: run '/vibe-brief <idea>' (30-min sprint mode) or '/vibe-brief full <idea>' (2 to 3h competition mode).
 ======================================================================
 EOF

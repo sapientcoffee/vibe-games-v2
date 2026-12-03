@@ -3,7 +3,7 @@ name: agent-architect
 description: Designs production-grade Gemini and Python ADK or FastAPI/Node agent architectures, typed tool schemas, grounding and trace streams, HITL approval gates, and deterministic eval fixtures.
 subagent: true
 mainAgent: false
-model: flash
+model: inherit
 tools:
   - read_file
   - search_web

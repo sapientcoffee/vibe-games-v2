@@ -82,7 +82,7 @@ Confirm the JSON audit output reports:
 
 ## Step 4: Visual Audit Loop with `deck-auditor`
 
-1. Invoke the **`deck-auditor` subagent** (`model: flash`) with all 9 screenshot paths (`/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png`).
+1. Invoke the **`deck-auditor` subagent** (`model: inherit`) with all 9 screenshot paths (`/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png`).
 2. Review the returned per-slide `PASS` / `NEEDS_FIX` scorecard covering text overflow, viewport clipping, element overlap, broken media, contrast, and typography.
 3. For any slide marked `NEEDS_FIX`, apply targeted HTML/CSS/copy fixes in `docs/deck/index.html`, re-run `node "${PLUGIN_ROOT}/scripts/capture_deck.mjs" docs/deck/index.html /tmp/vibe-deck-audit`, and re-run `deck-auditor` until all 9 slides pass with zero defects.
 4. Remove `/tmp/vibe-deck-audit` once all 9 slides pass.
