@@ -1,7 +1,6 @@
 ---
 name: e2e-verifier
 description: Runs clean builds, unit/API tests, ADK evals, and headless browser CUJ verification via vibe_browser, capturing screenshots and demo video while enforcing zero console errors and zero HTTP 5xx responses.
-kind: local
 subagent: true
 mainAgent: false
 model: inherit

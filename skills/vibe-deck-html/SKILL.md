@@ -20,21 +20,23 @@ Use this skill after `/vibe-e2e` to synthesize competition artifacts into a slee
    - `docs/05_WALKTHROUGH.md`
    - `docs/evidence/` (`01_landing.png` through `04_result.png`, `demo.mp4`, optional swarm board screenshot)
 
-2. Locate the bundled deck template `deck-template.html` in this lookup order:
-   1. Relative to this skill directory: `./assets/deck-template.html`
-   2. `${PLUGIN_ROOT}/skills/vibe-deck-html/assets/deck-template.html`
-   3. `~/.gemini/config/plugins/vibe-games-v2/skills/vibe-deck-html/assets/deck-template.html`
+2. Locate the bundled deck assets directory (`deck-template.html`, `deck-engine.css`, and `deck-engine.js`) in this lookup order:
+   1. Relative to this skill directory: `./assets/`
+   2. `${PLUGIN_ROOT}/skills/vibe-deck-html/assets/`
+   3. `~/.gemini/config/plugins/vibe-games-v2/skills/vibe-deck-html/assets/`
 
-3. Copy the template to `docs/deck/index.html` and copy all evidence images/videos used by the deck into `docs/deck/assets/`:
+3. Copy the slim HTML template to `docs/deck/index.html`, copy `deck-engine.css` and `deck-engine.js` verbatim into `docs/deck/assets/`, and copy all evidence images/videos used by the deck into `docs/deck/assets/`:
 
 ```bash
 mkdir -p docs/deck/assets
-cp "<resolved-deck-template-path>" docs/deck/index.html
+cp "<resolved-assets-dir>/deck-template.html" docs/deck/index.html
+cp "<resolved-assets-dir>/deck-engine.css" docs/deck/assets/deck-engine.css
+cp "<resolved-assets-dir>/deck-engine.js" docs/deck/assets/deck-engine.js
 cp docs/evidence/*.png docs/deck/assets/ 2>/dev/null || true
 cp docs/evidence/*.mp4 docs/deck/assets/ 2>/dev/null || true
 ```
 
-4. Inside `docs/deck/index.html`, reference EVERY copied asset using **purely relative paths** (`assets/01_landing.png`, `assets/demo.mp4`) so the deck works identically from local `file://` URLs and from `https://<owner>.github.io/<repo>/deck/`. Do NOT add external CDN fonts, scripts, or stylesheets.
+4. Inside `docs/deck/index.html`, keep the `./assets/deck-engine.css` and `./assets/deck-engine.js` links intact and reference EVERY copied media asset using **purely relative paths** (`assets/01_landing.png`, `assets/demo.mp4`) so the deck works identically from local `file://` URLs and from `https://<owner>.github.io/<repo>/deck/`. Do NOT add external CDN fonts, scripts, or stylesheets.
 
 ## Step 2: Populate All 9 Competition Slides Concisely
 

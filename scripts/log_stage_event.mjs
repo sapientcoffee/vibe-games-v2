@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const STALE_PRUNE_MS = 7200000; // 2 hours
-const MAX_RECENT_EVENTS = 25;
+const MAX_EVENTS_BYTES = 262144; // ~256 KB trim threshold
+const TRIM_KEEP_LINES = 100;
 const MAX_ACTIVITY_LEN = 48;
 const VALID_STAGES = new Set(['ideate', 'plan', 'build', 'e2e', 'deck']);
 
@@ -272,63 +272,84 @@ function inferAgentIdentity(payload, existing, id, rootId) {
   return { name: `agent-${suffix}`, role: 'subagent' };
 }
 
-function loadState(statePath, isoNow) {
-  const empty = {
-    version: 1,
-    updatedAt: isoNow,
-    currentStage: 'ideate',
-    agents: {},
-    recentEvents: [],
-    _isBrandNew: true,
-  };
+function safeAgentFile(agentsDir, id) {
+  const safe =
+    String(id || 'session-default')
+      .replace(/:/g, '__')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 120) || 'session-default';
+  return path.join(agentsDir, `${safe}.json`);
+}
 
+function readAgentEntry(agentsDir, id) {
+  const filePath = safeAgentFile(agentsDir, id);
   try {
-    if (!fs.existsSync(statePath)) return empty;
-    const raw = fs.readFileSync(statePath, 'utf8');
-    if (!raw.trim()) return empty;
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (!raw.trim()) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return empty;
-
-    const agents =
-      parsed.agents && typeof parsed.agents === 'object' && !Array.isArray(parsed.agents)
-        ? parsed.agents
-        : {};
-    const recentEvents = Array.isArray(parsed.recentEvents) ? parsed.recentEvents : [];
-    const currentStage = VALID_STAGES.has(parsed.currentStage) ? parsed.currentStage : 'build';
-
-    return {
-      version: 1,
-      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : isoNow,
-      currentStage,
-      agents,
-      recentEvents,
-      _isBrandNew: Object.keys(agents).length === 0 && recentEvents.length === 0,
-    };
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed;
   } catch {
-    return empty;
+    return null;
   }
 }
 
-function pushEvent(state, isoNow, agentEntry, kind) {
-  state.recentEvents.push({
+function writeAgentEntryAtomic(agentsDir, entry) {
+  const filePath = safeAgentFile(agentsDir, entry.id);
+  const nonce = Math.random().toString(36).slice(2, 8);
+  const tmpPath = `${filePath}.${process.pid}.${nonce}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(entry) + '\n', 'utf8');
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
+
+function removeAgentEntry(agentsDir, id) {
+  try {
+    fs.unlinkSync(safeAgentFile(agentsDir, id));
+  } catch {
+    // ignore missing or concurrent unlink
+  }
+}
+
+function appendEvent(eventsPath, isoNow, agentEntry, kind) {
+  const record = {
     ts: isoNow,
     agent: agentEntry.name,
     stage: agentEntry.stage,
     text: agentEntry.activity,
     kind,
-  });
-  if (state.recentEvents.length > MAX_RECENT_EVENTS) {
-    state.recentEvents = state.recentEvents.slice(-MAX_RECENT_EVENTS);
-  }
-}
-
-function pruneAgents(agents, nowMs) {
-  for (const key of Object.keys(agents)) {
-    const entry = agents[key];
-    const lastSeen = Number(entry?.lastSeenMs || 0);
-    if (!entry || typeof entry !== 'object' || nowMs - lastSeen > STALE_PRUNE_MS) {
-      delete agents[key];
+  };
+  try {
+    fs.appendFileSync(eventsPath, JSON.stringify(record) + '\n', 'utf8');
+    const stat = fs.statSync(eventsPath);
+    if (stat.size > MAX_EVENTS_BYTES) {
+      const raw = fs.readFileSync(eventsPath, 'utf8');
+      const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
+      const trimmed = lines.slice(-TRIM_KEEP_LINES).join('\n') + '\n';
+      const nonce = Math.random().toString(36).slice(2, 8);
+      const tmpPath = `${eventsPath}.${process.pid}.${nonce}.tmp`;
+      try {
+        fs.writeFileSync(tmpPath, trimmed, 'utf8');
+        fs.renameSync(tmpPath, eventsPath);
+      } catch {
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore cleanup error
+        }
+      }
     }
+  } catch {
+    // non-fatal observer error
   }
 }
 
@@ -357,14 +378,9 @@ function main() {
 
   const stateDir =
     process.env.PLUGIN_DATA || path.join(os.homedir(), '.gemini', 'vibe-games-v2-state');
-  fs.mkdirSync(stateDir, { recursive: true });
-  const statePath = path.join(stateDir, 'live_state.json');
-
-  const state = loadState(statePath, isoNow);
-  const isBrandNew = Boolean(state._isBrandNew);
-  delete state._isBrandNew;
-
-  pruneAgents(state.agents, nowMs);
+  const agentsDir = path.join(stateDir, 'agents');
+  const eventsPath = path.join(stateDir, 'events.jsonl');
+  fs.mkdirSync(agentsDir, { recursive: true });
 
   const eventName = String(payload.hookEventName || payload.eventName || '').trim();
   const convId =
@@ -389,24 +405,24 @@ function main() {
   const lastUserInput =
     typeof payload.lastUserInput === 'string' ? payload.lastUserInput : '';
 
-  const existing = state.agents[convId];
+  const existing = readAgentEntry(agentsDir, convId);
   const identity = inferAgentIdentity(payload, existing, convId, rootId);
 
   // Deduplicate synthetic placeholder if the real child conversation starts reporting
   if (convId !== rootId) {
     const subKey = `subagent:${slugify(identity.name)}`;
     const swarmKey = `swarm:${slugify(identity.name)}`;
-    if (subKey !== convId && state.agents[subKey]) delete state.agents[subKey];
-    if (swarmKey !== convId && state.agents[swarmKey]) delete state.agents[swarmKey];
+    if (subKey !== convId) removeAgentEntry(agentsDir, subKey);
+    if (swarmKey !== convId) removeAgentEntry(agentsDir, swarmKey);
   }
 
-  const isBrandNewStart = isBrandNew && eventName === 'SessionStart';
+  const isBrandNewStart = !existing && eventName === 'SessionStart';
   const stage = inferStage({
     toolName,
     argsStr,
     lastUserInput,
     prevStage: existing?.stage,
-    globalStage: state.currentStage,
+    globalStage: null,
     isBrandNewStart,
   });
 
@@ -426,12 +442,9 @@ function main() {
     entry.status = 'idle';
     entry.activity = existing?.activity || 'Warming up with cocoa';
     entry.toolName = '';
-    state.agents[convId] = entry;
-    if (isBrandNew || detectStageFromText(lastUserInput, false)) {
-      state.currentStage = entry.stage;
-    }
+    writeAgentEntryAtomic(agentsDir, entry);
     if (!existing) {
-      pushEvent(state, isoNow, entry, 'tool');
+      appendEvent(eventsPath, isoNow, entry, 'tool');
     }
   } else if (eventName === 'PreToolUse') {
     const lowerTool = toolName.toLowerCase();
@@ -440,8 +453,8 @@ function main() {
       entry.status = 'idle';
       entry.activity = 'Warming up by the fire';
       entry.toolName = toolName;
-      state.agents[convId] = entry;
-      pushEvent(state, isoNow, entry, 'swarm');
+      writeAgentEntryAtomic(agentsDir, entry);
+      appendEvent(eventsPath, isoNow, entry, 'swarm');
     } else if (lowerTool === 'invoke_subagent') {
       const targetName = String(
         toolArgs.Role ||
@@ -458,13 +471,12 @@ function main() {
       const subStage =
         mappedStage ||
         detectStageFromText(`${targetName} ${argsStr}`, true) ||
-        state.currentStage ||
         stage;
 
       entry.status = 'working';
       entry.activity = truncate(`Launching ${targetName}`, MAX_ACTIVITY_LEN);
       entry.toolName = toolName;
-      state.agents[convId] = entry;
+      writeAgentEntryAtomic(agentsDir, entry);
 
       const taskSnippet = String(
         toolArgs.Task || toolArgs.task || toolArgs.Prompt || toolArgs.prompt || ''
@@ -482,9 +494,8 @@ function main() {
         toolName,
         lastSeenMs: nowMs,
       };
-      state.agents[subEntry.id] = subEntry;
-      state.currentStage = subStage;
-      pushEvent(state, isoNow, subEntry, 'subagent');
+      writeAgentEntryAtomic(agentsDir, subEntry);
+      appendEvent(eventsPath, isoNow, subEntry, 'subagent');
     } else if (lowerTool === 'swarm') {
       const action = String(toolArgs.action || '').toLowerCase();
       const workerBase = String(toolArgs.name || '').trim();
@@ -493,7 +504,7 @@ function main() {
 
       if (action === 'add' && workerBase) {
         entry.activity = truncate(`Spawning @${workerBase}`, MAX_ACTIVITY_LEN);
-        state.agents[convId] = entry;
+        writeAgentEntryAtomic(agentsDir, entry);
 
         const briefText = String(toolArgs.brief || '')
           .replace(/\s+/g, ' ')
@@ -517,7 +528,6 @@ function main() {
           const wStage =
             SUBAGENT_STAGE_MAP[wSlug] ||
             detectStageFromText(`${wName} ${briefText}`, true) ||
-            state.currentStage ||
             'build';
           const wEntry = {
             id: `swarm:${wSlug}`,
@@ -530,42 +540,41 @@ function main() {
             toolName,
             lastSeenMs: nowMs,
           };
-          state.agents[wEntry.id] = wEntry;
+          writeAgentEntryAtomic(agentsDir, wEntry);
         }
-        state.currentStage = entry.stage;
-        pushEvent(state, isoNow, entry, 'swarm');
+        appendEvent(eventsPath, isoNow, entry, 'swarm');
       } else if (action === 'kill' && workerBase) {
         entry.activity = truncate(`Finishing @${workerBase}`, MAX_ACTIVITY_LEN);
-        state.agents[convId] = entry;
+        writeAgentEntryAtomic(agentsDir, entry);
         const wKey = `swarm:${slugify(workerBase)}`;
-        if (state.agents[wKey]) {
-          state.agents[wKey].status = 'done';
-          state.agents[wKey].activity = 'Task completed';
-          state.agents[wKey].lastSeenMs = nowMs;
+        const wExisting = readAgentEntry(agentsDir, wKey);
+        if (wExisting) {
+          wExisting.status = 'done';
+          wExisting.activity = 'Task completed';
+          wExisting.lastSeenMs = nowMs;
+          writeAgentEntryAtomic(agentsDir, wExisting);
         }
-        pushEvent(state, isoNow, entry, 'swarm');
+        appendEvent(eventsPath, isoNow, entry, 'swarm');
       } else {
         entry.activity = truncate(
           action ? `Swarm ${action}` : 'Coordinating swarm',
           MAX_ACTIVITY_LEN
         );
-        state.agents[convId] = entry;
-        pushEvent(state, isoNow, entry, 'swarm');
+        writeAgentEntryAtomic(agentsDir, entry);
+        appendEvent(eventsPath, isoNow, entry, 'swarm');
       }
     } else if (lowerTool === 'post_message') {
       entry.status = 'working';
       entry.activity = describeToolActivity(toolName, toolArgs);
       entry.toolName = toolName;
-      state.agents[convId] = entry;
-      state.currentStage = entry.stage;
-      pushEvent(state, isoNow, entry, 'swarm');
+      writeAgentEntryAtomic(agentsDir, entry);
+      appendEvent(eventsPath, isoNow, entry, 'swarm');
     } else {
       entry.status = 'working';
       entry.activity = describeToolActivity(toolName, toolArgs);
       entry.toolName = toolName;
-      state.agents[convId] = entry;
-      state.currentStage = entry.stage;
-      pushEvent(state, isoNow, entry, 'tool');
+      writeAgentEntryAtomic(agentsDir, entry);
+      appendEvent(eventsPath, isoNow, entry, 'tool');
     }
   } else if (eventName === 'PostToolUse') {
     const lowerTool = toolName.toLowerCase();
@@ -577,30 +586,16 @@ function main() {
       entry.activity = existing?.activity || describeToolActivity(toolName, toolArgs);
     }
     entry.toolName = toolName || existing?.toolName || '';
-    state.agents[convId] = entry;
+    writeAgentEntryAtomic(agentsDir, entry);
   } else if (eventName === 'Stop') {
     entry.status = 'idle';
     entry.activity = 'Grabbing hot cocoa';
     entry.toolName = '';
-    state.agents[convId] = entry;
-    pushEvent(state, isoNow, entry, 'stop');
+    writeAgentEntryAtomic(agentsDir, entry);
+    appendEvent(eventsPath, isoNow, entry, 'stop');
   } else {
     // Unknown or empty event: refresh heartbeat safely without disrupting state
-    state.agents[convId] = entry;
-  }
-
-  state.updatedAt = isoNow;
-
-  const tmpPath = `${statePath}.${process.pid}.tmp`;
-  try {
-    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2) + '\n', 'utf8');
-    fs.renameSync(tmpPath, statePath);
-  } catch {
-    try {
-      fs.unlinkSync(tmpPath);
-    } catch {
-      // ignore cleanup error
-    }
+    writeAgentEntryAtomic(agentsDir, entry);
   }
 }
 

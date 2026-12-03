@@ -38,7 +38,7 @@ If the user has not run `/grill-me` yet, advise them to run `/grill-me` first an
 5. Strict anti-scope cuts (what is explicitly deferred out of this time-box)
 
 ### 2. Fan Out Parallel `cuj-researcher` Subagents
-Once `/grill-me` answers are settled, spawn **2 to 3 parallel `cuj-researcher` subagents** (`model: flash`) with non-overlapping focus areas:
+Once `/grill-me` answers are settled, spawn **2 to 3 parallel `cuj-researcher` subagents** (`model: flash`) with non-overlapping focus areas. Because `cuj-researcher` is intentionally read-only and restricts its tools to `read_file` and `search_web` (no directory listing), explicitly pass the exact paths of any relevant workspace files (such as existing docs, manifests, or starter files) in each prompt:
 - **Researcher 1 (Domain Workflow & Friction)**: Real-world user tasks, realistic sample records, quantified pain points, and before/after workflow metrics.
 - **Researcher 2 (Agent Tools & Failure Modes)**: Tool boundaries, grounding sources, ambiguity handling, HITL gates, latency expectations, and failure recovery.
 - **Researcher 3 (Verifiable CUJs & Edge Cases)**: Concrete `AC1..ACN` test scenarios, accessibility states, and deterministic fixture datasets for reliable E2E checks.
@@ -60,7 +60,7 @@ Define **3 real-world Critical User Journeys (`CUJ-1`, `CUJ-2`, `CUJ-3`)** with 
 ## Phase B: Technical Spec and Vertical Slices (Inside Native `/plan`)
 
 ### 1. Invoke `agent-architect` Inside `/plan`
-During native `/plan`, invoke the **`agent-architect` subagent** (`model: pro`) to design the application's Gemini / ADK agent layer. Instruct `agent-architect` to leverage the installed official `google-agents-cli-*` skills in `~/.agents/skills/` (especially `google-agents-cli-workflow`) alongside the bundled **`vibe-adk-agent`** skill for ADK project layout, typed tools, structured outputs, grounding, and `agents-cli eval` test sets.
+During native `/plan`, invoke the **`agent-architect` subagent** (`model: pro`) to design the application's Gemini / ADK agent layer. Because `agent-architect` is intentionally read-only and restricts its tools to `read_file` and `search_web` (no directory listing), explicitly pass the exact workspace file paths to read (`docs/01_BRIEF.md`, `docs/02_CUJ.md`, and any relevant existing source or manifest files) along with `~/.agents/skills/google-agents-cli-workflow/SKILL.md` so it can leverage the installed official `google-agents-cli-*` skills alongside the bundled **`vibe-adk-agent`** skill for ADK project layout, typed tools, structured outputs, grounding, and `agents-cli eval` test sets.
 
 ### 2. Write `docs/03_SPEC.md`
 Document the full-stack technical contract concisely in `docs/03_SPEC.md`:

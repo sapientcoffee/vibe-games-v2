@@ -288,21 +288,141 @@ function findPreloadScript() {
   return null;
 }
 
+function loadTelemetryFromDir(dirPath) {
+  const agents = {};
+  let recentEvents = [];
+  let maxMtimeMs = -1;
+  let hasLockFreeData = false;
+
+  // 1. Read per-agent atomic state files from <stateDir>/agents/*.json
+  const agentsDir = path.join(dirPath, 'agents');
+  try {
+    const entries = fs.readdirSync(agentsDir, { withFileTypes: true });
+    for (const dirent of entries) {
+      if (!dirent.isFile() || !dirent.name.endsWith('.json')) continue;
+      const filePath = path.join(agentsDir, dirent.name);
+      try {
+        const stat = fs.statSync(filePath);
+        const raw = fs.readFileSync(filePath, 'utf8');
+        if (!raw.trim()) continue;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+        const key =
+          typeof parsed.id === 'string' && parsed.id.trim()
+            ? parsed.id.trim()
+            : dirent.name.slice(0, -5);
+        agents[key] = parsed;
+        hasLockFreeData = true;
+        const seenMs = Math.max(stat.mtimeMs, parseTimestampMs(parsed.lastSeenMs) || 0);
+        if (seenMs > maxMtimeMs) maxMtimeMs = seenMs;
+      } catch {
+        // Ignore unreadable or partially written file
+      }
+    }
+  } catch {
+    // Missing agents/ directory is non-fatal
+  }
+
+  // 2. Read last 25 lines of <stateDir>/events.jsonl
+  const eventsPath = path.join(dirPath, 'events.jsonl');
+  try {
+    const stat = fs.statSync(eventsPath);
+    if (stat.isFile()) {
+      const raw = fs.readFileSync(eventsPath, 'utf8');
+      const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
+      const tail = lines.slice(-25);
+      for (const line of tail) {
+        try {
+          const ev = JSON.parse(line);
+          if (ev && typeof ev === 'object' && !Array.isArray(ev)) {
+            recentEvents.push(ev);
+          }
+        } catch {
+          // Ignore malformed JSONL line
+        }
+      }
+      if (recentEvents.length > 0) {
+        hasLockFreeData = true;
+        if (stat.mtimeMs > maxMtimeMs) maxMtimeMs = stat.mtimeMs;
+      }
+    }
+  } catch {
+    // Missing events.jsonl is non-fatal
+  }
+
+  // 3. Backward-compatible fallback (or merge) with legacy <stateDir>/live_state.json
+  let legacyStage = null;
+  const legacyPath = path.join(dirPath, 'live_state.json');
+  try {
+    const stat = fs.statSync(legacyPath);
+    if (stat.isFile()) {
+      const raw = fs.readFileSync(legacyPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (!hasLockFreeData) {
+          return { state: parsed, mtimeMs: stat.mtimeMs };
+        }
+        if (parsed.agents && typeof parsed.agents === 'object') {
+          const legacyList = Array.isArray(parsed.agents)
+            ? parsed.agents
+            : Object.values(parsed.agents);
+          for (const entry of legacyList) {
+            if (!entry || typeof entry !== 'object') continue;
+            const key = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : null;
+            if (key && !agents[key]) {
+              agents[key] = entry;
+            }
+          }
+        }
+        if (recentEvents.length === 0 && Array.isArray(parsed.recentEvents)) {
+          recentEvents = parsed.recentEvents.slice(-25);
+        }
+        legacyStage = normalizeStage(parsed.currentStage);
+        if (stat.mtimeMs > maxMtimeMs) maxMtimeMs = stat.mtimeMs;
+      }
+    }
+  } catch {
+    // Missing or unreadable legacy live_state.json is non-fatal
+  }
+
+  if (!hasLockFreeData) return null;
+
+  const agentList = Object.values(agents).sort(
+    (a, b) => (parseTimestampMs(b?.lastSeenMs) || 0) - (parseTimestampMs(a?.lastSeenMs) || 0),
+  );
+  const newestAgentStage = agentList.length > 0 ? normalizeStage(agentList[0]?.stage) : null;
+  const newestEventStage =
+    recentEvents.length > 0 ? normalizeStage(recentEvents[recentEvents.length - 1]?.stage) : null;
+  const currentStage = newestAgentStage || newestEventStage || legacyStage || 'ideate';
+  const updatedAt = maxMtimeMs > 0 ? new Date(maxMtimeMs).toISOString() : new Date().toISOString();
+
+  return {
+    state: {
+      version: 1,
+      updatedAt,
+      currentStage,
+      agents,
+      recentEvents,
+    },
+    mtimeMs: maxMtimeMs,
+  };
+}
+
 function readTelemetryState() {
   const candidates = [];
   if (process.env.PLUGIN_DATA) {
     candidates.push({
-      filePath: path.join(process.env.PLUGIN_DATA, 'live_state.json'),
+      dirPath: process.env.PLUGIN_DATA,
       preferred: true,
     });
   } else if (process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR) {
     candidates.push({
-      filePath: path.join(process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR, 'live_state.json'),
+      dirPath: process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR,
       preferred: false,
     });
   }
   candidates.push({
-    filePath: path.join(os.homedir(), '.gemini', 'vibe-games-v2-state', 'live_state.json'),
+    dirPath: path.join(os.homedir(), '.gemini', 'vibe-games-v2-state'),
     preferred: false,
   });
 
@@ -311,23 +431,16 @@ function readTelemetryState() {
   let bestMtime = -1;
 
   for (const item of candidates) {
-    const resolved = path.resolve(item.filePath);
+    const resolved = path.resolve(item.dirPath);
     if (seen.has(resolved)) continue;
     seen.add(resolved);
 
-    try {
-      const stat = fs.statSync(resolved);
-      if (!stat.isFile()) continue;
-      const raw = fs.readFileSync(resolved, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') continue;
-      if (item.preferred) return parsed;
-      if (stat.mtimeMs > bestMtime) {
-        bestMtime = stat.mtimeMs;
-        bestState = parsed;
-      }
-    } catch {
-      // Missing, unreadable, or invalid JSON is non-fatal
+    const loaded = loadTelemetryFromDir(resolved);
+    if (!loaded) continue;
+    if (item.preferred) return loaded.state;
+    if (loaded.mtimeMs > bestMtime) {
+      bestMtime = loaded.mtimeMs;
+      bestState = loaded.state;
     }
   }
 

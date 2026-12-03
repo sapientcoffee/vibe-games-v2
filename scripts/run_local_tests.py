@@ -184,9 +184,9 @@ def check_health_endpoint(port: int, health_path: str) -> tuple[bool, str]:
 
 
 def wait_for_servers(
-    backend_proc: subprocess.Popen[bytes],
+    backend_proc: subprocess.Popen[bytes] | None,
     backend_port: int,
-    backend_log: Path,
+    backend_log: Path | None,
     frontend_proc: subprocess.Popen[bytes],
     frontend_port: int,
     frontend_log: Path,
@@ -194,13 +194,13 @@ def wait_for_servers(
     timeout_secs: int,
 ) -> None:
     deadline = time.monotonic() + timeout_secs
-    backend_ready = False
+    backend_ready = backend_proc is None
     frontend_ready = False
-    last_health_msg = "pending"
+    last_health_msg = "skipped" if backend_proc is None else "pending"
 
     while time.monotonic() < deadline:
-        if backend_proc.poll() is not None:
-            tail = read_log_tail(backend_log)
+        if backend_proc is not None and backend_proc.poll() is not None:
+            tail = read_log_tail(backend_log) if backend_log is not None else ""
             raise RuntimeError(
                 f"Backend process exited prematurely with code {backend_proc.returncode}.\n"
                 f"--- backend log tail ({backend_log}) ---\n{tail}"
@@ -233,12 +233,15 @@ def wait_for_servers(
         missing.append(f"backend:{backend_port} (health: {last_health_msg})")
     if not frontend_ready:
         missing.append(f"frontend:{frontend_port}")
-    b_tail = read_log_tail(backend_log)
+    log_sections: list[str] = []
+    if backend_log is not None:
+        b_tail = read_log_tail(backend_log)
+        log_sections.append(f"--- backend log tail ({backend_log}) ---\n{b_tail}")
     f_tail = read_log_tail(frontend_log)
+    log_sections.append(f"--- frontend log tail ({frontend_log}) ---\n{f_tail}")
     raise TimeoutError(
         f"Timed out after {timeout_secs}s waiting for: {', '.join(missing)}\n"
-        f"--- backend log tail ({backend_log}) ---\n{b_tail}\n"
-        f"--- frontend log tail ({frontend_log}) ---\n{f_tail}"
+        + "\n".join(log_sections)
     )
 
 
@@ -401,11 +404,36 @@ def run_browser_checks(
 
 
 def main() -> int:
-    backend_dir = Path(env_str("BACKEND_DIR", "backend")).resolve()
+    raw_backend_dir = os.environ.get("BACKEND_DIR")
+    explicit_backend_cmd = env_str("BACKEND_CMD", "")
     backend_port = env_int("BACKEND_PORT", 8000)
-    backend_cmd = resolve_backend_cmd(backend_dir, backend_port, env_str("BACKEND_CMD", ""))
 
-    frontend_dir = Path(env_str("FRONTEND_DIR", "frontend")).resolve()
+    run_backend = True
+    backend_dir: Path | None = None
+    backend_cmd = ""
+    if raw_backend_dir is not None and not raw_backend_dir.strip():
+        run_backend = False
+        print("[skip] no separate backend directory detected (BACKEND_DIR is empty)")
+    else:
+        candidate_backend = Path(
+            raw_backend_dir.strip() if raw_backend_dir is not None else "backend"
+        ).resolve()
+        if raw_backend_dir is None and not candidate_backend.is_dir() and not explicit_backend_cmd:
+            run_backend = False
+            print("[skip] no separate backend directory detected")
+        else:
+            backend_dir = candidate_backend
+            backend_cmd = resolve_backend_cmd(backend_dir, backend_port, explicit_backend_cmd)
+
+    raw_frontend_dir = os.environ.get("FRONTEND_DIR")
+    if raw_frontend_dir is None:
+        default_frontend = Path("frontend").resolve()
+        if not default_frontend.is_dir() and Path("package.json").is_file():
+            frontend_dir = Path(".").resolve()
+        else:
+            frontend_dir = default_frontend
+    else:
+        frontend_dir = Path(raw_frontend_dir.strip()).resolve()
     frontend_port = env_int("FRONTEND_PORT", 5173)
     frontend_cmd = resolve_frontend_cmd(frontend_port, env_str("FRONTEND_CMD", ""))
 
@@ -421,8 +449,13 @@ def main() -> int:
     boot_timeout = env_int("BOOT_TIMEOUT_SECS", 60)
 
     # Pre-flight IPv4 (127.0.0.1) and IPv6 (::1) port conflict checks
+    ports_to_check: list[tuple[str, int]] = []
+    if run_backend:
+        ports_to_check.append(("backend", backend_port))
+    ports_to_check.append(("frontend", frontend_port))
+
     conflicts: list[str] = []
-    for label, port in [("backend", backend_port), ("frontend", frontend_port)]:
+    for label, port in ports_to_check:
         active_hosts = probe_loopback_port(port)
         if active_hosts:
             hosts_str = ", ".join(active_hosts)
@@ -438,7 +471,7 @@ def main() -> int:
         return 1
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    backend_log = out_dir / f"{shot_prefix}_backend.log"
+    backend_log = out_dir / f"{shot_prefix}_backend.log" if run_backend else None
     frontend_log = out_dir / f"{shot_prefix}_frontend.log"
 
     backend_proc: subprocess.Popen[bytes] | None = None
@@ -447,13 +480,14 @@ def main() -> int:
     frontend_log_fh: IO[bytes] | None = None
 
     try:
-        backend_proc, backend_log_fh = start_process_group(
-            "backend",
-            backend_cmd,
-            backend_dir,
-            {"PORT": str(backend_port)},
-            backend_log,
-        )
+        if run_backend and backend_dir is not None and backend_log is not None:
+            backend_proc, backend_log_fh = start_process_group(
+                "backend",
+                backend_cmd,
+                backend_dir,
+                {"PORT": str(backend_port)},
+                backend_log,
+            )
         frontend_proc, frontend_log_fh = start_process_group(
             "frontend",
             frontend_cmd,

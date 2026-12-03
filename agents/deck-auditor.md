@@ -1,7 +1,6 @@
 ---
 name: deck-auditor
 description: Visually audits rendered 1280x720 HTML pitch deck slide PNGs for overflow, clipping, overlaps, broken media, contrast, typography, and layout hierarchy.
-kind: local
 subagent: true
 mainAgent: false
 model: flash

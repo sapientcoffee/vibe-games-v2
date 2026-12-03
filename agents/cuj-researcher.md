@@ -1,7 +1,6 @@
 ---
 name: cuj-researcher
 description: Researches real-world user workflows, domain pain points, realistic AI agent failure modes, and measurable acceptance criteria (AC1..ACN) for agentic web applications.
-kind: local
 subagent: true
 mainAgent: false
 model: flash

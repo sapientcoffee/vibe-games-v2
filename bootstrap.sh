@@ -60,11 +60,8 @@ if [[ "$AUTO_YES" -eq 1 ]]; then
 fi
 export AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-${HOME}/.agents/skills}"
 
-if [[ "$SKIP_AUTH" -eq 1 ]]; then
-  (cd "${HOME}" && "$ENSURE_SCRIPT" --skip-auth)
-else
-  (cd "${HOME}" && "$ENSURE_SCRIPT")
-fi
+# Pass --skip-auth so agents-cli info runs only once at the end of bootstrap.sh
+(cd "${HOME}" && "$ENSURE_SCRIPT" --skip-auth)
 
 # Step b: Install this plugin into Antigravity (agy CLI or fallback config path)
 echo ""
