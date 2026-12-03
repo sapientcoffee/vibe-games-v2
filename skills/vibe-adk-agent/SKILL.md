@@ -61,10 +61,11 @@ ls -1 ~/.agents/skills/google-agents-cli-*/SKILL.md
 
 Apply every rule below to all Vibe Games ADK backends:
 
-### 1. Environment-Driven Model Configuration
+### 1. Environment-Driven Model Configuration & Auto-Seeded `backend/.env`
 - Read `MODEL_ID` from `.env` (via `os.environ`) and document every variable in `.env.example`.
-- Never hardcode model strings in Python or TypeScript source files.
+- Never hardcode model strings in committed Python or TypeScript source files.
 - Default Vertex AI location to `GOOGLE_CLOUD_LOCATION=global`.
+- **Auto-Seed Gitignored `backend/.env` in Slice 1**: Ensure `.env` is listed in `.gitignore`. Whenever live credentials exist in the host environment (`GOOGLE_CLOUD_PROJECT` with Vertex ADC, or `GEMINI_API_KEY`), Slice 1 MUST create a gitignored `backend/.env` populating `MODEL_ID=${MODEL_ID:-gemini-2.5-flash}` (only inside `.env`, never hardcoded in committed Python files) and the detected provider variables so Live Mode (`AC8`) runs automatically in E2E.
 
 ```dotenv
 # .env.example
@@ -99,17 +100,29 @@ app: FastAPI = get_fast_api_app(
 )
 ```
 
-### 3. Cloud-Safe Health Endpoint
-- Expose `GET /api/health` returning `200 OK` JSON (for example `{"status": "ok", "mode": APP_MODE, "model": MODEL_ID}`).
+### 3. Cloud-Safe Health Endpoint (`live_ready` & `provider`)
+- Expose `GET /api/health` returning `200 OK` JSON with `status`, `live_ready` (boolean), and `provider` (`"vertex" | "aistudio" | "fixture_only"`).
 - Never expose `/healthz` or any path ending in `z` (reserved by Google Front End on Cloud Run).
 
 ```python
+def detect_provider() -> tuple[bool, str]:
+    use_vertex = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in {"1", "true", "yes"}
+    if use_vertex and os.getenv("GOOGLE_CLOUD_PROJECT"):
+        return True, "vertex"
+    if os.getenv("GEMINI_API_KEY"):
+        return True, "aistudio"
+    if os.getenv("GOOGLE_CLOUD_PROJECT"):
+        return True, "vertex"
+    return False, "fixture_only"
+
+
 @app.get("/api/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, object]:
+    live_ready, provider = detect_provider()
     return {
         "status": "ok",
-        "mode": os.getenv("APP_MODE", "live"),
-        "model": os.getenv("MODEL_ID", "unset"),
+        "live_ready": live_ready,
+        "provider": provider,
     }
 ```
 

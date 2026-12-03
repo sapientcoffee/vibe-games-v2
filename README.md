@@ -42,17 +42,18 @@ agents-cli info
 
 ## Stage-by-Stage Competition Playbook
 
-Use this structured cadence from kickoff to live pitch (scales cleanly across 2-hour, 3-hour, or full-day events):
+`vibe-games-v2` supports two structured cadences from kickoff to live pitch:
+- **30-Min Sprint Mode (`sprint`, default for <=45m, ~20 to 23m target)**: Batched 5-decision discovery card in `/vibe-brief` -> parallel `cuj-researcher` + `agent-architect` (`flash`) writing `01_BRIEF.md` through `04_SLICES.md` in one continuous pass (2 slices, zero `/plan` overlap) -> Slice 1 `/goal` (walking skeleton, inline SVG favicon, auto-seeded gitignored `backend/.env`, `/api/health` with `live_ready`) -> Slice 2 `/swarm` (no `monitor`, unified `/vibe-e2e` verifier saving directly into `docs/evidence/`) -> `/vibe-deck-html` (~4s CDP capture via `scripts/capture_deck.mjs` + `deck-auditor` + GitHub Pages).
+- **2 to 3h Competition Mode (`full`)**: `/grill-me` + `/vibe-brief` (Phase A) -> `/plan` + `/vibe-brief` (Phase B, 3 slices) -> Slice 1 `/goal` -> Slices 2 and 3 `/swarm` (fast API/unit/build verifiers) -> T-45m hard feature freeze -> `/vibe-e2e` -> `/vibe-deck-html` -> publish to `main:/docs`.
 
 | Stage | Native Command + Skill | Primary Outputs | Goal |
 | :--- | :--- | :--- | :--- |
 | **0. Preflight** | `/vibe-bootstrap` | Verified toolchain & auth | Confirm `agents-cli info`, 7 ADK skills, `vibe_browser`, and `gh auth status`. |
-| **1. Ideate** | `/grill-me` + `/vibe-brief` | `docs/index.md`, `docs/log.md`, `docs/01_BRIEF.md`, `docs/02_CUJ.md` | Align on problem scope, initialize the OKF `docs/` bundle, fan out `cuj-researcher`, and lock measurable `AC1..ACN` criteria. |
-| **2. Plan** | `/plan` + `/vibe-brief` | `docs/03_SPEC.md`, `docs/04_SLICES.md` | Invoke `agent-architect` to lock ADK agent topology, typed tools, API contracts, and slice prompts (OKF-validated). |
-| **3A. Build (Slice 1)** | `/goal` (fresh chat) | Walking skeleton + `/api/health` | Ship end-to-end app skeleton, fixture mode, visible Agent Activity Trace, and first live Gemini/ADK smoke call. |
-| **3B. Build (Slices 2-3)** | `/swarm` (fresh chat) | Full features & polish | Fan out disjoint ownership across `@agent-backend`, `@frontend-ui`, and `@verifier` until T-45m feature freeze. |
-| **4. E2E QA** | `/vibe-e2e` | `docs/evidence/*.png`, `demo.mp4` | Run clean build, unit/API tests, `agents-cli eval run`, and headless `vibe_browser` CUJs (0 console errors, 0 HTTP 5xx). |
-| **5. Deck & Ship** | `/vibe-deck-html` + GitHub Pages | `docs/deck/index.html`, live URL | Generate 9-slide `1280x720` HTML pitch deck, audit PNGs with `deck-auditor`, and publish to `main:/docs`. |
+| **1. Ideate & Spec** | `/vibe-brief` (`sprint`) or `/grill-me` + `/plan` (`full`) | `docs/index.md`, `docs/log.md`, `docs/01_BRIEF.md`..`04_SLICES.md` | Batched 5-decision card, parallel `flash` research & architecture (`<=120`-line contract-only spec), and slice prompts. |
+| **2A. Build (Slice 1)** | `/goal` (fresh chat) | Walking skeleton + `/api/health` | Ship skeleton, inline SVG favicon, auto-seeded gitignored `backend/.env`, fixture mode, Agent Trace, and live smoke call. |
+| **2B. Build (Slice 2+)** | `/swarm` (fresh chat) | Full features & polish | Fan out disjoint ownership across `@agent-backend`, `@frontend-ui`, and `@verifier` (skip `monitor` on <15m waves). |
+| **3. E2E QA** | `/vibe-e2e` | `docs/evidence/*.png`, `demo.mp4`, `05_WALKTHROUGH.{md,html}` | Run clean build, unit/API tests, `agents-cli eval run`, and single-script Playwright (or `vibe_browser`) CUJs with 0 errors. |
+| **4. Deck & Ship** | `/vibe-deck-html` + GitHub Pages | `docs/deck/index.html`, `docs/index.html`, live URL | Generate 9-slide `1280x720` HTML pitch deck, capture PNGs in ~4s via `scripts/capture_deck.mjs`, audit with `deck-auditor`, and publish to `main:/docs`. |
 
 ## Live Christmas Stage UI
 
@@ -113,7 +114,7 @@ The 2D canvas connects two cozy festive rooms through an arched doorway:
 | Subagent | Model | Purpose |
 | :--- | :--- | :--- |
 | `cuj-researcher` | `flash` | Parallel domain workflow researcher producing structured pain points, failure modes, and measurable `AC1..ACN` acceptance criteria. |
-| `agent-architect` | `pro` | Designs the Gemini / ADK agent topology, typed tool schemas, Agent Activity Trace stream, HITL approvals, and eval fixtures. |
+| `agent-architect` | `flash` | Designs lean `<=120`-line contract-only Gemini / ADK agent specs, typed tool signatures, trace keys, HITL approvals, and eval fixtures. |
 | `e2e-verifier` | `inherit` (`inheritMcp: true`) | Runs builds, tests, `agents-cli eval run`, and headless `vibe_browser` CUJ verification with strict zero-error gating. |
 | `deck-auditor` | `flash` | Visually audits rendered `1280x720` slide PNGs (`slide-1.png`..`slide-9.png`) for overflow, contrast, overlap, and readability. |
 
@@ -139,7 +140,8 @@ The 2D canvas connects two cozy festive rooms through an arched doorway:
 | Script | Purpose |
 | :--- | :--- |
 | `scripts/ensure_agents_cli.sh` | Idempotently installs or verifies `node`/`npx`, `uv`/`uvx`, `agents-cli` (`google-agents-cli`), and all 7 official `google-agents-cli-*` skills. |
-| `scripts/run_local_tests.py` | Local full-stack Playwright harness that boots backend + frontend, runs semantic CUJ checks, captures screenshots and `demo.mp4`, and tears down servers cleanly. |
+| `scripts/run_local_tests.py` | Local full-stack E2E harness (`--pre-cmd`, `--e2e-cmd`) that boots backend + frontend, runs Playwright/CUJ checks, captures screenshots and `demo.mp4`, and tears down servers cleanly. |
+| `scripts/capture_deck.mjs` | Zero-dependency Node 22+ CDP script that captures all 9 slides at `1280x720` in ~4s and audits console errors, media loads, and `S`/`G`/`Escape` overlays. |
 | `scripts/md2html.py` | Converts Markdown walkthrough reports (`docs/05_WALKTHROUGH.md`) into standalone offline HTML files with embedded assets. |
 | `scripts/validate_okf.py` | Validates Open Knowledge Format (OKF) bundles under `docs/` for YAML frontmatter, filename-matched `id`, subdirectory `index.md` catalogs, relative links, and `log.md`. |
 | `scripts/check_env.sh` | Fast (<150ms), read-only `SessionStart` preflight check for `agents-cli` and the 7 official ADK skills. |

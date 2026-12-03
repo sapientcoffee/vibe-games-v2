@@ -27,12 +27,19 @@ When building or verifying a Vibe Games competition project (a real-world web ap
 - Drive headless browser verification through the bundled `vibe_browser` MCP server for isolated, reproducible E2E runs.
 - Keep all plugin and project documentation free of non-ASCII em-dashes and internal-only links.
 
+## Speed & Hygiene Guardrails
+- **Prefix-Safe Commands Only:** Never chain build, test, or check commands with `&&`, `;`, or `|`. Always invoke single commands (`npm --prefix frontend run build`, `uv --directory backend run pytest -v`, `python3 <plugin>/scripts/run_local_tests.py`) so CLI auto-approval never stalls.
+- **Inline SVG Favicon Required:** Every web app `index.html` must include an inline data-URI SVG favicon (`<link rel="icon" href="data:image/svg+xml,...">`) so `/favicon.ico` never causes a 404 console error during E2E.
+- **Auto-Seed Gitignored `backend/.env` in Slice 1:** Whenever live credentials exist in the host environment (`GOOGLE_CLOUD_PROJECT` with Vertex ADC, or `GEMINI_API_KEY`), Slice 1 must write a gitignored `backend/.env` (with `MODEL_ID` populated in `.env` only, never hardcoded in committed source files) and expose `"live_ready": true|false` in `GET /api/health` so Live Mode (`AC8`) runs automatically in E2E.
+- **No Duplicate Browser E2E:** In 30-minute sprint mode, Slice 2's final verifier runs `/vibe-e2e` once directly into `docs/evidence/`. In 2 to 3h multi-slice competitions, intermediate slice verifiers run fast API, unit, and build checks only (~30 to 45s), reserving browser E2E strictly for the final `/vibe-e2e` gate.
+- **Short Swarm Hygiene:** Skip spawning a `monitor` swarm worker for short (<15m) coding waves.
+- **Prose Hygiene:** Avoid em-dashes in generated docs, walkthroughs, and slides (use commas, colons, parentheses, or ` - `).
+- **Sandbox Note:** If `git commit` fails on `.git/index.lock` or localhost `curl` fails inside the sandbox, retry only that single command outside the sandbox.
+
 ## Competition Workflow
 Combine native Antigravity commands with bundled Vibe Games skills in sequence:
-1. **Stage 1 (Scope)**: `/grill-me` + `/vibe-brief` -> `docs/index.md`, `docs/log.md`, `docs/01_BRIEF.md`, and `docs/02_CUJ.md`.
-2. **Stage 2 (Design)**: `/plan` + `/vibe-brief` -> `docs/03_SPEC.md` and `docs/04_SLICES.md`.
-3. **Stage 3 (Build)**: Slice 1 in `/goal` (walking skeleton, `/api/health`, fixture mode, live smoke call), then Slices 2 and 3 in `/swarm` with disjoint file ownership.
-4. **Stage 4 (Verify and Pitch)**: Enforce the T-45m hard feature freeze, then run `/vibe-e2e` -> `/vibe-deck-html` -> publish `docs/` to GitHub Pages (`main:/docs`).
+1. **30-Min Sprint Mode (default for <=45m)**: `/vibe-brief` (batched 5-decision card + continuous `01_BRIEF` through `04_SLICES` with 2 slices) -> Slice 1 `/goal` -> Slice 2 `/swarm` (no `monitor`, unified `/vibe-e2e` verifier into `docs/evidence/`) -> `/vibe-deck-html` (fast CDP capture + `deck-auditor` + GitHub Pages).
+2. **2 to 3h Competition Mode (`full`)**: `/grill-me` + `/vibe-brief` (Phase A) -> `/plan` + `/vibe-brief` (Phase B, 3 slices) -> Slice 1 `/goal` -> Slices 2 and 3 `/swarm` (fast API/unit/build verifiers) -> T-45m hard feature freeze -> `/vibe-e2e` -> `/vibe-deck-html` -> publish `docs/` to GitHub Pages (`main:/docs`).
 
 ## Open Knowledge Format (OKF) Outputs
 All generated documentation, reports, and knowledge artifacts under `docs/` MUST conform to Open Knowledge Format (OKF) as a self-contained bundle:

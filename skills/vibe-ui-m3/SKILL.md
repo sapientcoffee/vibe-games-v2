@@ -39,6 +39,14 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
+### Mandatory Inline SVG Favicon in `index.html`
+
+Always include an inline data-URI SVG favicon in `frontend/index.html` so headless browsers never log a 404 console error for `/favicon.ico` during E2E runs:
+
+```html
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2322d3ee'/%3E%3C/svg%3E" />
+```
+
 ## Step 2: Component Architecture Patterns (React 19 + TypeScript)
 
 Organize UI primitives under `src/components/` using M3 semantic tokens (`--md-sys-color-*`, `--md-sys-shape-*`, `--md-sys-space-*`) rather than raw hex values.

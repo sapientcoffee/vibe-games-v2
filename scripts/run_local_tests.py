@@ -5,6 +5,10 @@
 # ///
 """Boot local backend and frontend servers, verify via headless Chromium, and capture evidence.
 
+CLI options:
+  --pre-cmd CMD            Optional pre-flight build/test command (repeatable, runs before server boot)
+  --e2e-cmd CMD            Optional custom E2E command to run once servers are healthy (replaces built-in Playwright check)
+
 Configuration environment variables (with defaults):
   BACKEND_DIR=backend
   BACKEND_PORT=8000
@@ -25,6 +29,7 @@ Configuration environment variables (with defaults):
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import signal
@@ -403,7 +408,43 @@ def run_browser_checks(
     return screenshots, console_errors, http_5xx, recorded_video_path
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Boot local backend/frontend servers, run E2E checks, and tear down cleanly."
+    )
+    parser.add_argument(
+        "--pre-cmd",
+        action="append",
+        default=[],
+        help="Optional build or test command to run before booting servers (repeatable).",
+    )
+    parser.add_argument(
+        "--e2e-cmd",
+        default="",
+        help="Optional single E2E command to execute once servers pass health checks.",
+    )
+    return parser.parse_args(argv)
+
+
+def run_shell_step(label: str, cmd: str, extra_env: dict[str, str] | None = None) -> int:
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+    print(f"[{label}] {cmd}")
+    proc = subprocess.run(cmd, shell=True, env=env)
+    print(f"[{label}] exited with code {proc.returncode}")
+    return proc.returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+
+    for idx, pre_cmd in enumerate(args.pre_cmd, start=1):
+        rc = run_shell_step(f"pre-{idx}", pre_cmd)
+        if rc != 0:
+            print(f"Error: pre-flight command failed with exit code {rc}: {pre_cmd}", file=sys.stderr)
+            return rc
+
     raw_backend_dir = os.environ.get("BACKEND_DIR")
     explicit_backend_cmd = env_str("BACKEND_CMD", "")
     backend_port = env_int("BACKEND_PORT", 8000)
@@ -506,6 +547,18 @@ def main() -> int:
             health_path=health_path,
             timeout_secs=boot_timeout,
         )
+
+        e2e_cmd = (args.e2e_cmd or env_str("E2E_CMD", "")).strip()
+        if e2e_cmd:
+            e2e_env = {
+                "BACKEND_PORT": str(backend_port),
+                "FRONTEND_PORT": str(frontend_port),
+                "BACKEND_URL": f"http://127.0.0.1:{backend_port}",
+                "FRONTEND_URL": f"http://127.0.0.1:{frontend_port}",
+                "HEALTH_PATH": health_path,
+                "OUT_DIR": str(out_dir),
+            }
+            return run_shell_step("e2e-cmd", e2e_cmd, extra_env=e2e_env)
 
         screenshots, console_errors, http_5xx, video_path = run_browser_checks(
             frontend_port=frontend_port,

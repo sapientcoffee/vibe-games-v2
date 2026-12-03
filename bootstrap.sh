@@ -107,7 +107,24 @@ check_opt_tool "ffmpeg" "ffmpeg (demo video capture/transcode)" "brew install ff
 check_opt_tool "gh" "GitHub CLI (repo + GitHub Pages)" "brew install gh  OR  https://cli.github.com/"
 check_opt_tool "gcloud" "Google Cloud SDK (Vertex / Cloud Run)" "https://cloud.google.com/sdk/docs/install"
 
-# Check Playwright Chromium availability without triggering downloads
+# Check Chromium/Chrome binary availability (used by scripts/capture_deck.mjs)
+chrome_bin=""
+for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+  if command -v "$candidate" >/dev/null 2>&1; then
+    chrome_bin="$(command -v "$candidate")"
+    break
+  fi
+done
+if [[ -z "$chrome_bin" && -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
+  chrome_bin="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+fi
+if [[ -n "$chrome_bin" ]]; then
+  echo "  [OK]   Chrome/Chromium binary (${chrome_bin})"
+else
+  echo "  [INFO] System Chrome/Chromium not on PATH (capture_deck.mjs will fall back to Playwright Chromium cache)"
+fi
+
+# Check Playwright Chromium cache and Node/Python Playwright availability without triggering downloads
 playwright_ok=0
 for pw_dir in "${HOME}/.cache/ms-playwright" "${HOME}/Library/Caches/ms-playwright"; do
   if [[ -d "$pw_dir" ]] && compgen -G "${pw_dir}/chromium*" >/dev/null 2>&1; then
@@ -119,6 +136,18 @@ if [[ "$playwright_ok" -eq 1 ]]; then
   echo "  [OK]   Playwright Chromium cache detected"
 else
   echo "  [MISS] Playwright Chromium - install hint: npx playwright install chromium"
+fi
+
+if command -v node >/dev/null 2>&1 && node -e "require.resolve('playwright')" >/dev/null 2>&1; then
+  echo "  [OK]   Node Playwright package available"
+else
+  echo "  [INFO] Node Playwright not globally resolved (install locally with 'npm i -D playwright' or use uv/Python Playwright)"
+fi
+
+if command -v python3 >/dev/null 2>&1 && python3 -c "import playwright" >/dev/null 2>&1; then
+  echo "  [OK]   Python Playwright module available"
+else
+  echo "  [INFO] Python Playwright not in default python3 (use 'uv run scripts/run_local_tests.py' or Node Playwright)"
 fi
 
 # Step d: Best-effort optional official plugins (non-fatal)
@@ -165,6 +194,7 @@ Vibe Games Pre-Competition Checklist
   1. In 'agy' CLI, press Shift+Tab to enable 'auto' mode for smooth execution.
   2. Pre-allow localhost / 127.0.0.1 and vibe_browser/* tools for E2E runs.
   3. Run 'agents-cli info' to confirm Gemini / Vertex auth and default model.
-  4. Start your competition with /grill-me and /vibe-brief!
+  4. Pre-sprint tip: configure 'git remote add origin <url>' and export GOOGLE_CLOUD_PROJECT or GEMINI_API_KEY before starting the clock.
+  5. Start your sprint with /vibe-brief (30m sprint mode) or /grill-me + /vibe-brief (2 to 3h mode)!
 ======================================================================
 EOF
