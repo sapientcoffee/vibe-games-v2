@@ -47,7 +47,7 @@ Always run single prefix-safe shell commands (never chain commands with `&&`, `;
 </html>
 ```
 
-7. Inside `docs/deck/index.html`, preserve the inline data-URI SVG favicon (`<link rel="icon" href="data:image/svg+xml,...">`), keep `./assets/deck-engine.css` and `./assets/deck-engine.js` intact, and reference EVERY media asset using purely relative paths (`assets/01_landing.png`, `assets/demo.mp4`). Do NOT add external CDN fonts, scripts, or stylesheets.
+7. Inside `docs/deck/index.html`, preserve the inline data-URI SVG favicon (`<link rel="icon" href="data:image/svg+xml,...">`), keep `./assets/deck-engine.css` and `./assets/deck-engine.js` intact, and reference EVERY media asset using purely relative paths (`assets/01_landing.png`, `assets/demo.mp4`). **Strictly forbid any parent-relative `href="../..."` or `src="../..."` links anywhere in `docs/deck/index.html`** (all links and media must stay self-contained inside `docs/deck/`, internal `#slide-N` hashes, or live `https://` URLs). Do NOT add external CDN fonts, scripts, or stylesheets.
 
 ## Step 2: Populate All 9 Competition Slides Concisely
 
@@ -61,7 +61,7 @@ Preserve the 16:9 stage geometry, dark-theme tokens, keyboard shortcuts (`ArrowR
 6. **`#slide-6` (Live Agent Demo)**: Set `<video class="demo-video" autoplay loop muted playsinline controls poster="assets/01_landing.png" src="assets/demo.mp4">` alongside 2 side-by-side key evidence screenshots (`assets/02_agent_trace.png` and `assets/04_result.png`) with crisp captions. (`deck-engine.css` uses `object-fit: contain; background: #050a16;` so 16:9 media never crops.)
 7. **`#slide-7` (E2E Verification & Eval Scorecard)**: Populate the 4 KPI hero cards (`0` Console Errors, `0` HTTP 5xx, AC Pass Rate, ADK Eval Score) and the AC-by-AC pass/fail table from `docs/05_WALKTHROUGH.md`.
 8. **`#slide-8` (Key Technical Decisions & Gemini/ADK Highlights)**: Populate the 2x2 decision cards covering ADK tool orchestration, dual-mode fixture determinism, Agent Trace transparency, and Cloud Run/security hardening.
-9. **`#slide-9` (What's Next & Repo/Live Links)**: 3 next-horizon roadmap items plus link cards using clean vector icons (`data-default-svg="link"` or `data-default-svg="doc"` - never render a fake decorative QR square; only render a QR code if a real scannable SVG QR is generated for a live HTTPS URL). Link the Walkthrough card to `./walkthrough.html` (and link repo/spec cards to GitHub blob URLs when `origin` exists) rather than `../03_SPEC.md`.
+9. **`#slide-9` (What's Next & Repo/Live Links)**: 3 next-horizon roadmap items plus link cards using clean vector icons (`data-default-svg="link"` or `data-default-svg="doc"` - never render a fake decorative QR square; only render a QR code if a real scannable SVG QR is generated for a live HTTPS URL). Link the Walkthrough card to `./walkthrough.html`. When `git remote origin` is configured, link repo/spec cards to live GitHub `https://` blob URLs; when `git remote origin` is unset, `#slide-9`'s 3rd card MUST link internally (`#slide-4`, `#slide-7`, or `./walkthrough.html`), NEVER `../index.md` or `../03_SPEC.md`. Any `href="../..."` or `src="../..."` link anywhere in `docs/deck/index.html` is strictly forbidden and fails `capture_deck.mjs`.
 
 Also update every slide's `<aside class="speaker-notes">` with crisp 20-to-30-second judge talking points.
 
@@ -77,6 +77,7 @@ Confirm the JSON audit output reports:
 - Exit code `0`
 - `consoleErrors: []`
 - `brokenImages: []`
+- `parentRelativeLinks: []` (zero `../` `href` or `src` attributes on any `<a>`, `<img>`, or `<video>` element)
 - `overlaysOk: true` (`S`, `G`, and `Escape` verified)
 - 9 PNG screenshots written to `/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png` at `1280x720`.
 

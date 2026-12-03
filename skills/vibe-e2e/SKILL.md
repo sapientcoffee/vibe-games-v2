@@ -29,6 +29,8 @@ Prefer generating and running **ONE headless Playwright script** (`scripts/verif
 python3 "${PLUGIN_ROOT}/scripts/run_local_tests.py" --e2e-cmd "node scripts/verify_e2e.mjs"
 ```
 
+Keep server logs out of `docs/evidence/`: `run_local_tests.py` writes backend and frontend server stdout/stderr logs to `/tmp/vibe_e2e_backend.log` and `/tmp/vibe_e2e_frontend.log` (and if you start servers manually for debugging, redirect logs to those same `/tmp/` paths, NEVER into `docs/evidence/`).
+
 Your single E2E script MUST:
 1. Check `GET ${BACKEND_URL}/api/health` and inspect `live_ready` (`true` | `false`) and `provider`.
 2. Attach listeners for `console` (`error`), `pageerror`, and `response` (`status >= 500`) across the entire run.
@@ -65,7 +67,7 @@ Do NOT waste turns reading MCP `.json` schema files. Use this exact inline argum
 
 ## Step 5: Generate `docs/05_WALKTHROUGH.{md,html}`, Validate OKF, and Commit
 
-1. Maintain `docs/evidence/index.md` cataloging every screenshot and `demo.mp4` with relative links.
+1. Maintain `docs/evidence/index.md` cataloging every screenshot and `demo.mp4` with relative links (confirm zero `.log` files exist in `docs/evidence/`; all server logs belong in `/tmp/vibe_e2e_backend.log` and `/tmp/vibe_e2e_frontend.log`).
 2. Write `docs/05_WALKTHROUGH.md` in OKF format (`id: 05_WALKTHROUGH`, `type: walkthrough`, `inputs: [02_CUJ.md, 03_SPEC.md]`, `outputs: [evidence/index.md]`, zero em-dashes) with Verification Summary, AC-by-AC Pass/Fail table, and repository-root-relative image paths WITHOUT a leading slash (`docs/evidence/01_landing.png`, etc.).
 3. Update `docs/index.md` and append a verification entry to `docs/log.md`.
 4. Run OKF validation as a single command:

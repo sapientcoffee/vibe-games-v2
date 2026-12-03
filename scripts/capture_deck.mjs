@@ -6,7 +6,7 @@
  *   node scripts/capture_deck.mjs <path/to/docs/deck/index.html> [output-dir]
  *
  * Defaults [output-dir] to /tmp/vibe-deck-audit.
- * Exits non-zero if any console/page error, broken image, or overlay check fails.
+ * Exits non-zero if any console/page error, broken image, parent-relative (../) link, or overlay check fails.
  */
 
 import { spawn, spawnSync } from "node:child_process";
@@ -335,10 +335,11 @@ async function main() {
     ]);
     await sleep(50);
 
+    const rawHtml = fs.readFileSync(htmlPath, "utf8");
     const mediaAudit = await evalValue(
       client,
       sessionId,
-      `(() => {
+      `((rawHtml) => {
         const slides = document.querySelectorAll(".slide").length;
         const imgs = Array.from(document.querySelectorAll("img")).map((img) => ({
           src: img.getAttribute("src") || "",
@@ -356,8 +357,41 @@ async function main() {
             ok: !src || v.readyState >= 1 || Boolean(poster),
           };
         });
-        return { slides, imgs, videos };
-      })()`
+        const hasParentRelative = (val) => {
+          const s = (val || "").trim();
+          return s === ".." || s.startsWith("../") || s.endsWith("/..") || s.includes("/../");
+        };
+        const seenParentLinks = new Set();
+        const parentRelativeLinks = [];
+        const scanRoot = (root) => {
+          const checkAttr = (el, attr) => {
+            const val = (el.getAttribute(attr) || "").trim();
+            if (!val || !hasParentRelative(val)) return;
+            const tag = el.tagName.toLowerCase();
+            const slideEl = el.closest(".slide");
+            const slide = slideEl && slideEl.id ? "#" + slideEl.id : null;
+            const key = tag + "|" + attr + "|" + val + "|" + (slide || "");
+            if (seenParentLinks.has(key)) return;
+            seenParentLinks.add(key);
+            parentRelativeLinks.push({ tag, attr, value: val, slide });
+          };
+          Array.from(root.querySelectorAll("a")).forEach((el) => checkAttr(el, "href"));
+          Array.from(root.querySelectorAll("img")).forEach((el) => checkAttr(el, "src"));
+          Array.from(root.querySelectorAll("video")).forEach((el) => {
+            checkAttr(el, "src");
+            checkAttr(el, "poster");
+          });
+          Array.from(root.querySelectorAll("video source")).forEach((el) => checkAttr(el, "src"));
+        };
+        scanRoot(document);
+        try {
+          const parsedDoc = new DOMParser().parseFromString(rawHtml, "text/html");
+          scanRoot(parsedDoc);
+        } catch {
+          // Ignore DOMParser fallback errors.
+        }
+        return { slides, imgs, videos, parentRelativeLinks };
+      })(${JSON.stringify(rawHtml)})`
     );
 
     // Test S (speaker notes), G (slide grid), and Escape close
@@ -403,6 +437,7 @@ async function main() {
 
     const brokenImages = (mediaAudit.imgs || []).filter((img) => !img.ok);
     const brokenVideos = (mediaAudit.videos || []).filter((v) => !v.ok);
+    const parentRelativeLinks = mediaAudit.parentRelativeLinks || [];
 
     const report = {
       htmlPath,
@@ -413,6 +448,7 @@ async function main() {
       durationMs: Date.now() - startMs,
       consoleErrors,
       brokenImages,
+      parentRelativeLinks,
       videos: mediaAudit.videos || [],
       overlaysOk,
     };
@@ -423,6 +459,7 @@ async function main() {
       consoleErrors.length > 0 ||
       brokenImages.length > 0 ||
       brokenVideos.length > 0 ||
+      parentRelativeLinks.length > 0 ||
       !overlaysOk ||
       slideCount === 0 ||
       screenshots.length !== slideCount

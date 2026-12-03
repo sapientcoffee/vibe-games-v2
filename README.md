@@ -65,7 +65,7 @@ gh auth status
 
 ## 2. 5-Minute Pre-Flight Checklist (Right Before the Clock Starts)
 
-Complete these four quick actions before the timer starts:
+Complete these five quick actions before the timer starts:
 
 1. **Create the empty target app repo + `origin` remote**:
    ```bash
@@ -76,11 +76,12 @@ Complete these four quick actions before the timer starts:
    ```
    *(Or create and link it in one command: `gh repo create my-vibe-app --public --source=. --remote=origin`.)*
 2. **Open the target repo in Antigravity Hub** and confirm `vibe-games-v2` is enabled (in CLI: `agy plugin enable vibe-games-v2`).
-3. **Set your primary flagship model at Medium effort once + enable Turbo mode**:
-   - All 4 plugin subagents (`cuj-researcher`, `agent-architect`, `e2e-verifier`, `deck-auditor`) enforce `model: inherit`, so they stay on your active chat model automatically (no silent downgrade to Flash, no slow escalation to High).
+3. **Confirm the active chat model is set to Medium effort (not XHigh/Max) + enable Turbo mode** so builds and deck generation stay fast:
+   - All 4 plugin subagents (`cuj-researcher`, `agent-architect`, `e2e-verifier`, `deck-auditor`) enforce `model: inherit`, so they stay on your active chat model automatically (no silent downgrade to Flash, no slow escalation to High/XHigh).
    - Slice 2 `/swarm` calls `swarm(action="models")` automatically to keep coding authors on your active model and pin `verifier` to a same-family `Low` effort variant when available.
    - **Result**: Configure the model picker once before kickoff and never touch it mid-sprint.
-4. **Open the Christmas Stage side panel**: Click **Christmas Stage** in the Antigravity Hub side panel (or run `node sidecars/christmas-stage/server.mjs` for a dedicated projector screen) so the audience sees every live agent transition.
+4. **Temporarily disable unrelated global documentation or indexing plugins before a timed sprint** so they do not inject extra `index.md` files, validation scripts, or `../` links.
+5. **Open the Christmas Stage side panel**: Click **Christmas Stage** in the Antigravity Hub side panel (or run `node sidecars/christmas-stage/server.mjs` for a dedicated projector screen) so the audience sees every live agent transition.
 
 ## 3. 30-Minute Sprint Playbook (Default `sprint` Mode, ~20 to 23m Target)
 

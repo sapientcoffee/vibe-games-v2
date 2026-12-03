@@ -206,8 +206,9 @@ Vibe Games Pre-Sprint Checklist
 ======================================================================
   1. Target app repo: initialize git and configure 'git remote add origin <url>'.
   2. Live credentials: verify GOOGLE_CLOUD_PROJECT (with Vertex ADC) or GEMINI_API_KEY is exported, plus 'gh auth status'.
-  3. Antigravity Hub: select your primary flagship model at Medium effort once and enable Turbo mode (subagents inherit automatically; Slice 2 /swarm handles worker effort pinning automatically).
-  4. Optional stage view: open the Christmas Stage plugin side panel for live audience viewing.
-  5. Start the clock: run '/vibe-brief <idea>' (30-min sprint mode) or '/vibe-brief full <idea>' (2 to 3h competition mode).
+  3. Active chat model: confirm Medium effort (not XHigh/Max) and enable Turbo mode so builds and deck generation stay fast (subagents inherit automatically; Slice 2 /swarm handles worker effort pinning automatically).
+  4. Clean plugins: temporarily disable unrelated global documentation or indexing plugins before a timed sprint so they do not inject extra index.md files, validation scripts, or '../' links.
+  5. Optional stage view: open the Christmas Stage plugin side panel for live audience viewing.
+  6. Start the clock: run '/vibe-sprint <idea>' (1-chat autopilot), '/vibe-brief <idea>' (30-min sprint mode), or '/vibe-brief full <idea>' (2 to 3h competition mode).
 ======================================================================
 EOF

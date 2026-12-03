@@ -322,7 +322,7 @@ spec_res = await agent(
         "3. docs/01_BRIEF.md (id: 01_BRIEF, type: brief: problem, persona, before/after metrics, 3 seeded UI preset profiles, agent capabilities, HITL gate, anti-scope)\n"
         "4. docs/02_CUJ.md (id: 02_CUJ, type: cuj, inputs: [01_BRIEF.md]: CUJ-1..CUJ-3, AC1..AC9 including AC8 Live Mode and AC9 SSE error recovery, deterministic fixture seeds, a11y wait contracts)\n"
         "5. docs/03_SPEC.md (id: 03_SPEC, type: spec, inputs: [01_BRIEF.md, 02_CUJ.md]: STRICTLY <= 120 lines total, contract-only, zero verbatim Pydantic/TS source classes)\n"
-        "6. docs/04_SLICES.md (id: 04_SLICES, type: slices, inputs: [01_BRIEF.md, 02_CUJ.md, 03_SPEC.md]: 2 vertical slices matching Slice 1 Walking Skeleton and Slice 2 Parallel Backend/Frontend + Unified E2E)\n\n"
+        "6. docs/04_SLICES.md (id: 04_SLICES, type: slices, inputs: [01_BRIEF.md, 02_CUJ.md, 03_SPEC.md]: 2 vertical slices matching Slice 1 Walking Skeleton with an explicit HARD STOP BOUNDARY before HITL/lock/inline-edit/full tests, and Slice 2 Parallel Backend/Frontend + Unified E2E)\n\n"
         "Verification and commit (single prefix-safe commands only, no &&, ;, or |):\n"
         "- Confirm docs/03_SPEC.md has <= 120 lines and zero em-dashes exist anywhere in docs/.\n"
         f"- Run: python3 {validate_okf_script} docs\n"
@@ -358,22 +358,27 @@ slice1_res = await agent(
         "- docs/01_BRIEF.md, docs/02_CUJ.md, docs/03_SPEC.md, docs/04_SLICES.md\n"
         f"- {adk_skill_path}\n"
         f"- {ui_skill_path}\n\n"
-        "Step 2 - Build the walking skeleton:\n"
+        "Step 2 - Build ONLY the walking skeleton:\n"
         "- Create/update .gitignore so .env, backend/.env, .venv/, node_modules/, frontend/dist/, and __pycache__/ are gitignored.\n"
         "- Create .env.example with MODEL_ID, APP_MODE=live, MAX_OUTPUT_TOKENS=4096, GOOGLE_CLOUD_LOCATION=global, "
         "GEMINI_API_KEY, GOOGLE_CLOUD_PROJECT, and GOOGLE_GENAI_USE_VERTEXAI.\n"
         "- Auto-seed gitignored backend/.env whenever live host credentials exist (GOOGLE_CLOUD_PROJECT with Vertex ADC, "
         "or GEMINI_API_KEY), populating MODEL_ID in backend/.env ONLY (never hardcode MODEL_ID in committed Python or TS code).\n"
-        "- Build backend/: Python ADK SequentialAgent pipeline + FastAPI SSE streaming endpoint emitting structured "
-        "Agent Activity / Tool-Call Trace events, deterministic fixture replay (APP_MODE=fixture and per-request mode switch), "
-        "explicit local Vite CORS (http://localhost:5173, http://127.0.0.1:5173), GET /api/health returning "
-        "{\"status\": \"ok\", \"live_ready\": <bool>, \"provider\": \"vertex\"|\"aistudio\"|\"fixture_only\"}, and starter pytest tests.\n"
-        f"- Build frontend/: React 19 + Vite + TypeScript M3 Expressive UI copying {ui_tokens_path} to frontend/src/styles/m3-tokens.css, "
+        "- Build backend/: synthetic catalog, basic Python ADK SequentialAgent pipeline + FastAPI SSE streaming endpoint emitting "
+        "Agent Activity / Tool-Call Trace events (Live + deterministic Fixture replay), explicit local Vite CORS "
+        "(http://localhost:5173, http://127.0.0.1:5173), GET /api/health returning "
+        "{\"status\": \"ok\", \"live_ready\": <bool>, \"provider\": \"vertex\"|\"aistudio\"|\"fixture_only\"}, and a single minimal health smoke test.\n"
+        f"- Build frontend/: read-only React 19 + Vite + TypeScript M3 Expressive UI shelf copying {ui_tokens_path} to frontend/src/styles/m3-tokens.css, "
         "mandatory inline data-URI SVG favicon in frontend/index.html, AppShell with Light/Dark theme toggle + Live/Fixture toggle, "
-        "3 clickable seeded preset profile chips, streaming workspace with data-status=\"idle|streaming|complete|error\", "
+        "3 clickable seeded preset profile chips, read-only streaming output shelf with data-status=\"idle|streaming|complete|error\", "
         "visible Agent Activity / Tool-Call Trace rail, AC9 graceful SSE error recovery banner, semantic aria-* labels, "
-        "and all core data-testid attributes from docs/03_SPEC.md.\n\n"
-        "Step 3 - Verify with single prefix-safe commands (no &&, ;, or |):\n"
+        "and core read-only data-testid attributes from docs/03_SPEC.md.\n\n"
+        "HARD STOP BOUNDARY (STRICT - DO NOT EXCEED):\n"
+        "- STOP as soon as the walking skeleton above compiles, passes the quick smoke check, and is committed.\n"
+        "- Slice 1 MUST NOT implement the HITL confirmation modal, the POST /api/.../lock (or any state-mutating HITL lock/confirm) endpoint, "
+        "the locked result/checklist card, inline editing, or the full unit/API contract test suite.\n"
+        "- Leave all of those strictly for Phase 3's parallel Backend Engineer (backend/) and Frontend UI Engineer (frontend/) workers.\n\n"
+        "Step 3 - Quick smoke check with single prefix-safe commands (no &&, ;, or |):\n"
         "- uv --directory backend run pytest -v\n"
         "- npx --prefix frontend tsc --noEmit\n"
         "- npm --prefix frontend run build\n"
@@ -505,6 +510,7 @@ def build_e2e_prompt(is_retry=False, previous_failures=None):
         "- Author/update ONE single-script Playwright runner (e.g. scripts/verify_e2e.mjs or scripts/verify_e2e.py) and execute it via:\n"
         f"  python3 {run_local_tests_script} --e2e-cmd \"node scripts/verify_e2e.mjs\"\n"
         "  (or python/uv equivalent if using Python Playwright).\n"
+        "- Keep all backend/frontend server stdout/stderr logs in /tmp/vibe_e2e_backend.log and /tmp/vibe_e2e_frontend.log (NEVER write server logs into docs/evidence/).\n"
         "- Fall back to hardened vibe_browser MCP (/tmp/vibe_e2e_*.png screenshots, omitted filePath on screencast_start) "
         "ONLY if Playwright is unavailable.\n"
         "- Record e2e_engine as 'playwright' or 'vibe_browser'.\n"
@@ -625,8 +631,11 @@ deck_res = await deck_builder(
         "3. Copy ONLY media files referenced by docs/deck/index.html or docs/deck/walkthrough.html from docs/evidence/ into docs/deck/assets/.\n"
         "4. Create docs/index.html redirecting via meta-refresh to ./deck/.\n"
         "5. Populate all 9 slides (#slide-1..#slide-9) and concise speaker notes with zero em-dashes, zero external CDNs, "
-        "inline data-URI SVG favicon preserved, and purely relative asset paths (assets/01_landing.png, assets/demo.mp4, ./walkthrough.html).\n"
-        f"6. Run the fast CDP capture as a single prefix-safe command:\n"
+        "inline data-URI SVG favicon preserved, and purely relative asset paths (assets/01_landing.png, assets/demo.mp4, ./walkthrough.html). "
+        "STRICTLY FORBID any href=\"../...\" or src=\"../...\" links anywhere inside docs/deck/index.html. "
+        "When git remote origin is unset, #slide-9's 3rd card MUST link internally (#slide-4, #slide-7, or ./walkthrough.html), "
+        "NEVER ../index.md or ../03_SPEC.md.\n"
+        f"6. Run the fast CDP capture as a single prefix-safe command (it exits non-zero if any ../ href/src link, console error, broken image, or overlay defect exists):\n"
         f"   node {capture_deck_script} docs/deck/index.html /tmp/vibe-deck-audit\n"
         "7. Return capture_ok, console_errors, all 9 screenshot paths (/tmp/vibe-deck-audit/slide-1.png..slide-9.png), and a concise summary."
     ),
@@ -679,7 +688,7 @@ if not audit_res["all_pass"]:
 
     deck_fix_res = await deck_builder(
         (
-            "Fix these deck-auditor defects in docs/deck/index.html (zero em-dashes, preserve offline relative paths) "
+            "Fix these deck-auditor defects in docs/deck/index.html (zero em-dashes, zero ../ href/src links, preserve offline relative paths) "
             f"and re-run capture_deck.mjs via single prefix-safe command:\n"
             f"node {capture_deck_script} docs/deck/index.html /tmp/vibe-deck-audit\n\n"
             f"Defects to fix:\n{json.dumps(audit_res['defects'], indent=2)}"
@@ -707,11 +716,14 @@ if not audit_res["all_pass"]:
     )
 
 if audit_first_pass:
-    audit_verdict = f"First-pass PASS ({audit_res['passed_slides']}/9)"
+    deck_auditor_pass = "first_pass"
+    audit_verdict = f"PASS (`first_pass`, {audit_res['passed_slides']}/9)"
 elif audit_res["all_pass"]:
-    audit_verdict = f"Retry PASS ({audit_res['passed_slides']}/9)"
+    deck_auditor_pass = "after_retry"
+    audit_verdict = f"PASS (`after_retry`, {audit_res['passed_slides']}/9)"
 else:
-    audit_verdict = f"Retry NEEDS_FIX ({audit_res['passed_slides']}/9, {len(audit_res['defects'])} remaining)"
+    deck_auditor_pass = "failed_after_retry"
+    audit_verdict = f"NEEDS_FIX (`after_retry`, {audit_res['passed_slides']}/9, {len(audit_res['defects'])} remaining)"
 
 deck_final = await deck_builder(
     (
@@ -755,6 +767,13 @@ walkthrough_preview_abs = str(Path(workspace_dir) / "docs" / "05_WALKTHROUGH.htm
 timing_rows = "\n".join(
     f"| {name} | {secs:.1f}s ({format_duration(secs)}) |"
     for name, secs in phase_timings
+)
+
+phase_elapsed_log = ", ".join(f"{name}={secs:.1f}s" for name, secs in phase_timings)
+log(
+    f"Sprint benchmark metrics: deck_auditor={deck_auditor_pass} ({audit_res['passed_slides']}/9), "
+    f"total={total_secs:.1f}s ({format_duration(total_secs)}), "
+    f"phases=[{phase_elapsed_log}]"
 )
 
 summary_md = (

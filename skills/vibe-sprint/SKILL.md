@@ -31,7 +31,11 @@ Complete these 3 quick steps in a single turn:
    - `${PLUGIN_ROOT}` (if set)
    - `~/.gemini/config/plugins/vibe-games-v2`
    Verify `<plugin_dir>/scripts/vibe_sprint_workflow.py` exists.
-3. **Present the Single Batched 5-Decision Card**: Tailor sharp, domain-specific pre-selected recommended defaults to the user's app idea (if the user did not supply an app idea yet, ask for it in one sentence alongside a concrete example). Present all 5 decisions in one numbered card and wait for **ONE** reply (`"accept all defaults"` or numbered tweaks):
+3. **Present the Single Batched 5-Decision Card + Pre-Flight Reminders**: Tailor sharp, domain-specific pre-selected recommended defaults to the user's app idea (if the user did not supply an app idea yet, ask for it in one sentence alongside a concrete example). Include these two 1-line pre-flight reminders right above the card:
+   - Confirm the active chat model is set to **Medium effort (not XHigh/Max)** so builds and deck generation stay fast.
+   - Temporarily disable unrelated global documentation or indexing plugins before a timed sprint so they do not inject extra `index.md` files, validation scripts, or `../` links.
+
+   Then present all 5 decisions in one numbered card and wait for **ONE** reply (`"accept all defaults"` or numbered tweaks):
 
    1. **Target User Persona**: `<recommended real-world persona + daily workflow bottleneck>`
    2. **ADK Multi-Agent Pipeline Topology**: `<recommended ADK SequentialAgent pipeline or coordinator + typed specialist tools>`

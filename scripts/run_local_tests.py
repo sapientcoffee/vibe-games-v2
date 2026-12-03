@@ -22,6 +22,8 @@ Configuration environment variables (with defaults):
   SAMPLE_QUERY=""          Optional query text to type into QUERY_SELECTOR
   RESULT_SELECTOR=""       Optional result container locator to wait for stability
   OUT_DIR=docs/evidence
+  BACKEND_LOG=/tmp/vibe_e2e_backend.log
+  FRONTEND_LOG=/tmp/vibe_e2e_frontend.log
   SHOT_PREFIX=shot
   RECORD_VIDEO=0
   BOOT_TIMEOUT_SECS=60
@@ -156,8 +158,9 @@ def start_process_group(
         )
     env = os.environ.copy()
     env.update(extra_env)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     log_file = log_path.open("wb")
-    print(f"[boot] {name}: ({cwd}) {cmd}")
+    print(f"[boot] {name}: ({cwd}) {cmd} (log: {log_path})")
     proc = subprocess.Popen(
         cmd,
         shell=True,
@@ -512,8 +515,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    backend_log = out_dir / f"{shot_prefix}_backend.log" if run_backend else None
-    frontend_log = out_dir / f"{shot_prefix}_frontend.log"
+    backend_log = (
+        Path(env_str("BACKEND_LOG", "/tmp/vibe_e2e_backend.log")) if run_backend else None
+    )
+    frontend_log = Path(env_str("FRONTEND_LOG", "/tmp/vibe_e2e_frontend.log"))
 
     backend_proc: subprocess.Popen[bytes] | None = None
     frontend_proc: subprocess.Popen[bytes] | None = None

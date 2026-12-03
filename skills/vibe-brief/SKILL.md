@@ -58,10 +58,11 @@ Initialize the Open Knowledge Format (OKF) bundle root and write all 4 docs in o
 - `docs/03_SPEC.md` (`id: 03_SPEC`, `type: spec`, `inputs: [01_BRIEF.md, 02_CUJ.md]`): Contract-only spec capped at **<= 120 lines** (no verbatim Pydantic or TypeScript source classes).
 - `docs/04_SLICES.md` (`id: 04_SLICES`, `type: slices`, `inputs: [01_BRIEF.md, 02_CUJ.md, 03_SPEC.md]`): **2 vertical slices** with copy-pasteable fresh-chat prompts:
   - **Slice 1 (Walking Skeleton - Fresh-Chat `/goal` Prompt)**:
-    - Repository skeleton (`backend/` + `frontend/`), `.env.example`, `GET /api/health` returning `{"status": "ok", "live_ready": <bool>, "provider": "vertex"|"aistudio"|"fixture_only"}`, and explicit Vite CORS (`http://localhost:5173`, `http://127.0.0.1:5173`).
+    - Build ONLY the walking skeleton: synthetic catalog, basic ADK pipeline + FastAPI SSE stream, `.env.example`, `GET /api/health` returning `{"status": "ok", "live_ready": <bool>, "provider": "vertex"|"aistudio"|"fixture_only"}`, and explicit Vite CORS (`http://localhost:5173`, `http://127.0.0.1:5173`).
     - Auto-seed gitignored `backend/.env` when host credentials (`GOOGLE_CLOUD_PROJECT` + ADC, or `GEMINI_API_KEY`) exist, populating `MODEL_ID` in `.env` only (never hardcoded in committed source).
-    - React/Vite shell using `vibe-ui-m3` (`m3-tokens.css`), mandatory inline data-URI SVG favicon in `index.html`, visible Agent Activity / Tool-Call Trace panel, and `AC9` error recovery banner.
-    - First live Gemini/ADK smoke call (when `live_ready: true`), passing single prefix-safe build/test commands, and a clean atomic commit.
+    - Read-only React/Vite M3 UI shelf using `vibe-ui-m3` (`m3-tokens.css`), mandatory inline data-URI SVG favicon in `index.html`, visible live Agent Activity / Tool-Call Trace panel, and `AC9` error recovery banner.
+    - Quick smoke check (minimal health test, typecheck, Vite build, and first live Gemini/ADK smoke call when `live_ready: true`) using single prefix-safe commands, plus a clean atomic commit.
+    - **HARD STOP BOUNDARY**: Slice 1 MUST NOT implement the HITL confirmation modal, `POST /api/.../lock` mutation endpoint, locked result/checklist card, inline editing, or full unit/API contract test suite; leave those strictly for Slice 2's parallel `Backend Engineer` (`backend/`) and `Frontend UI Engineer` (`frontend/`) workers.
   - **Slice 2 (Features + Unified E2E - Fresh-Chat `/swarm` Prompt)**:
     - Disjoint ownership: `@agent-backend` (`backend/`), `@frontend-ui` (`frontend/`), and `@verifier` (read-only QA).
     - Explicitly **skip spawning a `monitor` worker** for this short (<15m) wave.
