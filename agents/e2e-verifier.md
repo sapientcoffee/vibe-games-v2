@@ -25,16 +25,16 @@ Validate every Acceptance Criterion (`AC1..ACN`) from `docs/02_CUJ.md`, enforce 
 
 ## 1. Spec Intake, Builds, Tests & Evals
 - Read `docs/02_CUJ.md` and `docs/03_SPEC.md` for `AC1..ACN`, ports, and `data-testid` hooks.
-- Run clean frontend build (`npm --prefix frontend run build`), backend unit/API tests (`uv --directory backend run pytest -v`), and ADK evals (`agents-cli eval run`, when present) as single prefix-safe commands.
+- Run clean frontend build (`npm --prefix frontend run build`), backend unit/API tests (`uv --directory backend run pytest -v`), the generic Live ADK Agent smoke test (`python3 "${PLUGIN_ROOT}/scripts/smoke_test_adk_agent.py" --backend-dir backend`), and ADK evals (`agents-cli eval run`, when present) as single prefix-safe commands.
 
 ## 2. Primary Path: Fast Single-Script Playwright E2E (~25 to 45s)
-- Prefer writing and running ONE headless Playwright script (`scripts/verify_e2e.mjs` or `scripts/verify_e2e.py`) invoked via:
-  `python3 "${PLUGIN_ROOT}/scripts/run_local_tests.py" --e2e-cmd "node scripts/verify_e2e.mjs"`
-- Inside the script:
-  - Query `GET ${BACKEND_URL}/api/health` and inspect `live_ready` and `provider`.
-  - Record all `console` (`error`), `pageerror`, and HTTP `>= 500` responses.
-  - Drive all CUJs in **Fixture Mode** (`AC1..ACN`), verify `AC9` graceful error state, test light + dark themes, and when `live_ready: true`, run **Live Mode (`AC8`)** end to end using deterministic streaming gates (response count increase, stop button hidden, text stable across 2 ticks 500ms apart - never `networkidle`).
-  - Capture `1280x720` screenshots into `docs/evidence/01..05.png` and record video, transcoding `.webm` to H.264 `docs/evidence/demo.mp4` via `ffmpeg`.
+- Add `${PLUGIN_ROOT}/scripts` to `sys.path`, import `VibeE2EHarness` from `playwright_e2e_harness`, and write only a lean ~50 to 80-line `scripts/verify_e2e.py` containing the app's specific `data-testid` interactions and `AC1..AC9` assertions. Execute it via:
+  `python3 "${PLUGIN_ROOT}/scripts/run_local_tests.py" --e2e-cmd "uv run --with playwright python scripts/verify_e2e.py"`
+- Let `VibeE2EHarness` handle headless Chromium launch at `1280x720`, `/tmp/vibe_e2e_video/` recording, `console` (`error`) / `pageerror` / HTTP `>= 500` listeners, `snap(name)` (`docs/evidence/{name}.png`), `record_ac(ac_id, passed, evidence)`, `check_health()`, `assert_clean()`, and `finalize()` (which trims the leading `0.8s` blank hydration frame when duration > `3.0s`, transcodes H.264 `yuv420p` `docs/evidence/demo.mp4`, removes `/tmp/vibe_e2e_video/`, and prints a JSON scorecard).
+- Inside `scripts/verify_e2e.py`:
+  - Call `harness.check_health()` and inspect `live_ready` and `provider`.
+  - Drive all CUJs in **Fixture Mode** (`AC1..ACN`), verify `AC9` graceful error state, test light + dark themes, and when `live_ready: true`, run **Live Mode (`AC8`)** end to end using deterministic streaming gates (response count increase, stop button hidden, text stable across 2 ticks 500ms apart - never `networkidle`) AND assert that the Agent Activity / Tool-Call Trace rail rendered real tool calls (not an empty trace or a model refusal).
+  - Capture `1280x720` screenshots into `docs/evidence/01..05.png` via `harness.snap(...)`, call `harness.assert_clean()`, and finish with `harness.finalize()`.
 - Use `vibe_browser` MCP interactively only if the script fails and needs visual debugging, or if Playwright is unavailable.
 
 ## 3. Hardened `vibe_browser` MCP Fallback (Inline Cheat Sheet)

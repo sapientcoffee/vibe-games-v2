@@ -1,200 +1,217 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>[Project Name] | Vibe Games Pitch Deck</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2322d3ee'/%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffffff' stroke='%23dadce0' stroke-width='2'/%3E%3Ccircle cx='11' cy='11' r='4.2' fill='%234285f4'/%3E%3Ccircle cx='21' cy='11' r='4.2' fill='%23ea4335'/%3E%3Ccircle cx='11' cy='21' r='4.2' fill='%23fbbc04'/%3E%3Ccircle cx='21' cy='21' r='4.2' fill='%2334a853'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="./assets/deck-engine.css" />
 </head>
 <body>
-<div id="viewport"><main id="stage" role="application" aria-label="Vibe Games Pitch Deck"><div class="slides-root" id="slides-root">
+<div id="viewport"><main id="stage" role="application" aria-label="Vibe Games Pitch Deck" data-brand="Vibe Games // Google Cloud" data-author="Rob Edwards / SapientCoffee" data-theme="light"><div class="slides-root" id="slides-root">
 
 <!-- SLIDE 1: TITLE -->
-<section class="slide is-active" id="slide-1" data-kicker="01 / OVERVIEW" data-title="Title &amp; Live Demo" data-summary="Overview &amp; links">
+<section class="slide is-active" id="slide-1" data-kicker="01 / OVERVIEW" data-title="Title &amp; Live Demo" data-summary="Overview, author &amp; live links">
 <div class="hero-grid">
   <div class="hero-copy">
-    <div class="hero-badge"><span class="kicker-dot"></span>Vibe Games // Agentic App</div>
-    <h1 class="hero-title"><span class="gradient-text">[Project Name]</span><br />[Tagline]</h1>
-    <p class="hero-lead">[One-sentence value prop powered by Gemini + ADK.]</p>
+    <div class="hero-eyebrow">
+      <div class="google-color-stack" aria-hidden="true">
+        <span class="color-dot blue"></span>
+        <span class="color-dot red"></span>
+        <span class="color-dot yellow"></span>
+        <span class="color-dot green"></span>
+      </div>
+      <div class="hero-badge">Google Cloud // Gemini + ADK</div>
+    </div>
+    <h1 class="hero-title"><span class="accent-blue">[Project Name]</span><br />[Tagline]</h1>
+    <p class="hero-lead">[One-sentence value prop powered by Google Cloud, Gemini, and ADK.]</p>
     <div class="hero-actions">
       <a class="link-badge link-badge-primary" href="#slide-6">Live Demo</a>
       <a class="link-badge link-badge-secondary" href="#slide-9">GitHub Repo</a>
     </div>
     <div class="hero-meta-strip">
-      <div class="meta-item"><span class="meta-label">Team</span><span class="meta-value">[Team]</span></div>
-      <div class="meta-item"><span class="meta-label">Stack</span><span class="meta-value">Gemini + ADK</span></div>
-      <div class="meta-item"><span class="meta-label">Format</span><span class="meta-value">AGY Sprint</span></div>
+      <div class="meta-item"><span class="meta-label">Presented By</span><span class="meta-value meta-author">Rob Edwards / SapientCoffee</span></div>
+      <div class="meta-item"><span class="meta-label">Stack</span><span class="meta-value">Google Cloud + ADK</span></div>
+      <div class="meta-item"><span class="meta-label">Format</span><span class="meta-value">Vibe Games Sprint</span></div>
     </div>
   </div>
   <div class="hero-art-card" data-default-svg="hero"></div>
 </div>
-<aside class="speaker-notes"><p><strong>Hook:</strong> Name the app, user pain, live ADK trace.</p></aside>
+<aside class="speaker-notes"><p><strong>Hook:</strong> Introduce yourself (Rob Edwards / SapientCoffee), name the app, highlight the user pain, and preview the live Gemini + ADK tool trace.</p></aside>
 </section>
 
 <!-- SLIDE 2: PROBLEM -->
-<section class="slide" id="slide-2" data-kicker="02 / PROBLEM" data-title="Problem &amp; User" data-heading="[Operational bottleneck]" data-source="docs/01_BRIEF.md" data-summary="Persona &amp; friction">
+<section class="slide" id="slide-2" data-kicker="02 / PROBLEM" data-title="Problem &amp; User" data-heading="[Operational bottleneck]" data-source="docs/01_BRIEF.md" data-summary="Persona, friction metrics &amp; Before vs After">
 <div class="problem-layout">
   <div class="card persona-card">
     <div class="persona-head"><div class="persona-avatar">OP</div><div><div class="persona-name">[Persona]</div><div class="persona-role">[Role]</div></div></div>
-    <div class="persona-quote">"[Daily friction quote.]"</div>
-    <ul class="bullet-list">
-      <li><span class="bullet-dot"></span><span>[Unstructured inputs]</span></li>
-      <li><span class="bullet-dot"></span><span>[Needs citations + HITL]</span></li>
+    <blockquote class="persona-quote">"[Daily friction quote from target user.]"</blockquote>
+    <ul class="custom-list">
+      <li><strong>Fragmented Context:</strong><span class="desc">[Unstructured inputs across multiple systems.]</span></li>
+      <li><strong>Trust &amp; Governance:</strong><span class="desc">[Needs grounded citations plus HITL approval.]</span></li>
     </ul>
   </div>
   <div class="problem-right">
     <div class="friction-row">
-      <div class="card metric-card"><div class="metric-value">42m</div><div class="metric-label">Per Case</div></div>
-      <div class="card metric-card amber-top"><div class="metric-value">4+</div><div class="metric-label">Tools</div></div>
-      <div class="card metric-card indigo-top"><div class="metric-value">24%</div><div class="metric-label">Rework</div></div>
+      <div class="card metric-card"><div class="metric-value">42m</div><div class="metric-label">Per Case</div><div class="metric-note">Manual triage time</div></div>
+      <div class="card metric-card yellow-top"><div class="metric-value">4+</div><div class="metric-label">Tools</div><div class="metric-note">Context switches</div></div>
+      <div class="card metric-card blue-top"><div class="metric-value">24%</div><div class="metric-label">Rework</div><div class="metric-note">Unverified drafts</div></div>
     </div>
     <div class="contrast-grid">
-      <div class="card contrast-card contrast-before"><div class="contrast-title"><span>Before</span><span class="pill pill-rose">Manual</span></div><p>[Copy-paste, no citations.]</p></div>
-      <div class="card contrast-card contrast-after"><div class="contrast-title"><span>After</span><span class="pill pill-emerald">ADK</span></div><p>Typed tools, Trace, HITL.</p></div>
+      <div class="card contrast-card contrast-before"><div class="contrast-title"><span>Before</span><span class="pill pill-red">Manual</span></div><p>[Copy-paste across tabs, missing citations, and silent policy misses.]</p></div>
+      <div class="card contrast-card contrast-after"><div class="contrast-title"><span>After</span><span class="pill pill-green">Gemini ADK</span></div><p>Typed ADK tools, live Agent Activity Trace, and explicit human-in-the-loop approval.</p></div>
     </div>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Problem:</strong> Persona, 3 friction metrics, Before vs After.</p></aside>
+<aside class="speaker-notes"><p><strong>Problem:</strong> Walk through the persona quote, the three quantified friction metrics, and the Before vs After shift enabled by Gemini + ADK.</p></aside>
 </section>
 
 <!-- SLIDE 3: CORE CRITICAL USER JOURNEYS -->
-<section class="slide" id="slide-3" data-kicker="03 / CUJS" data-title="Core CUJs" data-heading="Three verified journeys" data-source="docs/02_CUJ.md" data-summary="CUJ-01..03">
+<section class="slide" id="slide-3" data-kicker="03 / CUJS" data-title="Core CUJs" data-heading="Three verified user journeys" data-source="docs/02_CUJ.md" data-summary="CUJ-01 through CUJ-03 with AC gates">
 <div class="cuj-grid">
   <article class="card cuj-card">
-    <div class="cuj-top"><span class="pill pill-indigo">CUJ-01</span><span class="pill pill-emerald">AC1-AC3</span></div>
+    <div class="cuj-top"><span class="pill pill-blue">CUJ-01</span><span class="step-watermark" aria-hidden="true">01</span></div>
     <h3 class="cuj-name">Intake &amp; Diagnosis</h3>
-    <div class="cuj-block"><div class="cuj-block-label">Trigger</div><p>[Submit request]</p></div>
-    <div class="cuj-block"><div class="cuj-block-label">Agent</div><p>[Tools + cited JSON]</p></div>
+    <div class="cuj-block"><div class="cuj-block-label">User Trigger</div><p>[Submit unstructured domain request in workspace.]</p></div>
+    <div class="cuj-block"><div class="cuj-block-label">Gemini + ADK Action</div><p>[Runs typed tools and streams cited structured JSON.]</p></div>
+    <div class="ac-pills"><span class="pill pill-green">AC1-AC3 Verified</span><span class="pill pill-neutral">Fixture + Live</span></div>
   </article>
-  <article class="card cuj-card cyan-accent">
-    <div class="cuj-top"><span class="pill pill-cyan">CUJ-02</span><span class="pill pill-emerald">AC4-AC6</span></div>
-    <h3 class="cuj-name">Refinement</h3>
-    <div class="cuj-block"><div class="cuj-block-label">Trigger</div><p>[Edit constraints]</p></div>
-    <div class="cuj-block"><div class="cuj-block-label">Agent</div><p>[Re-run grounding]</p></div>
+  <article class="card cuj-card yellow-accent">
+    <div class="cuj-top"><span class="pill pill-yellow">CUJ-02</span><span class="step-watermark" aria-hidden="true">02</span></div>
+    <h3 class="cuj-name">Iterative Refinement</h3>
+    <div class="cuj-block"><div class="cuj-block-label">User Trigger</div><p>[Adjust constraints or inspect policy citations.]</p></div>
+    <div class="cuj-block"><div class="cuj-block-label">Gemini + ADK Action</div><p>[Re-grounds tool outputs and updates trace live.]</p></div>
+    <div class="ac-pills"><span class="pill pill-green">AC4-AC6 Verified</span><span class="pill pill-blue">Live Trace</span></div>
   </article>
-  <article class="card cuj-card emerald-accent">
-    <div class="cuj-top"><span class="pill pill-emerald">CUJ-03</span><span class="pill pill-amber">AC7-AC9 HITL</span></div>
+  <article class="card cuj-card green-accent">
+    <div class="cuj-top"><span class="pill pill-green">CUJ-03</span><span class="step-watermark" aria-hidden="true">03</span></div>
     <h3 class="cuj-name">Approval &amp; Commit</h3>
-    <div class="cuj-block"><div class="cuj-block-label">Trigger</div><p>[Approve diff]</p></div>
-    <div class="cuj-block"><div class="cuj-block-label">Agent</div><p>[HITL gate + audit]</p></div>
+    <div class="cuj-block"><div class="cuj-block-label">User Trigger</div><p>[Review proposed action diff and click Approve.]</p></div>
+    <div class="cuj-block"><div class="cuj-block-label">Gemini + ADK Action</div><p>[Executes state mutation behind HITL audit gate.]</p></div>
+    <div class="ac-pills"><span class="pill pill-yellow">AC7-AC9 HITL</span><span class="pill pill-green">Audit Logged</span></div>
   </article>
 </div>
-<aside class="speaker-notes"><p><strong>CUJs:</strong> Walk CUJ-01..03, numbered ACs, HITL gate.</p></aside>
+<aside class="speaker-notes"><p><strong>CUJs:</strong> Walk CUJ-01 through CUJ-03, pointing out each user trigger, the built-in ADK tool action, and the numbered acceptance criteria.</p></aside>
 </section>
 
 <!-- SLIDE 4: SYSTEM & AGENT ARCHITECTURE -->
-<section class="slide" id="slide-4" data-kicker="04 / ARCHITECTURE" data-title="Architecture" data-heading="Dual-mode ADK topology" data-source="docs/03_SPEC.md" data-summary="UI, ADK backend, Gemini, fixtures.">
+<section class="slide" id="slide-4" data-kicker="04 / ARCHITECTURE" data-title="Architecture" data-heading="Dual-mode Google Cloud &amp; ADK topology" data-source="docs/03_SPEC.md" data-summary="React UI, FastAPI ADK, Vertex Gemini &amp; fixtures">
 <div class="arch-layout">
   <div class="card arch-diagram-card" data-default-svg="arch"></div>
   <div class="arch-strip">
-    <div class="arch-chip"><span class="pill pill-cyan">ENV</span><div><div class="arch-chip-title">MODEL_ID</div><div class="arch-chip-sub">location=global</div></div></div>
-    <div class="arch-chip"><span class="pill pill-indigo">CORS</span><div><div class="arch-chip-title">Strict Origins</div><div class="arch-chip-sub">/api/health</div></div></div>
-    <div class="arch-chip"><span class="pill pill-emerald">TRACE</span><div><div class="arch-chip-title">Live Stream</div><div class="arch-chip-sub">Tool telemetry</div></div></div>
+    <div class="arch-chip"><span class="pill pill-blue">ENV</span><div><div class="arch-chip-title">MODEL_ID Config</div><div class="arch-chip-sub">location=global, zero hardcoded keys</div></div></div>
+    <div class="arch-chip"><span class="pill pill-yellow">CORS</span><div><div class="arch-chip-title">Strict Origins</div><div class="arch-chip-sub">Cloud Run safe GET /api/health</div></div></div>
+    <div class="arch-chip"><span class="pill pill-green">TRACE</span><div><div class="arch-chip-title">Live SSE Stream</div><div class="arch-chip-sub">Tool calls, latency &amp; citations</div></div></div>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Architecture:</strong> React UI, FastAPI/ADK, SSE trace, fixtures.</p></aside>
+<aside class="speaker-notes"><p><strong>Architecture:</strong> Trace data flow from React + M3 Expressive UI through FastAPI + Python ADK to Gemini on Google Cloud and deterministic replay fixtures.</p></aside>
 </section>
 
 <!-- SLIDE 5: HOW AGY BUILT IT -->
-<section class="slide" id="slide-5" data-kicker="05 / WORKFLOW" data-title="How AGY Built It" data-heading="AGY workflow + T-45m freeze" data-source="T-45m" data-summary="Pipeline, swarm, slices">
+<section class="slide" id="slide-5" data-kicker="05 / WORKFLOW" data-title="How AGY Built It" data-heading="Agentic delivery loop &amp; verification freeze" data-source="docs/04_SLICES.md" data-summary="Pipeline stages, swarm lanes &amp; slice evolution">
 <div class="agy-layout">
   <div class="timeline-row">
-    <div class="stage-node"><span class="stage-cmd">/grill-me</span><span class="stage-desc">Brief</span></div>
-    <div class="stage-node"><span class="stage-cmd">/plan</span><span class="stage-desc">Spec</span></div>
-    <div class="stage-node"><span class="stage-cmd">/goal</span><span class="stage-desc">S1</span></div>
-    <div class="stage-node"><span class="stage-cmd">/swarm</span><span class="stage-desc">S2-3</span></div>
-    <div class="stage-node freeze-node"><span class="stage-cmd">/vibe-e2e</span><span class="stage-desc">T-45m</span></div>
-    <div class="stage-node freeze-node"><span class="stage-cmd">/vibe-deck-html</span><span class="stage-desc">Pages</span></div>
+    <div class="stage-node"><div class="stage-head"><span class="step-num">1</span><span class="stage-cmd">/vibe-brief</span></div><span class="stage-desc">Brief &amp; CUJs</span></div>
+    <div class="stage-node"><div class="stage-head"><span class="step-num">2</span><span class="stage-cmd">/plan</span></div><span class="stage-desc">ADK Spec</span></div>
+    <div class="stage-node"><div class="stage-head"><span class="step-num">3</span><span class="stage-cmd">/goal</span></div><span class="stage-desc">Slice 1 Core</span></div>
+    <div class="stage-node step-green"><div class="stage-head"><span class="step-num">4</span><span class="stage-cmd">/swarm</span></div><span class="stage-desc">Parallel Build</span></div>
+    <div class="stage-node freeze-node"><div class="stage-head"><span class="step-num">5</span><span class="stage-cmd">/vibe-e2e</span></div><span class="stage-desc">Zero-Error QA</span></div>
+    <div class="stage-node freeze-node"><div class="stage-head"><span class="step-num">6</span><span class="stage-cmd">/vibe-deck</span></div><span class="stage-desc">Audit &amp; Pages</span></div>
   </div>
   <div class="agy-bottom">
     <div class="card swarm-slot-card">
-      <div class="slot-header"><span>Swarm Topology</span><span class="pill pill-indigo">Disjoint</span></div>
+      <div class="slot-header"><span>Swarm Topology</span><span class="pill pill-green">Disjoint Worktrees</span></div>
       <div class="swarm-visual-frame" data-asset-target="assets/swarm_board.png" data-default-svg="swarm"></div>
     </div>
     <div class="slices-col">
-      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 1</span><span class="pill pill-cyan">/goal</span></div><p class="slice-body">Skeleton, /api/health, fixtures, ADK.</p></div>
-      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 2</span><span class="pill pill-indigo">/swarm</span></div><p class="slice-body">ADK tools, M3 UI, Agent Trace.</p></div>
-      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 3</span><span class="pill pill-emerald">/swarm</span></div><p class="slice-body">Citations, HITL gate, ADK evals.</p></div>
+      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 1: Walking Skeleton</span><span class="pill pill-blue">/goal</span></div><p class="slice-body">FastAPI + ADK scaffold, /api/health, seeded fixtures, and React shell.</p></div>
+      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 2: Core Tools &amp; UI</span><span class="pill pill-yellow">/swarm</span></div><p class="slice-body">Parallel backend ADK tools and frontend M3 workspace + live trace panel.</p></div>
+      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 3: HITL &amp; E2E Proof</span><span class="pill pill-green">/vibe-e2e</span></div><p class="slice-body">Citations, approval gate, ADK evals, and full headless browser verification.</p></div>
     </div>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Workflow:</strong> /goal skeleton, /swarm lanes, T-45m freeze.</p></aside>
+<aside class="speaker-notes"><p><strong>Workflow:</strong> Explain how Antigravity orchestrated the spec, Slice 1 via /goal, parallel worktree lanes via /swarm, and strict verification before cutting the deck.</p></aside>
 </section>
 
 <!-- SLIDE 6: DEMO -->
-<section class="slide" id="slide-6" data-kicker="06 / LIVE DEMO" data-title="Live Agent Demo" data-heading="Live Gemini &amp; ADK execution" data-source="docs/deck/assets/" data-summary="Demo video &amp; evidence">
+<section class="slide" id="slide-6" data-kicker="06 / LIVE DEMO" data-title="Live Agent Demo" data-heading="Live Gemini &amp; ADK execution" data-source="docs/deck/assets/" data-summary="End-to-end demo video &amp; evidence captures">
 <div class="demo-layout">
   <div class="card video-shell">
-    <div class="window-chrome"><div class="chrome-dots"><span class="chrome-dot r"></span><span class="chrome-dot y"></span><span class="chrome-dot g"></span></div><div class="chrome-url">localhost:5173</div></div>
+    <div class="window-chrome"><div class="chrome-dots"><span class="chrome-dot r"></span><span class="chrome-dot y"></span><span class="chrome-dot g"></span></div><div class="chrome-url">localhost:5173 // live-adk-session</div></div>
     <div class="video-viewport">
-      <video class="demo-video" autoplay loop muted playsinline controls data-asset-src="assets/demo.mp4"></video>
+      <video class="demo-video" controls loop muted playsinline preload="none" poster="assets/01_landing.png" src="assets/demo.mp4"></video>
     </div>
-    <div class="video-caption"><span>Intake -&gt; Tools -&gt; HITL</span><span class="mono">assets/demo.mp4</span></div>
+    <div class="video-caption"><span>Intake -&gt; Tool Trace -&gt; HITL Approval</span><span class="mono">assets/demo.mp4</span></div>
   </div>
   <div class="evidence-stack">
-    <div class="card evidence-card">
+    <div class="card evidence-card accent-top-blue">
       <div class="evidence-media" data-asset-target="assets/02_agent_trace.png" data-default-svg="trace"></div>
-      <div class="evidence-caption"><strong>1. Tool-Call Trace</strong><span>Args, citations</span></div>
+      <div class="evidence-caption"><strong>1. Tool-Call Trace</strong><span>Live arguments, latency &amp; citations</span></div>
     </div>
-    <div class="card evidence-card">
+    <div class="card evidence-card accent-top-green">
       <div class="evidence-media" data-asset-target="assets/04_result.png" data-default-svg="result"></div>
-      <div class="evidence-caption"><strong>2. Grounded Output</strong><span>After HITL OK</span></div>
+      <div class="evidence-caption"><strong>2. Grounded Final Output</strong><span>Committed only after HITL confirmation</span></div>
     </div>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Demo:</strong> Narrate video, tool trace, HITL approval.</p></aside>
+<aside class="speaker-notes"><p><strong>Demo:</strong> Narrate the live recording: request intake, real-time tool-call trace cards, citations, and explicit user approval.</p></aside>
 </section>
 
 <!-- SLIDE 7: E2E VERIFICATION & EVAL SCORECARD -->
-<section class="slide" id="slide-7" data-kicker="07 / VERIFICATION" data-title="E2E Scorecard" data-heading="Zero runtime errors verified" data-source="docs/05_WALKTHROUGH.md" data-summary="Zero-error KPIs and AC scorecard.">
+<section class="slide" id="slide-7" data-kicker="07 / VERIFICATION" data-title="E2E Scorecard" data-heading="Zero runtime errors verified" data-source="docs/05_WALKTHROUGH.md" data-summary="Zero-error KPIs and AC verification table">
 <div class="scorecard-layout">
   <div class="kpi-grid">
-    <div class="card kpi-card"><div class="kpi-num">0</div><div class="kpi-label">Console Errors</div></div>
-    <div class="card kpi-card"><div class="kpi-num">0</div><div class="kpi-label">HTTP 5xx</div></div>
-    <div class="card kpi-card cyan-top"><div class="kpi-num">100%</div><div class="kpi-label">AC Pass Rate</div></div>
-    <div class="card kpi-card indigo-top"><div class="kpi-num">96%</div><div class="kpi-label">ADK Eval</div></div>
+    <div class="card kpi-card"><div class="kpi-num">0</div><div class="kpi-label">Console Errors</div><div class="kpi-sub">Headless Chromium E2E</div></div>
+    <div class="card kpi-card"><div class="kpi-num">0</div><div class="kpi-label">HTTP 5xx</div><div class="kpi-sub">API &amp; SSE routes</div></div>
+    <div class="card kpi-card blue-top"><div class="kpi-num">100%</div><div class="kpi-label">AC Pass Rate</div><div class="kpi-sub">All CUJs verified</div></div>
+    <div class="card kpi-card yellow-top"><div class="kpi-num">96%</div><div class="kpi-label">ADK Eval Score</div><div class="kpi-sub">Structured assertions</div></div>
   </div>
   <div class="card table-card">
     <table class="ac-table">
-      <thead><tr><th>AC</th><th>CUJ</th><th>Mode</th><th>Assertion</th><th>Evidence</th><th>Result</th></tr></thead>
+      <thead><tr><th scope="col">AC</th><th scope="col">CUJ</th><th scope="col">Mode</th><th scope="col">Verified Assertion</th><th scope="col">Evidence</th><th scope="col">Result</th></tr></thead>
       <tbody>
-        <tr><td class="ac-id">AC1-3</td><td>CUJ-01</td><td>Fix+Live</td><td>Queue loads; cited JSON + Trace</td><td class="mono">02_agent_trace.png</td><td><span class="pill pill-emerald">PASS</span></td></tr>
-        <tr><td class="ac-id">AC4-6</td><td>CUJ-02</td><td>Live+Fix</td><td>Refinement passes stream gate</td><td class="mono">03_workflow.png</td><td><span class="pill pill-emerald">PASS</span></td></tr>
-        <tr><td class="ac-id">AC7-9</td><td>CUJ-03</td><td>HITL</td><td>Write held until approve</td><td class="mono">04_result.png</td><td><span class="pill pill-emerald">PASS</span></td></tr>
+        <tr><td class="ac-id">AC1-AC3</td><td>CUJ-01</td><td>Fixture + Live</td><td>Queue loads cleanly; cited JSON + Agent Trace</td><td class="mono">02_agent_trace.png</td><td><span class="pill pill-green">PASS</span></td></tr>
+        <tr><td class="ac-id">AC4-AC6</td><td>CUJ-02</td><td>Live + Fixture</td><td>Refinement passes deterministic stream gate</td><td class="mono">03_workflow.png</td><td><span class="pill pill-green">PASS</span></td></tr>
+        <tr><td class="ac-id">AC7-AC9</td><td>CUJ-03</td><td>HITL Gate</td><td>State write held until explicit user approval</td><td class="mono">04_result.png</td><td><span class="pill pill-green">PASS</span></td></tr>
       </tbody>
     </table>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Proof:</strong> 0 console errors, 0 5xx, 100% ACs, ADK evals.</p></aside>
+<aside class="speaker-notes"><p><strong>Proof:</strong> Emphasize zero console errors, zero HTTP 5xx responses, 100% acceptance criteria pass rate, and structured ADK eval scoring.</p></aside>
 </section>
 
 <!-- SLIDE 8: KEY TECHNICAL DECISIONS & ADK HIGHLIGHTS -->
-<section class="slide" id="slide-8" data-kicker="08 / DECISIONS" data-title="Technical Decisions" data-heading="Production guardrails from Slice 1" data-source="ADK + Gemini" data-summary="ADK tools, fixtures, trace, security.">
+<section class="slide" id="slide-8" data-kicker="08 / DECISIONS" data-title="Technical Decisions" data-heading="Production guardrails from Slice 1" data-source="Google Cloud + ADK" data-summary="ADK tools, fixtures, trace &amp; Cloud Run security">
 <div class="decisions-grid">
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon">01</div><h3 class="decision-title">ADK Typed Tools</h3></div><p class="decision-copy">Python ADK returns structured JSON and citations.</p></article>
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon cyan">02</div><h3 class="decision-title">Dual-Mode Fixtures</h3></div><p class="decision-copy">Seeded replay eliminates E2E flakes.</p></article>
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon emerald">03</div><h3 class="decision-title">Trace &amp; HITL Gate</h3></div><p class="decision-copy">Live tool telemetry + explicit approval.</p></article>
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon amber">04</div><h3 class="decision-title">Cloud Run Hygiene</h3></div><p class="decision-copy">Env MODEL_ID, /api/health, strict CORS.</p></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon">01</div><h3 class="decision-title">ADK Typed Tools</h3></div><p class="decision-copy">Python ADK tools return strict Pydantic schemas and verifiable source citations instead of ungrounded prose.</p><div class="decision-tags"><span class="pill pill-blue">Pydantic</span><span class="pill pill-neutral">Structured JSON</span></div></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon green">02</div><h3 class="decision-title">Dual-Mode Determinism</h3></div><p class="decision-copy">Seeded fixture replay mirrors live Gemini API contracts so E2E tests and stage demos never flake.</p><div class="decision-tags"><span class="pill pill-green">APP_MODE=fixture</span><span class="pill pill-neutral">Zero Flake</span></div></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon yellow">03</div><h3 class="decision-title">Visible Trace &amp; HITL Gate</h3></div><p class="decision-copy">Every tool call streams live into the UI while state-mutating actions pause for explicit human approval.</p><div class="decision-tags"><span class="pill pill-yellow">Audit Trail</span><span class="pill pill-neutral">Human Approval</span></div></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon red">04</div><h3 class="decision-title">Cloud Run Hygiene</h3></div><p class="decision-copy">Env-driven MODEL_ID, Cloud-safe /api/health endpoint, strict CORS origins, and zero leaked secrets.</p><div class="decision-tags"><span class="pill pill-red">Secret Safe</span><span class="pill pill-neutral">Cloud Run Ready</span></div></article>
 </div>
-<aside class="speaker-notes"><p><strong>Craft:</strong> Typed tools, fixtures, trace + HITL, Cloud Run hygiene.</p></aside>
+<aside class="speaker-notes"><p><strong>Craft:</strong> Highlight the four engineering guardrails baked in from Slice 1: typed ADK tools, dual-mode determinism, visible HITL traces, and Cloud Run security hygiene.</p></aside>
 </section>
 
 <!-- SLIDE 9: WHAT'S NEXT & REPO / LIVE LINKS -->
-<section class="slide" id="slide-9" data-kicker="09 / NEXT &amp; LINKS" data-title="Next &amp; Links" data-heading="Ready now, built to scale next" data-source="GitHub Pages" data-summary="Roadmap + live app, repo, walkthrough links.">
-<div class="closing-layout">
-  <div class="roadmap-col">
-    <div class="card roadmap-card"><div class="horizon-num">01</div><div><div class="roadmap-title">Cloud Run + IAP</div><div class="roadmap-desc">Container deploy with persistent audit logs.</div></div></div>
-    <div class="card roadmap-card cyan-num"><div class="horizon-num">02</div><div><div class="roadmap-title">Live Voice &amp; APIs</div><div class="roadmap-desc">Gemini Live tokens + enterprise connectors.</div></div></div>
-    <div class="card roadmap-card emerald-num"><div class="horizon-num">03</div><div><div class="roadmap-title">CI Eval Gate</div><div class="roadmap-desc">Automated ADK eval + CUJ checks on PRs.</div></div></div>
+<section class="slide" id="slide-9" data-kicker="09 / NEXT &amp; LINKS" data-title="Next &amp; Links" data-heading="Ready now, built to scale on Google Cloud" data-source="GitHub Pages" data-summary="Roadmap, walkthrough &amp; live project links">
+<div class="closing-wrap">
+  <div class="closing-layout">
+    <div class="roadmap-col">
+      <div class="card roadmap-card"><div class="horizon-num">01</div><div><div class="roadmap-title">Cloud Run + IAP Auth</div><div class="roadmap-desc">Single-container production deploy with persistent audit logs.</div></div></div>
+      <div class="card roadmap-card yellow-num"><div class="horizon-num">02</div><div><div class="roadmap-title">Gemini Live Voice &amp; APIs</div><div class="roadmap-desc">Ephemeral token voice workflows plus enterprise data connectors.</div></div></div>
+      <div class="card roadmap-card green-num"><div class="horizon-num">03</div><div><div class="roadmap-title">CI Eval &amp; CUJ Gate</div><div class="roadmap-desc">Automated ADK eval sets and Playwright checks on every PR.</div></div></div>
+    </div>
+    <div class="links-col">
+      <a class="card artifact-link-card" href="https://your-app.run.app"><div class="qr-box" data-default-svg="link"></div><div class="artifact-meta"><span class="artifact-kicker">Cloud Run</span><span class="artifact-title">Live Application</span><span class="artifact-url">https://your-app.run.app</span></div></a>
+      <a class="card artifact-link-card" href="https://github.com/sapientcoffee/repo"><div class="qr-box" data-default-svg="link"></div><div class="artifact-meta"><span class="artifact-kicker">Source Code</span><span class="artifact-title">GitHub Repository</span><span class="artifact-url">github.com/sapientcoffee/repo</span></div></a>
+      <a class="card artifact-link-card" href="./walkthrough.html"><div class="qr-box" data-default-svg="doc"></div><div class="artifact-meta"><span class="artifact-kicker">E2E Evidence</span><span class="artifact-title">Full Verification Walkthrough</span><span class="artifact-url">./walkthrough.html</span></div></a>
+    </div>
   </div>
-  <div class="links-col">
-    <a class="card artifact-link-card" href="https://your-app.run.app"><div class="qr-box" data-default-svg="link"></div><div class="artifact-meta"><span class="artifact-title">Live App</span><span class="artifact-url">https://your-app.run.app</span></div></a>
-    <a class="card artifact-link-card" href="https://github.com/owner/repo"><div class="qr-box" data-default-svg="link"></div><div class="artifact-meta"><span class="artifact-title">GitHub Repo</span><span class="artifact-url">github.com/owner/repo</span></div></a>
-    <a class="card artifact-link-card" href="./walkthrough.html"><div class="qr-box" data-default-svg="doc"></div><div class="artifact-meta"><span class="artifact-title">Walkthrough</span><span class="artifact-url">./walkthrough.html</span></div></a>
+  <div class="motto-banner">
+    <span class="motto-text">Grounded AI systems earn trust through explicit specs, visible tool traces, and zero-error verification.</span>
+    <span class="motto-source">Rob Edwards / SapientCoffee</span>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Close:</strong> Recap roadmap and leave links visible for Q&amp;A.</p></aside>
+<aside class="speaker-notes"><p><strong>Close:</strong> Recap the Google Cloud production roadmap, thank the audience as Rob Edwards / SapientCoffee, and leave the links visible for Q&amp;A.</p></aside>
 </section>
 
 </div></main></div>

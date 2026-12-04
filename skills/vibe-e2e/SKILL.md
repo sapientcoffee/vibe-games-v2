@@ -17,27 +17,29 @@ Always run single prefix-safe shell commands (never chain commands with `&&`, `;
 Run each verification check as a single prefix-safe command (or pass them via `--pre-cmd` to `scripts/run_local_tests.py`):
 - Frontend build: `npm --prefix frontend run build`
 - Backend tests: `uv --directory backend run pytest -v`
+- Generic Live ADK Agent smoke test (auto-skips if no live credentials; fails if any stage refuses, asks for confirmation, skips declared tools, or leaves `output_key` empty):
+  `python3 "${PLUGIN_ROOT}/scripts/smoke_test_adk_agent.py" --backend-dir backend`
 - ADK evals (when present): `agents-cli eval run`
 
 Confirm evaluations score on **structured fields** (expected tool calls, JSON output schema, grounding citations) rather than brittle prose rubrics.
 
 ## Step 2: Primary Path - Fast Single-Script Playwright E2E (~25 to 45s)
 
-Prefer generating and running **ONE headless Playwright script** (`scripts/verify_e2e.mjs` or `scripts/verify_e2e.py`) executed via `run_local_tests.py --e2e-cmd` so server startup, `/api/health` readiness, full CUJ verification, screenshot/video capture, and guaranteed server teardown happen in one single command:
+Prefer writing a lean ~50 to 80-line **`scripts/verify_e2e.py`** that adds `${PLUGIN_ROOT}/scripts` to `sys.path` and imports the bundled **`VibeE2EHarness`** context manager from `playwright_e2e_harness`, executed via `run_local_tests.py --e2e-cmd` so server startup, `/api/health` readiness, full CUJ verification, screenshot/video capture, and guaranteed server teardown happen in one single command:
 
 ```bash
-python3 "${PLUGIN_ROOT}/scripts/run_local_tests.py" --e2e-cmd "node scripts/verify_e2e.mjs"
+python3 "${PLUGIN_ROOT}/scripts/run_local_tests.py" --e2e-cmd "uv run --with playwright python scripts/verify_e2e.py"
 ```
 
 Keep server logs out of `docs/evidence/`: `run_local_tests.py` writes backend and frontend server stdout/stderr logs to `/tmp/vibe_e2e_backend.log` and `/tmp/vibe_e2e_frontend.log` (and if you start servers manually for debugging, redirect logs to those same `/tmp/` paths, NEVER into `docs/evidence/`).
 
-Your single E2E script MUST:
-1. Check `GET ${BACKEND_URL}/api/health` and inspect `live_ready` (`true` | `false`) and `provider`.
-2. Attach listeners for `console` (`error`), `pageerror`, and `response` (`status >= 500`) across the entire run.
-3. Launch headless Chromium at `1280x720` with `recordVideo: { dir: "docs/evidence", size: { width: 1280, height: 720 } }`.
-4. Drive all CUJs (`docs/02_CUJ.md`) in **Fixture Mode** (`AC1..ACN`), test `AC9` graceful error handling, verify light + dark theme contrast, and when `/api/health` reports `live_ready: true`, execute **Live Mode (`AC8`)** end to end using deterministic streaming completion gates (response count increased, stop button hidden, and text stable across 2 ticks 500ms apart - never `networkidle`).
-5. Capture `1280x720` screenshots directly into `docs/evidence/` (`01_landing.png`, `02_agent_trace.png`, `03_workflow.png`, `04_result.png`, and `05_live_or_dark.png` as applicable).
-6. Close the browser context cleanly, transcode the recorded `.webm` to H.264 `docs/evidence/demo.mp4` via `ffmpeg` (and remove the raw `.webm`), and exit non-zero if `consoleErrors.length > 0` or `http5xx.length > 0`.
+`VibeE2EHarness` automatically handles Playwright launch (headless Chromium at `1280x720` recording video into `/tmp/vibe_e2e_video/`), `console` (`error`) / `pageerror` / HTTP `>= 500` listeners, `snap(name)` into `docs/evidence/{name}.png`, `record_ac(ac_id, passed, evidence)`, `check_health()`, `assert_clean()`, and `finalize()` (which detects raw `.webm` duration, automatically trims the leading `0.8s` blank hydration frame when duration > `3.0s` while transcoding to H.264 `yuv420p` `docs/evidence/demo.mp4`, deletes `/tmp/vibe_e2e_video/`, and prints a JSON scorecard summary).
+
+Your lean `scripts/verify_e2e.py` only needs to contain the app's specific `data-testid` interactions and `AC1..AC9` assertions:
+1. Call `health = harness.check_health()` and inspect `live_ready` (`true` | `false`) and `provider`.
+2. Drive all CUJs (`docs/02_CUJ.md`) in **Fixture Mode** (`AC1..ACN`), test `AC9` graceful error handling, verify light + dark theme contrast, and when `/api/health` reports `live_ready: true`, execute **Live Mode (`AC8`)** end to end using deterministic streaming completion gates (response count increased, stop button hidden, and text stable across 2 ticks 500ms apart - never `networkidle`) AND assert that the visible Agent Activity / Tool-Call Trace rail rendered real tool calls without a model refusal.
+3. Record each assertion via `harness.record_ac(ac_id, passed, evidence)` and capture `1280x720` screenshots directly into `docs/evidence/` via `harness.snap("01_landing")` through `harness.snap("05_live_or_dark")`.
+4. Call `harness.assert_clean()` and `harness.finalize()` (exiting non-zero if any console error, page error, HTTP 5xx, or AC assertion failed).
 
 Use `vibe_browser` MCP interactively **only** if the single script fails and needs visual debugging, or if Playwright is unavailable.
 
@@ -78,4 +80,5 @@ Do NOT waste turns reading MCP `.json` schema files. Use this exact inline argum
    ```bash
    python3 "${PLUGIN_ROOT}/scripts/md2html.py" docs/05_WALKTHROUGH.md -o docs/05_WALKTHROUGH.html
    ```
-6. **Clean End-of-E2E Commit**: Stage and commit `docs/evidence/`, `docs/05_WALKTHROUGH.md`, `docs/05_WALKTHROUGH.html`, `docs/index.md`, `docs/log.md`, and any E2E hotfixes cleanly before exiting so the workspace is spotless for `/vibe-deck-html`.
+6. **Publish Walkthrough Conversation Artifact**: Copy any referenced `docs/evidence/*.png` screenshots into `<Artifact Directory Path>/evidence/` and write `<Artifact Directory Path>/05_WALKTHROUGH.md` via `write_file` (`Overwrite: true`, `ArtifactMetadata: {"UserFacing": true, "RequestFeedback": false, "Summary": "E2E verification walkthrough, AC scorecard, and visual evidence"}`), updating image links in the artifact copy to their absolute paths inside `<Artifact Directory Path>/evidence/` so screenshots render inline in the Artifact Viewer (keep `docs/05_WALKTHROUGH.md` in the repo on repo-root-relative paths).
+7. **Clean End-of-E2E Commit**: Stage and commit `docs/evidence/`, `docs/05_WALKTHROUGH.md`, `docs/05_WALKTHROUGH.html`, `docs/index.md`, `docs/log.md`, and any E2E hotfixes cleanly before exiting so the workspace is spotless for `/vibe-deck-html`.

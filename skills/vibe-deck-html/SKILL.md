@@ -1,15 +1,15 @@
 ---
 name: vibe-deck-html
 description: >-
-  Builds a self-contained 9-slide 16:9 dark-theme HTML pitch deck from project
-  docs and E2E evidence, captures 1280x720 screenshots in ~4s via
-  scripts/capture_deck.mjs for visual auditing by deck-auditor, and publishes
-  live to GitHub Pages on main:/docs.
+  Builds a self-contained Google Cloud-themed 9-slide 16:9 HTML pitch deck
+  (branded for Rob Edwards / SapientCoffee) from project docs and E2E evidence,
+  captures 1280x720 screenshots in ~4s via scripts/capture_deck.mjs for visual
+  auditing by deck-auditor, and publishes live to GitHub Pages on main:/docs.
 ---
 
 # Vibe Deck HTML
 
-Use this skill after `/vibe-e2e` to synthesize competition artifacts into a sleek, zero-CDN, single-page HTML pitch deck at `docs/deck/index.html` that works identically offline via `file://` and live on GitHub Pages.
+Use this skill after `/vibe-e2e` to synthesize competition artifacts into a sleek, zero-CDN, Google Cloud-themed single-page HTML pitch deck at `docs/deck/index.html` that works identically offline via `file://` and live on GitHub Pages.
 
 Always run single prefix-safe shell commands (never chain commands with `&&`, `;`, or `|`).
 
@@ -47,21 +47,31 @@ Always run single prefix-safe shell commands (never chain commands with `&&`, `;
 </html>
 ```
 
-7. Inside `docs/deck/index.html`, preserve the inline data-URI SVG favicon (`<link rel="icon" href="data:image/svg+xml,...">`), keep `./assets/deck-engine.css` and `./assets/deck-engine.js` intact, and reference EVERY media asset using purely relative paths (`assets/01_landing.png`, `assets/demo.mp4`). **Strictly forbid any parent-relative `href="../..."` or `src="../..."` links anywhere in `docs/deck/index.html`** (all links and media must stay self-contained inside `docs/deck/`, internal `#slide-N` hashes, or live `https://` URLs). Do NOT add external CDN fonts, scripts, or stylesheets.
+7. Inside `docs/deck/index.html`, preserve:
+   - The inline 4-color Google Cloud data-URI SVG favicon (`<link rel="icon" href="data:image/svg+xml,...">`)
+   - The `<main id="stage" data-brand="Vibe Games // Google Cloud" data-author="Rob Edwards / SapientCoffee" data-theme="light">` attributes (which drive the persistent branded top header, persistent bottom footer featuring `Rob Edwards / SapientCoffee`, and the 4-color Google Cloud accent bar)
+   - `./assets/deck-engine.css` and `./assets/deck-engine.js` links, and purely relative media paths (`assets/01_landing.png`, `assets/demo.mp4`). Do NOT add external CDN fonts, scripts, or stylesheets.
 
-## Step 2: Populate All 9 Competition Slides Concisely
+## Step 2: Populate All 9 Competition Slides Concisely (Google Cloud Theme)
 
-Preserve the 16:9 stage geometry, dark-theme tokens, keyboard shortcuts (`ArrowRight`/`Space`/`PageDown`, `ArrowLeft`/`PageUp`, `Home`, `End`, `S` speaker notes, `G` slide grid, `Escape`), and `#slide-1`..`#slide-9` hash routing. Keep every slide scannable with crisp headlines, concrete metrics, zero em-dashes, and zero walls of text:
+Preserve the 16:9 stage geometry, Google Cloud light default palette (`#f8f9fa` canvas, `#ffffff` cards, `#202124` primary ink, `#5f6368` secondary ink, and official Google Cloud Blue `#4285f4`/`#1a73e8`, Red `#ea4335`, Yellow `#fbbc04` with `#b06000` accessible amber text on `#fef7e0` tints, and Green `#34a853`), keyboard shortcuts (`ArrowRight`/`Space`/`PageDown`, `ArrowLeft`/`PageUp`, `Home`, `End`, `S` speaker notes, `G` slide grid, `T` light/dark theme toggle, `Escape`), and `#slide-1`..`#slide-9` hash routing.
 
-1. **`#slide-1` (Title + Hero Art + Live Demo Link)**: Project name, 1-sentence value prop, customized hero visual, Live Demo URL badge, GitHub Repo badge, and team/event metadata.
-2. **`#slide-2` (Real-World Problem & User)**: Target persona card, 3 quantified friction metrics, and a sharp Before vs. After contrast block.
-3. **`#slide-3` (Core Critical User Journeys)**: 3 numbered CUJ cards (`CUJ-1`, `CUJ-2`, `CUJ-3`) highlighting user trigger, built-in Gemini/ADK agent action, and verifiable `AC` badges.
-4. **`#slide-4` (System & Agent Architecture)**: Update the inline SVG architecture diagram to reflect `docs/03_SPEC.md`.
-5. **`#slide-5` (How AGY Built It)**: Competition workflow timeline, Swarm agent topology visual, and Slice evolution summary.
-6. **`#slide-6` (Live Agent Demo)**: Set `<video class="demo-video" autoplay loop muted playsinline controls poster="assets/01_landing.png" src="assets/demo.mp4">` alongside 2 side-by-side key evidence screenshots (`assets/02_agent_trace.png` and `assets/04_result.png`) with crisp captions. (`deck-engine.css` uses `object-fit: contain; background: #050a16;` so 16:9 media never crops.)
-7. **`#slide-7` (E2E Verification & Eval Scorecard)**: Populate the 4 KPI hero cards (`0` Console Errors, `0` HTTP 5xx, AC Pass Rate, ADK Eval Score) and the AC-by-AC pass/fail table from `docs/05_WALKTHROUGH.md`.
-8. **`#slide-8` (Key Technical Decisions & Gemini/ADK Highlights)**: Populate the 2x2 decision cards covering ADK tool orchestration, dual-mode fixture determinism, Agent Trace transparency, and Cloud Run/security hardening.
-9. **`#slide-9` (What's Next & Repo/Live Links)**: 3 next-horizon roadmap items plus link cards using clean vector icons (`data-default-svg="link"` or `data-default-svg="doc"` - never render a fake decorative QR square; only render a QR code if a real scannable SVG QR is generated for a live HTTPS URL). Link the Walkthrough card to `./walkthrough.html`. When `git remote origin` is configured, link repo/spec cards to live GitHub `https://` blob URLs; when `git remote origin` is unset, `#slide-9`'s 3rd card MUST link internally (`#slide-4`, `#slide-7`, or `./walkthrough.html`), NEVER `../index.md` or `../03_SPEC.md`. Any `href="../..."` or `src="../..."` link anywhere in `docs/deck/index.html` is strictly forbidden and fails `capture_deck.mjs`.
+Reusable Google Cloud editorial primitives bundled in `deck-engine.css` (modeled after clean Google Cloud executive decks):
+- `.google-color-stack` (4 Google color dots), `.info-panel` with `.accent-top-blue` / `.accent-top-red` / `.accent-top-yellow` / `.accent-top-green`
+- `ul.custom-list` (bold lead + `.desc` secondary line), `blockquote.google-quote` (with `<cite>`), `.badge-icon` (`.blue`/`.red`/`.yellow`/`.green`)
+- `.step-watermark` (watermarked `01`/`02`/`03` card numerals), `.terminal-pill` / `.terminal-block` / `.command-spotlight` (charcoal `#202124` CLI contrast blocks), `.motto-banner`, and `.footnote`
+
+Keep every slide scannable with crisp headlines, concrete metrics, zero em-dashes, and zero walls of text:
+
+1. **`#slide-1` (Title + Hero Art + Live Demo Link)**: `.google-color-stack` + badge, project name with `.accent-blue` highlight, 1-sentence value prop, customized Google Cloud-themed hero visual, Live Demo and GitHub Repo links, and presenter metadata (`Rob Edwards / SapientCoffee`).
+2. **`#slide-2` (Real-World Problem & User)**: Target persona card with `.persona-quote` and `ul.custom-list`, 3 Google-colored friction metric cards (Red, Yellow, Blue), and a sharp Before (Red) vs. After (Green) contrast block.
+3. **`#slide-3` (Core Critical User Journeys)**: 3 numbered CUJ cards (`CUJ-01` Blue, `CUJ-02` Yellow, `CUJ-03` Green) with `.step-watermark` numerals, user trigger, built-in Gemini/ADK agent action, and verifiable `AC` pills.
+4. **`#slide-4` (System & Agent Architecture)**: Update the inline SVG architecture diagram (using theme CSS custom properties `var(--bg-surface)`, `var(--text-primary)`, `var(--gc-blue-deep)`, etc. so it stays crisp in both light and dark modes) to reflect `docs/03_SPEC.md`.
+5. **`#slide-5` (How AGY Built It)**: Numbered 6-step workflow timeline with dark `#202124` `.stage-cmd` command chips, Swarm agent topology visual, and Google-accented Slice evolution cards.
+6. **`#slide-6` (Live Agent Demo)**: Set `<video class="demo-video" controls loop muted playsinline preload="none" poster="assets/01_landing.png" src="assets/demo.mp4">` inside the charcoal `#202124` browser chrome alongside 2 white-framed evidence screenshots (`assets/02_agent_trace.png` and `assets/04_result.png`) with crisp captions. **NEVER add `autoplay` onto `.demo-video`** so headless capture (`capture_deck.mjs`) always renders the crisp `poster` frame on `slide-6.png` instead of a blank leading video frame. (`deck-engine.css` uses `object-fit: contain` so 16:9 media never crops.)
+7. **`#slide-7` (E2E Verification & Eval Scorecard)**: Populate the 4 Google-colored KPI hero cards (`0` Console Errors, `0` HTTP 5xx, AC Pass Rate, ADK Eval Score) and the semantic `<th scope="col">` AC-by-AC pass/fail table from `docs/05_WALKTHROUGH.md`.
+8. **`#slide-8` (Key Technical Decisions & Gemini/ADK Highlights)**: Populate the 2x2 Google 4-color decision cards (`01` Blue, `02` Green, `03` Yellow, `04` Red) covering ADK tool orchestration, dual-mode fixture determinism, Agent Trace + HITL transparency, and Cloud Run/security hardening.
+9. **`#slide-9` (What's Next & Repo/Live Links)**: 3 next-horizon roadmap items plus link cards using clean vector icons (`data-default-svg="link"` or `data-default-svg="doc"` - never render a fake decorative QR square; only render a QR code if a real scannable SVG QR is generated for a live HTTPS URL) and a closing `.motto-banner` attributed to `Rob Edwards / SapientCoffee`. Link the Walkthrough card to `./walkthrough.html` (and link repo/spec cards to GitHub blob URLs when `origin` exists) rather than `../03_SPEC.md`.
 
 Also update every slide's `<aside class="speaker-notes">` with crisp 20-to-30-second judge talking points.
 
@@ -77,14 +87,13 @@ Confirm the JSON audit output reports:
 - Exit code `0`
 - `consoleErrors: []`
 - `brokenImages: []`
-- `parentRelativeLinks: []` (zero `../` `href` or `src` attributes on any `<a>`, `<img>`, or `<video>` element)
 - `overlaysOk: true` (`S`, `G`, and `Escape` verified)
 - 9 PNG screenshots written to `/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png` at `1280x720`.
 
 ## Step 4: Visual Audit Loop with `deck-auditor`
 
 1. Invoke the **`deck-auditor` subagent** (`model: inherit`) with all 9 screenshot paths (`/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png`).
-2. Review the returned per-slide `PASS` / `NEEDS_FIX` scorecard covering text overflow, viewport clipping, element overlap, broken media, contrast, and typography.
+2. Review the returned per-slide `PASS` / `NEEDS_FIX` scorecard covering text overflow, viewport clipping, element overlap, broken media, color contrast, and typography.
 3. For any slide marked `NEEDS_FIX`, apply targeted HTML/CSS/copy fixes in `docs/deck/index.html`, re-run `node "${PLUGIN_ROOT}/scripts/capture_deck.mjs" docs/deck/index.html /tmp/vibe-deck-audit`, and re-run `deck-auditor` until all 9 slides pass with zero defects.
 4. Remove `/tmp/vibe-deck-audit` once all 9 slides pass.
 
@@ -99,3 +108,4 @@ Confirm the JSON audit output reports:
 4. Enable or update GitHub Pages serving from branch `main`, folder `/docs` via `gh api`, and present the live URL:
    - **Live GitHub Pages Deck**: `https://<owner>.github.io/<repo>/deck/` (and root `https://<owner>.github.io/<repo>/` auto-redirects to `./deck/`)
    - **Instant Offline Backup**: Open `docs/deck/index.html` directly in any browser (`file://`).
+5. **Publish Deck Summary Conversation Artifact**: Write `<Artifact Directory Path>/06_DECK_SUMMARY.md` via `write_file` (`Overwrite: true`, `ArtifactMetadata: {"UserFacing": true, "RequestFeedback": false, "Summary": "9-slide HTML pitch deck visual audit scorecard and preview links"}`) summarizing the `deck-auditor` 9/9 slide scorecard, offline deck/walkthrough links, and live GitHub Pages URL (if published).

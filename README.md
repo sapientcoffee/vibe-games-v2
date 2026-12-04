@@ -83,19 +83,19 @@ Complete these five quick actions before the timer starts:
 4. **Temporarily disable unrelated global documentation or indexing plugins before a timed sprint** so they do not inject extra `index.md` files, validation scripts, or `../` links.
 5. **Open the Christmas Stage side panel**: Click **Christmas Stage** in the Antigravity Hub side panel (or run `node sidecars/christmas-stage/server.mjs` for a dedicated projector screen) so the audience sees every live agent transition.
 
-## 3. 30-Minute Sprint Playbook (Default `sprint` Mode, ~20 to 23m Target)
+## 3. 30-Minute Sprint Playbook (Default `sprint` Mode, ~19 to 22m Target)
 
 ### Option A (Recommended): `/vibe-sprint <app idea>` (1-Chat Hands-Free Autopilot)
 
-Run an entire 30-minute Vibe Games sprint from **one single chat** with zero copy-paste handoffs between windows, powered by Antigravity's native `run_workflow` tool (`scripts/vibe_sprint_workflow.py`):
+Run an entire 30-minute Vibe Games sprint from **one single chat** in **~19 to 22 minutes** with zero copy-paste handoffs between windows, powered by Antigravity's native `run_workflow` tool (`scripts/vibe_sprint_workflow.py`):
 
 1. **Open ONE chat** in Antigravity Hub on your target repo with your primary flagship model set to **Medium** effort, **Turbo** enabled, and the **Christmas Stage** panel open.
-2. **Run `/vibe-sprint <your real-world app idea>`** and reply `"accept defaults"` (or tweak 1 to 2 items) to the single batched 5-decision card:
+2. **Run `/vibe-sprint <your real-world app idea>`** and click through the 5 interactive `ask_question` scoping prompts (one at a time, with recommended choices pre-highlighted):
    ```text
    /vibe-sprint <describe your real-world agentic web app idea in 2 to 3 sentences>
    ```
-3. **Hands off the keyboard**: Python deterministically drives all 5 phases while the live Hub workflow card ticks through **1. Research & Spec**, **2. Slice 1 - Walking Skeleton**, **3. Slice 2 - Parallel Build**, **4. Unified E2E Verification** (with automatic self-healing fix retry), and **5. Pitch Deck & Visual Audit** (with automatic `deck-auditor` fix retry), finishing with a built-in per-phase wall-clock benchmark table and local preview links (`docs/deck/index.html` and `docs/05_WALKTHROUGH.html`).
-   - **Live demo tip**: Click any running agent card on the Hub workflow view (`CUJ Researcher - Domain & Personas`, `Backend Engineer`, `Frontend UI Engineer`, `E2E Verifier`, `Deck Auditor`) to show attendees live thoughts and tool calls in the right-hand panel while the Christmas Stage animates every specialist concurrently.
+3. **Hands off the keyboard**: Python deterministically drives all 5 phases while the live Hub workflow card ticks through **1. Research & Spec** (~2.5 to 3.5m: 3-way parallel `cuj-researcher` -> unified `Architect & Spec Writer`), **2. Slice 1 - Walking Skeleton** (~4.5 to 5.5m: parallel `Slice 1 Backend` + `Slice 1 Frontend` -> `Slice 1 Commit`), **3. Slice 2 - Parallel Build** (~4.5 to 5.5m: parallel `Backend Engineer` + `Frontend UI Engineer`), **4. Unified E2E Verification** (~3 to 3.5m: lean `verify_e2e.py` on bundled `scripts/playwright_e2e_harness.py` with automatic self-healing fix retry), and **5. Pitch Deck & Visual Audit** (~2.5 to 3.5m: poster-first `#slide-6` + 4s CDP capture + `Deck Auditor`), finishing with a built-in per-phase wall-clock benchmark table and local preview links (`docs/deck/index.html` and `docs/05_WALKTHROUGH.html`).
+   - **Live demo tip**: Click any running agent card on the Hub workflow view (`CUJ Researcher - Domain & Personas`, `Architect & Spec Writer`, `Slice 1 Backend`, `Slice 1 Frontend`, `Backend Engineer`, `Frontend UI Engineer`, `E2E Verifier`, `Deck Auditor`) to show attendees live thoughts and tool calls in the right-hand panel while the Christmas Stage animates every specialist concurrently.
 
 ### Option B: Manual / Phase-by-Phase & Swarm Board Mode
 
@@ -109,8 +109,8 @@ In Chat 1, run:
 /vibe-brief <describe your real-world agentic web app idea in 2 to 3 sentences>
 ```
 
-- The agent presents **one single numbered 5-decision discovery card** (persona, agent topology, grounding source, HITL gate, anti-scope) with recommended defaults.
-- Reply `accept defaults` (or tweak 1 to 2 numbered items) in a single turn.
+- The agent prompts **5 scoping decisions one at a time via `ask_question`** (persona, agent topology, grounding source, HITL gate, anti-scope), each with a recommended option, concrete alternatives, and `Other` for custom input.
+- Click your choice (or type a custom answer) on each prompt.
 - Parallel `cuj-researcher` + `agent-architect` (`model: inherit`) synthesize `docs/01_BRIEF.md`, `docs/02_CUJ.md`, `docs/03_SPEC.md` (<=120-line contract-only spec), and `docs/04_SLICES.md` (2 vertical slices) in one continuous pass, validate OKF, commit `docs/`, and print your ready-to-paste Slice 1 prompt (no separate `/plan` step).
 
 #### Phase 2: Slice 1 Walking Skeleton (~7 to 8m)
@@ -141,7 +141,7 @@ Open **Fresh Chat 4** and run:
 
 For longer competitions with deeper multi-slice iteration and a hard T-45m feature freeze:
 
-1. **Phase A (Discovery & CUJs)**: Run `/vibe-brief full <idea>` (batched decision card + parallel `cuj-researcher` -> writes `docs/01_BRIEF.md` and `docs/02_CUJ.md`, then stops cleanly).
+1. **Phase A (Discovery & CUJs)**: Run `/vibe-brief full <idea>` (5 one-at-a-time `ask_question` scoping prompts + parallel `cuj-researcher` -> writes `docs/01_BRIEF.md` and `docs/02_CUJ.md`, then stops cleanly).
 2. **Phase B (Spec & 3-Slice Plan)**: Run `/plan` in the same chat to invoke `agent-architect` (`model: inherit`) and produce `docs/03_SPEC.md` (<=120 lines) and `docs/04_SLICES.md` (3 slices).
 3. **Slice 1 (Walking Skeleton)**: Open a fresh chat and run Slice 1 via `/goal`.
 4. **Slice 2 (Core Features)**: Open a fresh chat and run Slice 2 via `/swarm` (fast API, unit, and build verifier only, ~30 to 45s; skip headless browser E2E here).
@@ -158,6 +158,7 @@ For longer competitions with deeper multi-slice iteration and a hard T-45m featu
   - `ArrowLeft` / `PageUp`: Previous slide
   - `S`: Toggle Speaker Notes drawer
   - `G`: Toggle 9-slide Overview Grid (`Escape` closes overlays)
+  - `T`: Toggle Google Cloud Light / Dark presentation theme
 - **Fixture vs. Live Mode Toggle on Stage**:
   - Start live judging in **Live Mode** (`APP_MODE=live`) when `GET /api/health` reports `"live_ready": true`.
   - If venue Wi-Fi stalls or model latency spikes on stage, flip the header toggle to **Fixture Mode** (`APP_MODE=fixture`) for instant deterministic replay with identical Agent Activity Trace output.
@@ -221,11 +222,11 @@ node sidecars/christmas-stage/server.mjs --project /path/to/my-vibe-app
 #### Competition Workflow Skills (`skills/vibe-*`)
 | Skill | Role in the Competition |
 | :--- | :--- |
-| `vibe-sprint` | Single-chat, hands-free 30-minute sprint autopilot powered by native `run_workflow` (`scripts/vibe_sprint_workflow.py`): 1 batched 5-decision card, then deterministic execution across Phases 1 to 5 with parallel fan-outs, self-healing E2E and visual-audit retries, and per-phase timing benchmarks. |
+| `vibe-sprint` | Single-chat, hands-free 30-minute sprint autopilot powered by native `run_workflow` (`scripts/vibe_sprint_workflow.py`): 5 one-at-a-time `ask_question` scoping prompts, then deterministic execution across Phases 1 to 5 with parallel fan-outs, self-healing E2E and visual-audit retries, and per-phase timing benchmarks. |
 | `vibe-bootstrap` | Verifies `node`, `uv`, `agents-cli`, the 7 official ADK skills, Chrome/Chromium, Playwright, `vibe_browser` MCP, `gh auth status`, and Gemini/Vertex credentials. |
-| `vibe-brief` | Runs a 1-turn batched 5-decision card and produces OKF `docs/01_BRIEF.md` through `docs/04_SLICES.md` in either default 30-min `sprint` mode (2 slices, zero `/plan` overlap) or 2 to 3h `full` mode (3 slices). |
+| `vibe-brief` | Prompts 5 scoping decisions one at a time via `ask_question` and produces OKF `docs/01_BRIEF.md` through `docs/04_SLICES.md` in either default 30-min `sprint` mode (2 slices, zero `/plan` overlap) or 2 to 3h `full` mode (3 slices). |
 | `vibe-e2e` | Runs clean build, unit/API tests, `agents-cli eval run`, fast single-script Playwright CUJ verification via `scripts/run_local_tests.py --e2e-cmd` (with hardened `vibe_browser` fallback), screenshot capture, `docs/evidence/demo.mp4`, and `docs/05_WALKTHROUGH.{md,html}`. |
-| `vibe-deck-html` | Generates a self-contained 9-slide `1280x720` HTML pitch deck at `docs/deck/index.html`, `docs/deck/walkthrough.html`, and `docs/index.html`, captures PNGs in ~4s via `scripts/capture_deck.mjs`, audits with `deck-auditor`, and publishes to GitHub Pages `main:/docs`. |
+| `vibe-deck-html` | Generates a self-contained Google Cloud-themed 9-slide `1280x720` HTML pitch deck (light default + `T` dark toggle, branded for Rob Edwards / SapientCoffee) at `docs/deck/index.html`, `docs/deck/walkthrough.html`, and `docs/index.html`, captures PNGs in ~4s via `scripts/capture_deck.mjs`, audits with `deck-auditor`, and publishes to GitHub Pages `main:/docs`. |
 
 #### Native Engineering Skills (`skills/vibe-*`)
 | Skill | Capability |
@@ -238,7 +239,8 @@ node sidecars/christmas-stage/server.mjs --project /path/to/my-vibe-app
 #### Native Utility Scripts (`scripts/`)
 | Script | Purpose |
 | :--- | :--- |
-| `scripts/vibe_sprint_workflow.py` | Deterministic 5-phase `run_workflow` orchestrator invoked by `/vibe-sprint`, coordinating parallel research, spec authoring, Slice 1, parallel Slice 2, self-healing Playwright E2E, audited 9-slide HTML pitch deck, and wall-clock benchmarks. |
+| `scripts/vibe_sprint_workflow.py` | Deterministic 5-phase `run_workflow` orchestrator invoked by `/vibe-sprint` (~19 to 22m target), coordinating parallel research + unified spec writer, parallel Slice 1 (`Slice 1 Backend` + `Slice 1 Frontend`), parallel Slice 2, self-healing Playwright E2E, audited 9-slide HTML pitch deck, and wall-clock benchmarks. |
+| `scripts/playwright_e2e_harness.py` | Reusable `VibeE2EHarness` Playwright context manager handling `1280x720` headless Chromium, console/pageerror/HTTP 5xx capture, `snap()`, `record_ac()`, `assert_clean()`, automatic `0.8s` leading-frame trim + H.264 `demo.mp4` transcoding, and JSON scorecard output. |
 | `scripts/ensure_agents_cli.sh` | Idempotently installs or verifies `node`/`npx`, `uv`/`uvx`, `agents-cli` (`google-agents-cli`), and all 7 official `google-agents-cli-*` skills. |
 | `scripts/run_local_tests.py` | Local full-stack E2E harness (`--pre-cmd`, `--e2e-cmd`) that boots backend + frontend, waits for `/api/health`, runs Playwright/CUJ checks, and tears down servers cleanly. |
 | `scripts/capture_deck.mjs` | Zero-dependency Node 22+ CDP script that captures all 9 slides at `1280x720` in ~4s and audits console errors, media loads, and `S`/`G`/`Escape` overlays. |
