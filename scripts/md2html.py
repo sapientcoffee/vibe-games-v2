@@ -98,7 +98,7 @@ def inline_local_image(src: str, base_dir: Path) -> str:
             break
 
     if resolved is None:
-        print(f"Warning: local image not found, keeping original path: {cleaned}", file=sys.stderr)
+        print(f"⚠️ Warning: local image not found, keeping original path: {cleaned}", file=sys.stderr)
         return cleaned
 
     ext = resolved.suffix.lower()
@@ -107,7 +107,7 @@ def inline_local_image(src: str, base_dir: Path) -> str:
         encoded = base64.b64encode(resolved.read_bytes()).decode("ascii")
         return f"data:{mime};base64,{encoded}"
     except OSError as exc:
-        print(f"Warning: failed to read image {resolved}: {exc}", file=sys.stderr)
+        print(f"⚠️ Warning: failed to read image {resolved}: {exc}", file=sys.stderr)
         return cleaned
 
 
@@ -252,7 +252,7 @@ def load_mermaid_js(offline: bool) -> str | None:
                 pass
             return raw
     except Exception as exc:
-        print(f"Info: Mermaid JS unavailable offline/network ({exc}); using styled code fallback.", file=sys.stderr)
+        print(f"ℹ️ Info: Mermaid JS unavailable offline/network ({exc}); using styled code fallback.", file=sys.stderr)
     return None
 
 
@@ -814,7 +814,7 @@ def main(argv: list[str] | None = None) -> int:
 
     input_path = Path(args.input).resolve()
     if not input_path.is_file():
-        print(f"Error: input file not found: {input_path}", file=sys.stderr)
+        print(f"❌ Error: input file not found: {input_path}", file=sys.stderr)
         return 1
 
     output_path = Path(args.output).resolve() if args.output else input_path.with_suffix(".html")
@@ -832,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(full_html, encoding="utf-8")
-    print(f"Wrote {output_path} ({len(full_html)} bytes)")
+    print(f"✅ Wrote {output_path} ({len(full_html)} bytes)")
     return 0
 
 

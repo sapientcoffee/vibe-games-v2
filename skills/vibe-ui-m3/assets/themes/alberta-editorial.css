@@ -1,0 +1,53 @@
+/* ==========================================================================
+   Alberta Editorial Theme Pack (Policy, Bylaw & Legislative Review Studio)
+   Extends Alberta Civic GoA tokens with warm alabaster document surfaces,
+   editorial serif display headings (Newsreader), and crisp clause-citation
+   typography (IBM Plex Sans + JetBrains Mono).
+   ========================================================================== */
+
+@import "./alberta-civic.css";
+
+:root {
+  --vibe-surface-canvas: #fafaf7;
+  --vibe-surface-subtle: #f3f2ec;
+  --vibe-surface-muted: #eae8df;
+  --vibe-surface-elevated: #ffffff;
+  --vibe-surface-header: #fafaf7;
+  --vibe-ink-primary: #1f2428;
+  --vibe-ink-secondary: #4a525a;
+  --vibe-ink-muted: #636c76;
+  --vibe-border-hairline: #d8d5c9;
+  --vibe-border-strong: #9c988a;
+  --vibe-accent-primary: #005b73;
+  --vibe-accent-primary-hover: #004356;
+  --vibe-accent-secondary: #0070c4;
+  --vibe-accent-soft: #e4f2f6;
+  --vibe-accent-soft-ink: #003847;
+
+  --vibe-font-display: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --vibe-font-body: "IBM Plex Sans Variable", "IBM Plex Sans", "Public Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --vibe-font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --vibe-radius-xs: 3px;
+  --vibe-radius-sm: 4px;
+  --vibe-radius-md: 6px;
+  --vibe-radius-lg: 8px;
+}
+
+[data-theme="dark"] {
+  --vibe-surface-canvas: #131619;
+  --vibe-surface-subtle: #191d21;
+  --vibe-surface-muted: #21262c;
+  --vibe-surface-elevated: #1b2025;
+  --vibe-surface-header: #14181c;
+  --vibe-ink-primary: #f0eee9;
+  --vibe-ink-secondary: #bbb8ae;
+  --vibe-ink-muted: #939086;
+  --vibe-border-hairline: #2e343b;
+  --vibe-border-strong: #4a535e;
+  --vibe-accent-primary: #45bedb;
+  --vibe-accent-primary-hover: #6fd0e7;
+  --vibe-accent-on-primary: #071f26;
+  --vibe-accent-soft: #102d36;
+  --vibe-accent-soft-ink: #cceef7;
+}

@@ -1,0 +1,50 @@
+/* ==========================================================================
+   Alberta Operations Theme Pack (High-Density Civic Command & Analytics)
+   Linear/Stripe-calibrated spatial density + sub-pixel hairlines paired with
+   Government of Alberta interactive blue (#0070c4) and teal (#0081a2) accents.
+   ========================================================================== */
+
+@import "./alberta-civic.css";
+
+:root {
+  --vibe-surface-canvas: #f7f9fb;
+  --vibe-surface-subtle: #eff3f7;
+  --vibe-surface-muted: #e5ebf1;
+  --vibe-surface-elevated: #ffffff;
+  --vibe-surface-header: #ffffff;
+  --vibe-ink-primary: #141c24;
+  --vibe-ink-secondary: #425263;
+  --vibe-ink-muted: #5e6f82;
+  --vibe-border-hairline: #d4dde6;
+  --vibe-border-strong: #8fa1b3;
+  --vibe-accent-primary: #0070c4;
+  --vibe-accent-primary-hover: #004f84;
+  --vibe-accent-secondary: #0081a2;
+
+  --vibe-font-display: "IBM Plex Sans Variable", "IBM Plex Sans", "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --vibe-font-body: "IBM Plex Sans Variable", "IBM Plex Sans", "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --vibe-font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --vibe-radius-xs: 4px;
+  --vibe-radius-sm: 6px;
+  --vibe-radius-md: 8px;
+  --vibe-radius-lg: 10px;
+}
+
+[data-theme="dark"] {
+  --vibe-surface-canvas: #0b0f14;
+  --vibe-surface-subtle: #111720;
+  --vibe-surface-muted: #18212e;
+  --vibe-surface-elevated: #131a24;
+  --vibe-surface-header: #0e131a;
+  --vibe-ink-primary: #edf2f7;
+  --vibe-ink-secondary: #a8b7c7;
+  --vibe-ink-muted: #7f91a5;
+  --vibe-border-hairline: #233040;
+  --vibe-border-strong: #3b4f66;
+  --vibe-accent-primary: #52a8f2;
+  --vibe-accent-primary-hover: #7cc0f7;
+  --vibe-accent-on-primary: #061826;
+  --vibe-accent-soft: #10283d;
+  --vibe-accent-soft-ink: #cde6fc;
+}

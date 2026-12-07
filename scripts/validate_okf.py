@@ -23,10 +23,10 @@ class ValidationResult:
         self.entities_checked: int = 0
 
     def add_error(self, path: Path, msg: str):
-        self.errors.append(f"[ERROR] {path}: {msg}")
+        self.errors.append(f"❌ [ERROR] {path}: {msg}")
 
     def add_warning(self, path: Path, msg: str):
-        self.warnings.append(f"[WARN]  {path}: {msg}")
+        self.warnings.append(f"⚠️ [WARN]  {path}: {msg}")
 
 
 def extract_frontmatter(file_path: Path) -> Tuple[Dict[str, Any], str, List[str]]:
@@ -128,6 +128,13 @@ def validate_bundle(bundle_dir: Path) -> ValidationResult:
             if f == "index.md":
                 continue
 
+            # Reject temporary pitch-deck audit screenshots accidentally saved inside docs/deck/
+            if "deck" in rel_root.parts and re.match(r"^slide-0?\d+\.png$", f, re.IGNORECASE):
+                result.add_error(
+                    file_path,
+                    f"Temporary deck audit screenshot '{f}' must stay in /tmp/vibe-deck-audit and never be committed under docs/deck/."
+                )
+
             # Check joins naming convention
             if "references/joins" in str(file_path):
                 if not re.match(r"^.+___[^\.]+\.md$", f):
@@ -191,11 +198,11 @@ def main():
         sys.exit(1)
 
     target_path = Path(sys.argv[1]).resolve()
-    print(f"Validating OKF Bundle at: {target_path}")
+    print(f"🔍 Validating OKF Bundle at: {target_path}")
 
     res = validate_bundle(target_path)
 
-    print("\n--- Validation Report ---")
+    print("\n📋 --- Validation Report ---")
     print(f"Entities Scanned: {res.entities_checked}")
     print(f"Errors Found:     {len(res.errors)}")
     print(f"Warnings Found:   {len(res.warnings)}")

@@ -2,21 +2,22 @@
   "command": "node",
   "args": ["server.mjs"],
   "restart_policy": "always",
-  "display_name": "Christmas Stage",
+  "display_name": "Vibe Games",
   "description": "Live 2D Christmas workshop and coffee shop visualization of active agents, subagents, and swarm workers.",
   "has_web_ui": true,
   "ui_config": {
-    "display_name": "Christmas Stage",
+    "display_name": "Vibe Games",
     "views": [
       {
         "path": "/",
         "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
-        "title": "Christmas Stage"
+        "title": "Vibe Games"
       },
       {
         "path": "/?mode=projector",
         "entrypoint": "SIDECAR_UI_ENTRYPOINT_SIDEBAR",
-        "title": "Christmas Stage (Full)"
+        "title": "Vibe Games",
+        "title_bar_style": "SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN"
       }
     ]
   }

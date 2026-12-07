@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 const MAX_EVENTS_BYTES = 262144; // ~256 KB trim threshold
-const TRIM_KEEP_LINES = 150;
+const TRIM_KEEP_LINES = 200;
 const MAX_ACTIVITY_LEN = 52;
+const MAX_DETAIL_LEN = 140;
 const VALID_STAGES = new Set(['ideate', 'plan', 'build', 'e2e', 'deck']);
 
 const DECK_KEYWORDS = [
@@ -17,12 +18,20 @@ const DECK_KEYWORDS = [
   'github pages',
   'gh-pages',
   'pitch deck',
+  'demo_script',
+  'stage-demo',
+  'demo hardening',
+  '6-min cue card',
+  'stage demo verifier',
 ];
 
 const E2E_KEYWORDS = [
   'vibe-e2e',
   'vibe_browser',
   'e2e-verifier',
+  'ui-auditor',
+  'ui-polish',
+  'capture_ui_audit',
   'playwright',
   'agents-cli eval',
   'eval run',
@@ -39,9 +48,13 @@ const PLAN_KEYWORDS = [
   '/plan',
   'agent-architect',
   '03_spec',
+  '03b_design',
+  'docs/spec.md',
+  'design.md',
   '04_slices',
   '03_prd',
   '05_plan',
+  'stitch-ref',
 ];
 
 const IDEATE_KEYWORDS = [
@@ -58,8 +71,12 @@ const BUILD_KEYWORDS = [
   'vibe-voice-live',
   'vibe-adk-agent',
   'vibe-deploy-cloud-run',
+  'alberta-civic',
+  'prewarm_cache',
   'npm run build',
   'npm run dev',
+  'frontend',
+  'backend',
   'vite',
   'uvicorn',
   'fastapi',
@@ -67,12 +84,20 @@ const BUILD_KEYWORDS = [
   'slice 1',
   'slice 2',
   'slice 3',
+  'slice 4',
+  'slice 5',
+  'live_preview',
+  'feedback.md',
+  'gemini-4-neon',
+  'gemini-4-hydrogen',
 ];
 
 const SUBAGENT_STAGE_MAP = {
   'cuj-researcher': 'ideate',
   'agent-architect': 'plan',
+  'ui-auditor': 'e2e',
   'e2e-verifier': 'e2e',
+  'stage-demo-verifier': 'deck',
   'deck-auditor': 'deck',
 };
 
@@ -318,13 +343,141 @@ function basenameFromArgs(args) {
   return path.basename(candidate);
 }
 
-function describeCommand(args) {
+function shortPathFromArgs(args, projectRoot) {
+  const candidate = extractTargetPath(args);
+  if (!candidate) return '';
+  const normCandidate = candidate.replace(/\\/g, '/');
+  if (projectRoot) {
+    const normRoot = projectRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (normCandidate.startsWith(`${normRoot}/`)) {
+      return normCandidate.slice(normRoot.length + 1);
+    }
+  }
+  const parts = normCandidate.split('/').filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+  }
+  return path.basename(candidate);
+}
+
+function describeCommand(args, maxLen = MAX_ACTIVITY_LEN) {
   const cmd = String(args.CommandLine || args.command || args.cmd || '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cmd) return 'Running command';
+  const summary = String(args.toolSummary || args.ToolSummary || '').trim();
+  if (!cmd && !summary) return 'Running command';
   const cleaned = cmd.replace(/^cd\s+[^&;]+(&&|;)\s*/i, '').trim();
-  return truncate(`Running ${cleaned || cmd}`, MAX_ACTIVITY_LEN);
+  if (maxLen > MAX_ACTIVITY_LEN && summary && cleaned) {
+    return truncate(`${summary}: ${cleaned}`, maxLen);
+  }
+  if (summary && !cleaned) return truncate(summary, maxLen);
+  return truncate(`Running ${cleaned || cmd}`, maxLen);
+}
+
+function describeToolDetail(toolName, args, projectRoot) {
+  const name = String(toolName || '').trim();
+  const lower = name.toLowerCase();
+
+  if (lower === 'update_focus') {
+    const focus = String(args.focus || '').trim();
+    return focus ? truncate(`🎯 Focus: ${focus}`, MAX_DETAIL_LEN) : '🎯 Updating focus';
+  }
+  if (lower === 'update_steps') {
+    const steps = Array.isArray(args.steps) ? args.steps : [];
+    const doneCount = steps.filter((s) => s && s.status === 'done').length;
+    const active = steps.find((s) => s && s.status === 'in_progress');
+    if (active && active.title) {
+      return truncate(`▶️ Step: ${active.title} (${doneCount}/${steps.length} done)`, MAX_DETAIL_LEN);
+    }
+    if (steps.length > 0 && doneCount === steps.length) {
+      return truncate(`✅ All ${steps.length} checklist steps completed`, MAX_DETAIL_LEN);
+    }
+    return steps.length > 0
+      ? `📋 Checklist progress: ${doneCount}/${steps.length} done`
+      : '📋 Updating checklist';
+  }
+  if (lower === 'post_message') {
+    const text = String(args.text || args.message || '')
+      .replace(/[`*_#]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return text ? truncate(`💬 ${text}`, MAX_DETAIL_LEN) : '💬 Posting to swarm board';
+  }
+  if (lower === 'edit_file' || lower === 'replace_file_content' || lower === 'multi_replace_file_content') {
+    const file = shortPathFromArgs(args, projectRoot);
+    return truncate(file ? `✏️ Editing ${file}` : '✏️ Editing source file', MAX_DETAIL_LEN);
+  }
+  if (lower === 'write_file' || lower === 'write_to_file') {
+    const file = shortPathFromArgs(args, projectRoot);
+    return truncate(file ? `📝 Writing ${file}` : '📝 Writing file', MAX_DETAIL_LEN);
+  }
+  if (lower === 'read_file' || lower === 'view_file') {
+    const file = shortPathFromArgs(args, projectRoot);
+    return truncate(file ? `📖 Reading ${file}` : '📖 Reading file', MAX_DETAIL_LEN);
+  }
+  if (lower === 'run_command') {
+    return truncate(`⚡ ${describeCommand(args, MAX_DETAIL_LEN)}`, MAX_DETAIL_LEN);
+  }
+  if (lower === 'search_web') {
+    const q = String(args.query || args.Query || '').trim();
+    return truncate(q ? `🌐 Searching web: ${q}` : '🌐 Searching web', MAX_DETAIL_LEN);
+  }
+  if (lower === 'run_workflow') {
+    const desc = String(args.Description || args.description || '').trim();
+    return truncate(desc ? `🚀 Workflow: ${desc}` : '🚀 Running sprint workflow', MAX_DETAIL_LEN);
+  }
+  if (lower === 'grep_search' || lower === 'find_by_name' || lower === 'list_dir') {
+    const q = String(args.Query || args.Pattern || args.DirectoryPath || '').trim();
+    return truncate(q ? `🔍 Exploring: ${q}` : '🔍 Exploring workspace', MAX_DETAIL_LEN);
+  }
+  if (lower.includes('vibe_browser') || lower.includes('playwright')) {
+    return truncate(`🧪 ${describeToolActivity(toolName, args)}`, MAX_DETAIL_LEN);
+  }
+  return truncate(`🔧 ${describeToolActivity(toolName, args)}`, MAX_DETAIL_LEN);
+}
+
+const MILESTONE_POST_TOOLS = new Set([
+  'write_file',
+  'edit_file',
+  'write_to_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'run_command',
+  'invoke_subagent',
+  'run_workflow',
+  'ask_question',
+]);
+
+function describeCompletedTool(toolName, args, projectRoot) {
+  const lower = String(toolName || '').toLowerCase();
+  if (lower === 'edit_file' || lower === 'replace_file_content' || lower === 'multi_replace_file_content') {
+    const file = shortPathFromArgs(args, projectRoot);
+    return truncate(file ? `✅ Updated ${file}` : '✅ Updated source file', MAX_DETAIL_LEN);
+  }
+  if (lower === 'write_file' || lower === 'write_to_file') {
+    const file = shortPathFromArgs(args, projectRoot);
+    return truncate(file ? `✅ Created ${file}` : '✅ Wrote file', MAX_DETAIL_LEN);
+  }
+  if (lower === 'run_command') {
+    const summary = String(args.toolSummary || args.ToolSummary || '').trim();
+    const cmd = String(args.CommandLine || args.command || args.cmd || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (summary) return truncate(`✅ Completed: ${summary}`, MAX_DETAIL_LEN);
+    return truncate(cmd ? `✅ Ran ${cmd}` : '✅ Command completed', MAX_DETAIL_LEN);
+  }
+  if (lower === 'invoke_subagent') {
+    const targetName = String(args.Role || args.role || args.TypeName || args.typeName || 'subagent').trim();
+    return truncate(`🤖 Dispatched ${targetName}`, MAX_DETAIL_LEN);
+  }
+  if (lower === 'run_workflow') {
+    const desc = String(args.Description || args.description || '').trim();
+    return truncate(desc ? `🏁 Workflow finished: ${desc}` : '🏁 Workflow completed', MAX_DETAIL_LEN);
+  }
+  if (lower === 'ask_question') {
+    return '💬 Received user answers';
+  }
+  return truncate(`✅ Completed ${toolName}`, MAX_DETAIL_LEN);
 }
 
 function describeToolActivity(toolName, args) {
@@ -435,8 +588,15 @@ function inferStageFromRoleTag(roleSlug) {
   if (roleSlug.includes('arch') || roleSlug.includes('spec') || roleSlug.includes('plan')) {
     return 'plan';
   }
+  if (roleSlug.includes('stage-demo') || roleSlug.includes('demo-verif') || roleSlug.includes('demo-coach')) {
+    return 'deck';
+  }
+  if (roleSlug.includes('ui-audit') || roleSlug.includes('ui-polish') || roleSlug.includes('polish')) {
+    return 'e2e';
+  }
+  if (roleSlug.includes('stitch')) return 'plan';
   if (roleSlug.includes('e2e') || roleSlug.includes('verif')) return 'e2e';
-  if (roleSlug.includes('deck') || roleSlug.includes('audit')) return 'deck';
+  if (roleSlug.includes('deck') || roleSlug.includes('ship') || roleSlug.includes('audit')) return 'deck';
   return 'build';
 }
 
@@ -616,12 +776,16 @@ function markSubagentsDone(stateDirs, rootId, targetConvIds, nowMs) {
   }
 }
 
-function appendEvent(stateDirs, isoNow, agentEntry, kind) {
+function appendEvent(stateDirs, isoNow, agentEntry, kind, extra = {}) {
+  const detailText = truncate(extra.detail || agentEntry.activity || '', MAX_DETAIL_LEN);
   const record = {
     ts: isoNow,
     agent: agentEntry.name,
     stage: agentEntry.stage,
     text: agentEntry.activity,
+    detail: detailText,
+    toolName: typeof extra.toolName === 'string' ? extra.toolName : (agentEntry.toolName || ''),
+    status: typeof extra.status === 'string' ? extra.status : (agentEntry.status || 'working'),
     kind,
     convId: agentEntry.id,
     rootId: agentEntry.rootId,
@@ -749,14 +913,21 @@ function main() {
 
   const isBrandNewStart = !existing && eventName === 'SessionStart';
   const vibeRoleStage = inferStageFromRoleTag(extractVibeRoleTag(lastUserInput));
-  const stage = inferStage({
-    toolName,
-    toolArgs,
-    argsStr,
-    lastUserInput: stripVibeRoleTag(lastUserInput),
-    prevStage: !toolName && vibeRoleStage ? vibeRoleStage : existing?.stage || vibeRoleStage,
-    isBrandNewStart,
-  });
+  const pinnedStage =
+    vibeRoleStage ||
+    (typeof existing?.pinnedStage === 'string' && VALID_STAGES.has(existing.pinnedStage)
+      ? existing.pinnedStage
+      : '');
+  const stage =
+    pinnedStage ||
+    inferStage({
+      toolName,
+      toolArgs,
+      argsStr,
+      lastUserInput: stripVibeRoleTag(lastUserInput),
+      prevStage: existing?.stage || '',
+      isBrandNewStart,
+    });
 
   const modelName =
     (typeof payload.modelName === 'string' && payload.modelName.trim()) ||
@@ -778,6 +949,7 @@ function main() {
     workspacePath: projectInfo.workspacePath,
     transcriptPath,
     stage,
+    pinnedStage,
     status: existing?.status || 'idle',
     activity: existing?.activity || 'Warming up with cocoa',
     focus: existing?.focus || '',
@@ -828,7 +1000,7 @@ function main() {
       writeAgentEntryAtomic(stateDirs, entry);
       appendEvent(stateDirs, isoNow, entry, 'swarm');
     } else if (lowerTool === 'update_focus') {
-      const focus = truncate(toolArgs.focus || '', 80);
+      const focus = truncate(toolArgs.focus || '', 120);
       entry.status = 'working';
       entry.focus = focus;
       entry.activity = truncate(focus || 'Updating focus', MAX_ACTIVITY_LEN);
@@ -836,9 +1008,19 @@ function main() {
       entry.inFlightTool = '';
       entry.inFlightSinceMs = 0;
       writeAgentEntryAtomic(stateDirs, entry);
-      appendEvent(stateDirs, isoNow, entry, 'tool');
+      appendEvent(stateDirs, isoNow, entry, 'tool', {
+        detail: focus ? `🎯 Focus: ${focus}` : '🎯 Updating focus',
+      });
     } else if (lowerTool === 'update_steps') {
+      const prevSteps = Array.isArray(existing?.steps) ? existing.steps : [];
+      const prevDoneSet = new Set(
+        prevSteps.filter((s) => s && s.status === 'done' && s.title).map((s) => s.title)
+      );
       const normalizedSteps = normalizeSteps(toolArgs.steps);
+      const newlyDone = normalizedSteps
+        .filter((s) => s.status === 'done' && !prevDoneSet.has(s.title))
+        .map((s) => s.title);
+      const doneCount = normalizedSteps.filter((s) => s.status === 'done').length;
       const activeStep = normalizedSteps.find((s) => s.status === 'in_progress');
       entry.status = 'working';
       entry.steps = normalizedSteps;
@@ -849,7 +1031,21 @@ function main() {
       entry.inFlightTool = '';
       entry.inFlightSinceMs = 0;
       writeAgentEntryAtomic(stateDirs, entry);
-      appendEvent(stateDirs, isoNow, entry, 'tool');
+      if (newlyDone.length > 0) {
+        appendEvent(stateDirs, isoNow, entry, 'done', {
+          status: 'done',
+          detail: `✅ Completed step: ${newlyDone.join(', ')} (${doneCount}/${normalizedSteps.length} done)`,
+        });
+      }
+      if (activeStep) {
+        appendEvent(stateDirs, isoNow, entry, 'tool', {
+          detail: `▶️ Next step: ${activeStep.title} (${doneCount}/${normalizedSteps.length} done)`,
+        });
+      } else if (newlyDone.length === 0) {
+        appendEvent(stateDirs, isoNow, entry, 'tool', {
+          detail: describeToolDetail(toolName, toolArgs, projectInfo.projectRoot),
+        });
+      }
     } else if (lowerTool === 'invoke_subagent') {
       const targetName = String(
         toolArgs.Role ||
@@ -900,7 +1096,9 @@ function main() {
         lastSeenMs: nowMs,
       };
       writeAgentEntryAtomic(stateDirs, subEntry);
-      appendEvent(stateDirs, isoNow, subEntry, 'subagent');
+      appendEvent(stateDirs, isoNow, subEntry, 'subagent', {
+        detail: taskSnippet ? `🤖 ${targetName}: ${taskSnippet}` : `🤖 Launched ${targetName}`,
+      });
     } else if (lowerTool === 'manage_subagents') {
       const action = String(toolArgs.Action || toolArgs.action || '').toLowerCase();
       entry.status = 'working';
@@ -912,7 +1110,10 @@ function main() {
       if (action === 'kill' || action === 'kill_all') {
         const ids = action === 'kill' ? toolArgs.ConversationIds || toolArgs.conversationIds : [];
         markSubagentsDone(stateDirs, rootId, ids, nowMs);
-        appendEvent(stateDirs, isoNow, entry, 'subagent');
+        appendEvent(stateDirs, isoNow, entry, 'done', {
+          status: 'done',
+          detail: action === 'kill_all' ? '✅ Finished all subagents' : `✅ Finished subagent(s): ${action}`,
+        });
       }
     } else if (lowerTool === 'swarm') {
       const action = String(toolArgs.action || '').toLowerCase();
@@ -970,7 +1171,9 @@ function main() {
           };
           writeAgentEntryAtomic(stateDirs, wEntry);
         }
-        appendEvent(stateDirs, isoNow, entry, 'swarm');
+        appendEvent(stateDirs, isoNow, entry, 'swarm', {
+          detail: briefText ? `🐝 Spawning @${workerBase}: ${briefText}` : `🐝 Spawning @${workerBase}`,
+        });
       } else if (action === 'kill' && workerBase) {
         entry.activity = truncate(`Finishing @${workerBase}`, MAX_ACTIVITY_LEN);
         writeAgentEntryAtomic(stateDirs, entry);
@@ -984,7 +1187,10 @@ function main() {
           wExisting.lastSeenMs = nowMs;
           writeAgentEntryAtomic(stateDirs, wExisting);
         }
-        appendEvent(stateDirs, isoNow, entry, 'swarm');
+        appendEvent(stateDirs, isoNow, entry, 'done', {
+          status: 'done',
+          detail: `✅ Finished swarm worker @${workerBase}`,
+        });
       } else {
         entry.activity = truncate(
           action ? `Swarm ${action}` : 'Coordinating swarm',
@@ -1000,7 +1206,9 @@ function main() {
       entry.inFlightTool = toolName;
       entry.inFlightSinceMs = nowMs;
       writeAgentEntryAtomic(stateDirs, entry);
-      appendEvent(stateDirs, isoNow, entry, 'swarm');
+      appendEvent(stateDirs, isoNow, entry, 'swarm', {
+        detail: describeToolDetail(toolName, toolArgs, projectInfo.projectRoot),
+      });
     } else if (lowerTool === 'ask_question') {
       const isGrillContext =
         stage === 'ideate' ||
@@ -1023,7 +1231,9 @@ function main() {
       entry.inFlightTool = toolName;
       entry.inFlightSinceMs = nowMs;
       writeAgentEntryAtomic(stateDirs, entry);
-      appendEvent(stateDirs, isoNow, entry, 'tool');
+      appendEvent(stateDirs, isoNow, entry, 'tool', {
+        detail: describeToolDetail(toolName, toolArgs, projectInfo.projectRoot),
+      });
     }
   } else if (eventName === 'PostToolUse') {
     const lowerTool = toolName.toLowerCase();
@@ -1041,6 +1251,13 @@ function main() {
     }
     entry.toolName = toolName || existing?.toolName || '';
     writeAgentEntryAtomic(stateDirs, entry);
+    if (MILESTONE_POST_TOOLS.has(lowerTool)) {
+      appendEvent(stateDirs, isoNow, entry, 'done', {
+        status: 'done',
+        toolName: toolName || '',
+        detail: describeCompletedTool(toolName, toolArgs, projectInfo.projectRoot),
+      });
+    }
   } else if (eventName === 'Stop') {
     entry.inFlightTool = '';
     entry.inFlightSinceMs = 0;
@@ -1062,11 +1279,20 @@ function main() {
       writeAgentEntryAtomic(stateDirs, entry);
       appendEvent(stateDirs, isoNow, entry, 'grill');
     } else {
+      const prevAct = String(existing?.activity || '').trim();
+      const meaningfulPrev =
+        prevAct &&
+        !/^(grabbing hot cocoa|warming up|sipping)/i.test(prevAct);
       entry.status = 'idle';
       entry.activity = 'Grabbing hot cocoa';
       entry.toolName = '';
       writeAgentEntryAtomic(stateDirs, entry);
-      appendEvent(stateDirs, isoNow, entry, 'stop');
+      appendEvent(stateDirs, isoNow, entry, 'stop', {
+        status: 'done',
+        detail: meaningfulPrev
+          ? `☕ Turn finished (last: ${prevAct})`
+          : '☕ Turn finished - resting by the fire',
+      });
     }
   } else {
     // Unknown or empty event: refresh heartbeat safely without disrupting state

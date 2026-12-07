@@ -32,6 +32,7 @@ Configuration environment variables (with defaults):
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import signal
@@ -57,7 +58,7 @@ def env_int(name: str, default: int) -> int:
     try:
         return int(raw.strip())
     except ValueError:
-        print(f"Error: environment variable {name} must be an integer, got {raw!r}", file=sys.stderr)
+        print(f"❌ Error: environment variable {name} must be an integer, got {raw!r}", file=sys.stderr)
         sys.exit(2)
 
 
@@ -92,6 +93,7 @@ def detect_python_asgi_target(backend_dir: Path) -> str:
     """Guess ASGI import target inside backend_dir."""
     candidates = [
         ("main.py", "main:app"),
+        ("app/fast_api_app.py", "app.fast_api_app:app"),
         ("app/main.py", "app.main:app"),
         ("src/main.py", "src.main:app"),
         ("server.py", "server:app"),
@@ -113,6 +115,7 @@ def resolve_backend_cmd(backend_dir: Path, port: int, explicit_cmd: str) -> str:
         or (backend_dir / "requirements.txt").is_file()
         or (backend_dir / "main.py").is_file()
         or (backend_dir / "server.py").is_file()
+        or (backend_dir / "app" / "fast_api_app.py").is_file()
         or (backend_dir / "app" / "main.py").is_file()
     )
     if has_py_project:
@@ -129,9 +132,35 @@ def resolve_backend_cmd(backend_dir: Path, port: int, explicit_cmd: str) -> str:
     return f"uvicorn main:app --host 127.0.0.1 --port {port}"
 
 
-def resolve_frontend_cmd(port: int, explicit_cmd: str) -> str:
+def detect_is_nextjs(frontend_dir: Path) -> bool:
+    pkg_json = frontend_dir / "package.json"
+    if pkg_json.is_file():
+        try:
+            data = json.loads(pkg_json.read_text(encoding="utf-8"))
+            deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})}
+            if "next" in deps:
+                return True
+        except (OSError, json.JSONDecodeError):
+            pass
+    return any(
+        (frontend_dir / name).is_file()
+        for name in ("next.config.ts", "next.config.mjs", "next.config.js")
+    )
+
+
+def resolve_frontend_cmd(frontend_dir: Path, port: int, explicit_cmd: str) -> str:
     if explicit_cmd:
         return explicit_cmd
+    if detect_is_nextjs(frontend_dir):
+        next_bin = frontend_dir / "node_modules" / ".bin" / "next"
+        has_build = (frontend_dir / ".next" / "BUILD_ID").is_file()
+        if has_build:
+            if next_bin.is_file():
+                return f"{next_bin} start -H 127.0.0.1 -p {port}"
+            return f"npm run start -- -H 127.0.0.1 -p {port}"
+        if next_bin.is_file():
+            return f"{next_bin} dev -H 127.0.0.1 -p {port}"
+        return f"npm run dev -- -H 127.0.0.1 -p {port}"
     return f"npm run dev -- --host 127.0.0.1 --port {port}"
 
 
@@ -160,7 +189,7 @@ def start_process_group(
     env.update(extra_env)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_file = log_path.open("wb")
-    print(f"[boot] {name}: ({cwd}) {cmd} (log: {log_path})")
+    print(f"🚀 [boot] {name}: ({cwd}) {cmd} (log: {log_path})")
     proc = subprocess.Popen(
         cmd,
         shell=True,
@@ -225,11 +254,17 @@ def wait_for_servers(
             last_health_msg = msg
             if ok:
                 backend_ready = True
-                print(f"[ready] backend listening on port {backend_port} (health {health_path or 'none'}: {msg})")
+                print(f"✅ [ready] backend listening on port {backend_port} (health {health_path or 'none'}: {msg})")
 
         if not frontend_ready and probe_loopback_port(frontend_port):
-            frontend_ready = True
-            print(f"[ready] frontend listening on port {frontend_port}")
+            if backend_proc is None:
+                ok_root, _ = check_health_endpoint(frontend_port, "/")
+                if ok_root:
+                    frontend_ready = True
+                    print(f"✅ [ready] app server listening on port {frontend_port}")
+            else:
+                frontend_ready = True
+                print(f"✅ [ready] frontend listening on port {frontend_port}")
 
         if backend_ready and frontend_ready:
             return
@@ -296,7 +331,7 @@ def terminate_process_group(name: str, proc: subprocess.Popen[bytes] | None) -> 
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            print(f"[stop] {name} terminated cleanly")
+            print(f"🛑 [stop] {name} terminated cleanly")
             return
         time.sleep(0.15)
 
@@ -313,7 +348,7 @@ def terminate_process_group(name: str, proc: subprocess.Popen[bytes] | None) -> 
         proc.wait(timeout=2.0)
     except subprocess.TimeoutExpired:
         pass
-    print(f"[stop] {name} force-killed after SIGTERM timeout")
+    print(f"⚠️ [stop] {name} force-killed after SIGTERM timeout")
 
 
 def run_browser_checks(
@@ -366,7 +401,7 @@ def run_browser_checks(
         page.on("pageerror", on_pageerror)
         page.on("response", on_response)
 
-        print(f"[e2e] loading {url} at 1280x720")
+        print(f"🧪 [e2e] loading {url} at 1280x720")
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
         page.locator("body").wait_for(state="visible", timeout=15000)
         page.wait_for_timeout(800)
@@ -374,10 +409,10 @@ def run_browser_checks(
         landing_shot = out_dir / f"{shot_prefix}_01_landing.png"
         page.screenshot(path=str(landing_shot))
         screenshots.append(str(landing_shot))
-        print(f"[e2e] saved {landing_shot}")
+        print(f"📸 [e2e] saved {landing_shot}")
 
         if query_selector and sample_query:
-            print(f"[e2e] running interactive query on {query_selector!r}")
+            print(f"🧪 [e2e] running interactive query on {query_selector!r}")
             input_loc = page.locator(query_selector).first
             input_loc.wait_for(state="visible", timeout=15000)
             input_loc.fill(sample_query)
@@ -397,7 +432,7 @@ def run_browser_checks(
             result_shot = out_dir / f"{shot_prefix}_02_result.png"
             page.screenshot(path=str(result_shot))
             screenshots.append(str(result_shot))
-            print(f"[e2e] saved {result_shot}")
+            print(f"📸 [e2e] saved {result_shot}")
 
         video_obj = page.video if record_video else None
         context.close()
@@ -426,6 +461,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         help="Optional single E2E command to execute once servers pass health checks.",
     )
+    parser.add_argument(
+        "--backend-port",
+        type=int,
+        default=None,
+        help="Override backend port (default: BACKEND_PORT env or 8000). Use isolated ports like 18000 when live preview owns 8000.",
+    )
+    parser.add_argument(
+        "--frontend-port",
+        type=int,
+        default=None,
+        help="Override frontend port (default: FRONTEND_PORT env or 5173). Use isolated ports like 15173 when live preview owns 5173.",
+    )
     return parser.parse_args(argv)
 
 
@@ -433,9 +480,10 @@ def run_shell_step(label: str, cmd: str, extra_env: dict[str, str] | None = None
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
-    print(f"[{label}] {cmd}")
+    print(f"▶️ [{label}] {cmd}")
     proc = subprocess.run(cmd, shell=True, env=env)
-    print(f"[{label}] exited with code {proc.returncode}")
+    status_icon = "✅" if proc.returncode == 0 else "❌"
+    print(f"{status_icon} [{label}] exited with code {proc.returncode}")
     return proc.returncode
 
 
@@ -445,26 +493,26 @@ def main(argv: list[str] | None = None) -> int:
     for idx, pre_cmd in enumerate(args.pre_cmd, start=1):
         rc = run_shell_step(f"pre-{idx}", pre_cmd)
         if rc != 0:
-            print(f"Error: pre-flight command failed with exit code {rc}: {pre_cmd}", file=sys.stderr)
+            print(f"❌ Error: pre-flight command failed with exit code {rc}: {pre_cmd}", file=sys.stderr)
             return rc
 
     raw_backend_dir = os.environ.get("BACKEND_DIR")
     explicit_backend_cmd = env_str("BACKEND_CMD", "")
-    backend_port = env_int("BACKEND_PORT", 8000)
+    backend_port = args.backend_port if args.backend_port is not None else env_int("BACKEND_PORT", 8000)
 
     run_backend = True
     backend_dir: Path | None = None
     backend_cmd = ""
     if raw_backend_dir is not None and not raw_backend_dir.strip():
         run_backend = False
-        print("[skip] no separate backend directory detected (BACKEND_DIR is empty)")
+        print("⏭️ [skip] no separate backend directory detected (BACKEND_DIR is empty)")
     else:
         candidate_backend = Path(
             raw_backend_dir.strip() if raw_backend_dir is not None else "backend"
         ).resolve()
         if raw_backend_dir is None and not candidate_backend.is_dir() and not explicit_backend_cmd:
             run_backend = False
-            print("[skip] no separate backend directory detected")
+            print("⏭️ [skip] no separate backend directory detected")
         else:
             backend_dir = candidate_backend
             backend_cmd = resolve_backend_cmd(backend_dir, backend_port, explicit_backend_cmd)
@@ -478,8 +526,11 @@ def main(argv: list[str] | None = None) -> int:
             frontend_dir = default_frontend
     else:
         frontend_dir = Path(raw_frontend_dir.strip()).resolve()
-    frontend_port = env_int("FRONTEND_PORT", 5173)
-    frontend_cmd = resolve_frontend_cmd(frontend_port, env_str("FRONTEND_CMD", ""))
+    is_nextjs = detect_is_nextjs(frontend_dir)
+    default_fe_port = 3000 if is_nextjs else 5173
+    isolated_fe_port = 13000 if is_nextjs else 15173
+    frontend_port = args.frontend_port if args.frontend_port is not None else env_int("FRONTEND_PORT", default_fe_port)
+    frontend_cmd = resolve_frontend_cmd(frontend_dir, frontend_port, env_str("FRONTEND_CMD", ""))
 
     health_path = env_str("HEALTH_PATH", "/api/health")
     query_selector = env_str("QUERY_SELECTOR", "")
@@ -493,23 +544,57 @@ def main(argv: list[str] | None = None) -> int:
     boot_timeout = env_int("BOOT_TIMEOUT_SECS", 60)
 
     # Pre-flight IPv4 (127.0.0.1) and IPv6 (::1) port conflict checks
-    ports_to_check: list[tuple[str, int]] = []
-    if run_backend:
-        ports_to_check.append(("backend", backend_port))
-    ports_to_check.append(("frontend", frontend_port))
+    ports_pinned = (
+        args.backend_port is not None
+        or args.frontend_port is not None
+        or os.environ.get("BACKEND_PORT") is not None
+        or os.environ.get("FRONTEND_PORT") is not None
+    )
 
-    conflicts: list[str] = []
-    for label, port in ports_to_check:
-        active_hosts = probe_loopback_port(port)
-        if active_hosts:
-            hosts_str = ", ".join(active_hosts)
-            conflicts.append(
-                f"  - {label} port {port} is already in use on {hosts_str}. "
-                f"Stop the existing listener (e.g. `lsof -i :{port}` or `ss -ltnp`) "
-                f"or override {label.upper()}_PORT."
+    def _has_conflict(b_port: int, f_port: int) -> list[str]:
+        checks: list[tuple[str, int]] = []
+        if run_backend:
+            checks.append(("backend", b_port))
+        checks.append(("frontend", f_port))
+        found: list[str] = []
+        for label, port in checks:
+            active_hosts = probe_loopback_port(port)
+            if active_hosts:
+                hosts_str = ", ".join(active_hosts)
+                found.append(
+                    f"  - {label} port {port} is already in use on {hosts_str}. "
+                    f"Stop the existing listener (e.g. `lsof -i :{port}` or `ss -ltnp`) "
+                    f"or override {label.upper()}_PORT."
+                )
+        return found
+
+    conflicts = _has_conflict(backend_port, frontend_port)
+    if conflicts and not ports_pinned:
+        # Best-effort stop of project-owned live_preview first, then auto-shift to isolated E2E ports (18000/15173)
+        live_preview_py = Path(__file__).resolve().parent / "live_preview.py"
+        if live_preview_py.is_file():
+            subprocess.run(
+                [sys.executable, str(live_preview_py), "stop", "--project-dir", "."],
+                capture_output=True,
+                timeout=10,
+                check=False,
             )
+            conflicts = _has_conflict(backend_port, frontend_port)
+
+        if conflicts and not _has_conflict(18000, isolated_fe_port):
+            print(
+                f"ℹ️  Default ports ({backend_port}/{frontend_port}) are busy; "
+                f"auto-switching E2E run to isolated ports 18000/{isolated_fe_port}."
+            )
+            backend_port = 18000
+            frontend_port = isolated_fe_port
+            if run_backend and backend_dir is not None:
+                backend_cmd = resolve_backend_cmd(backend_dir, backend_port, explicit_backend_cmd)
+            frontend_cmd = resolve_frontend_cmd(frontend_dir, frontend_port, env_str("FRONTEND_CMD", ""))
+            conflicts = []
+
     if conflicts:
-        print("Error: loopback port conflict detected before launching servers:", file=sys.stderr)
+        print("❌ Error: loopback port conflict detected before launching servers:", file=sys.stderr)
         for line in conflicts:
             print(line, file=sys.stderr)
         return 1
@@ -524,6 +609,12 @@ def main(argv: list[str] | None = None) -> int:
     frontend_proc: subprocess.Popen[bytes] | None = None
     backend_log_fh: IO[bytes] | None = None
     frontend_log_fh: IO[bytes] | None = None
+    shared_server_env = {
+        "BACKEND_PORT": str(backend_port),
+        "FRONTEND_PORT": str(frontend_port),
+        "BACKEND_URL": f"http://127.0.0.1:{backend_port}",
+        "FRONTEND_URL": f"http://127.0.0.1:{frontend_port}",
+    }
 
     try:
         if run_backend and backend_dir is not None and backend_log is not None:
@@ -531,14 +622,14 @@ def main(argv: list[str] | None = None) -> int:
                 "backend",
                 backend_cmd,
                 backend_dir,
-                {"PORT": str(backend_port)},
+                {**shared_server_env, "PORT": str(backend_port)},
                 backend_log,
             )
         frontend_proc, frontend_log_fh = start_process_group(
             "frontend",
             frontend_cmd,
             frontend_dir,
-            {"PORT": str(frontend_port)},
+            {**shared_server_env, "PORT": str(frontend_port)},
             frontend_log,
         )
 
@@ -576,28 +667,28 @@ def main(argv: list[str] | None = None) -> int:
             result_selector=result_selector,
         )
 
-        print("\n=== Local E2E Verification Summary ===")
-        print(f"Screenshots:    {len(screenshots)}")
+        print("\n📊 === Local E2E Verification Summary ===")
+        print(f"📸 Screenshots:    {len(screenshots)}")
         for shot in screenshots:
             print(f"  - {shot}")
         if video_path is not None:
-            print(f"Video:          {video_path}")
-        print(f"Console errors: {len(console_errors)}")
+            print(f"🎬 Video:          {video_path}")
+        print(f"💬 Console errors: {len(console_errors)}")
         for err in console_errors:
             print(f"  - {err}")
-        print(f"HTTP 5xx:       {len(http_5xx)}")
+        print(f"🌐 HTTP 5xx:       {len(http_5xx)}")
         for resp_err in http_5xx:
             print(f"  - {resp_err}")
 
         if console_errors or http_5xx:
-            print("\nFAIL: strict zero-error gate violated.", file=sys.stderr)
+            print("\n❌ FAIL: strict zero-error gate violated.", file=sys.stderr)
             return 1
 
-        print("\nPASS: 0 browser console errors and 0 HTTP 5xx responses.")
+        print("\n✅ PASS: 0 browser console errors and 0 HTTP 5xx responses.")
         return 0
 
     except Exception as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        print(f"❌ Error: {exc}", file=sys.stderr)
         return 1
     finally:
         terminate_process_group("frontend", frontend_proc)

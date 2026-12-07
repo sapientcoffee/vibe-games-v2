@@ -3,7 +3,8 @@
 Provides the ``VibeE2EHarness`` context manager built on ``playwright.sync_api``:
 - Launches headless Chromium at 1280x720 with video recording in /tmp/vibe_e2e_video/
 - Captures browser console errors, uncaught pageerror exceptions, and HTTP >= 500 responses
-- Exposes concise helpers: snap(), record_ac(), check_health(), assert_clean(), finalize()
+- Exposes concise helpers: snap(), record_ac(), check_health(), measure_stream(),
+  check_a11y(), assert_clean(), finalize()
 - Automatically trims the leading 0.8s blank hydration frame when raw video duration > 3.0s
   while transcoding to H.264 yuv420p at docs/evidence/demo.mp4, cleans up /tmp/vibe_e2e_video/,
   and prints a JSON scorecard summary.
@@ -170,6 +171,8 @@ class VibeE2EHarness:
         self.http_5xx: list[str] = []
         self.screenshots: list[str] = []
         self.ac_results: list[dict[str, Any]] = []
+        self.stream_telemetry: list[dict[str, Any]] = []
+        self.a11y_checks: list[dict[str, Any]] = []
 
         self._pw_cm: Any = None
         self._pw: Any = None
@@ -279,6 +282,199 @@ class VibeE2EHarness:
             return last_text
         raise TimeoutError(f"Locator {selector!r} text did not stabilize within {timeout_ms}ms")
 
+    def measure_stream(
+        self,
+        trigger_fn: Any,
+        first_event_selector: str,
+        complete_selector: str,
+        *,
+        label: str = "live_stream",
+        timeout_ms: int = 60000,
+        stable_ticks_required: int = 2,
+        interval_ms: int = 500,
+        max_ttfe_ratio: float = 0.85,
+        min_total_ms_for_ratio: int = 1500,
+        require_progressive: bool = False,
+    ) -> dict[str, Any]:
+        """Measure Time-to-First-Event (TTFE) vs total stream duration to catch buffered SSE.
+
+        Calls ``trigger_fn()``, waits for ``first_event_selector`` to become visible, then waits
+        for ``complete_selector`` text to stabilize. When total duration >= ``min_total_ms_for_ratio``,
+        marks ``progressive`` False if ``ttfe_ms / total_ms > max_ttfe_ratio`` (buffer-then-replay).
+        """
+        if self.page is None:
+            raise RuntimeError("VibeE2EHarness page is not initialized")
+
+        t0 = time.monotonic()
+        trigger_fn()
+        self.page.locator(first_event_selector).first.wait_for(state="visible", timeout=timeout_ms)
+        ttfe_ms = round((time.monotonic() - t0) * 1000)
+
+        remaining_ms = max(2000, timeout_ms - ttfe_ms)
+        final_text = self.wait_for_text_stable(
+            complete_selector,
+            timeout_ms=remaining_ms,
+            stable_ticks_required=stable_ticks_required,
+            interval_ms=interval_ms,
+        )
+        total_ms = round((time.monotonic() - t0) * 1000)
+        ttfe_ratio = round(ttfe_ms / max(1, total_ms), 3)
+        progressive = (total_ms < min_total_ms_for_ratio) or (ttfe_ratio <= max_ttfe_ratio)
+
+        entry = {
+            "label": label,
+            "ttfe_ms": ttfe_ms,
+            "total_ms": total_ms,
+            "ttfe_ratio": ttfe_ratio,
+            "progressive": progressive,
+            "final_text_len": len(final_text),
+        }
+        self.stream_telemetry.append(entry)
+        if require_progressive and not progressive:
+            raise AssertionError(
+                f"Stream {label!r} appears buffered (TTFE {ttfe_ms}ms / total {total_ms}ms, "
+                f"ratio {ttfe_ratio} > {max_ttfe_ratio})"
+            )
+        return entry
+
+    def check_a11y(
+        self,
+        label: str = "default",
+        *,
+        fail_on_serious: bool = False,
+        axe_script_path: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Run an offline DOM accessibility and keyboard-primitive check (plus axe-core if provided)."""
+        if self.page is None:
+            raise RuntimeError("VibeE2EHarness page is not initialized")
+
+        if axe_script_path is not None and Path(axe_script_path).is_file():
+            self.page.add_script_tag(path=str(axe_script_path))
+
+        report: dict[str, Any] = self.page.evaluate(
+            r"""async () => {
+              const issues = [];
+              const isVisible = (el) => {
+                if (!el) return false;
+                const style = window.getComputedStyle(el);
+                if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+              };
+              const hasName = (el) => {
+                if ((el.getAttribute('aria-label') || '').trim()) return true;
+                const labelledBy = (el.getAttribute('aria-labelledby') || '').trim();
+                if (labelledBy && labelledBy.split(/\s+/).some((id) => document.getElementById(id))) return true;
+                if ((el.getAttribute('title') || '').trim()) return true;
+                if ((el.innerText || el.textContent || '').trim()) return true;
+                if (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) return true;
+                if (el.closest('label')) return true;
+                if (el.tagName === 'INPUT' && (el.getAttribute('placeholder') || '').trim()) return true;
+                return false;
+              };
+
+              // 1. Landmarks
+              if (!document.querySelector('main, [role="main"]')) {
+                issues.push({ severity: 'moderate', rule: 'landmark-main', detail: 'Missing <main> landmark' });
+              }
+              if (!document.querySelector('h1')) {
+                issues.push({ severity: 'moderate', rule: 'page-has-heading-one', detail: 'Missing <h1> heading' });
+              }
+
+              // 2. Interactive controls must have accessible names
+              const interactive = Array.from(document.querySelectorAll(
+                'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [role="radio"]'
+              ));
+              let unnamedControls = 0;
+              for (const el of interactive) {
+                if (!isVisible(el) || el.getAttribute('aria-hidden') === 'true') continue;
+                if (!hasName(el)) unnamedControls += 1;
+              }
+              if (unnamedControls > 0) {
+                issues.push({
+                  severity: 'serious',
+                  rule: 'accessible-name',
+                  detail: `${unnamedControls} visible interactive control(s) missing accessible name`,
+                });
+              }
+
+              // 3. Images missing alt text
+              let missingAlt = 0;
+              for (const img of Array.from(document.querySelectorAll('img'))) {
+                if (!isVisible(img)) continue;
+                if (img.getAttribute('aria-hidden') === 'true' || img.getAttribute('role') === 'presentation') continue;
+                if (!img.hasAttribute('alt')) missingAlt += 1;
+              }
+              if (missingAlt > 0) {
+                issues.push({ severity: 'serious', rule: 'image-alt', detail: `${missingAlt} visible <img> missing alt attribute` });
+              }
+
+              // 4. Open dialogs must have accessible name and focusable content
+              const openDialogs = Array.from(document.querySelectorAll('dialog[open], [role="dialog"], [aria-modal="true"]')).filter(isVisible);
+              for (const dlg of openDialogs) {
+                const labelled = Boolean((dlg.getAttribute('aria-label') || '').trim() || (dlg.getAttribute('aria-labelledby') || '').trim());
+                if (!labelled) {
+                  issues.push({ severity: 'serious', rule: 'dialog-name', detail: 'Open dialog missing aria-label or aria-labelledby' });
+                }
+                const focusable = dlg.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+                if (!focusable) {
+                  issues.push({ severity: 'serious', rule: 'dialog-focusable', detail: 'Open dialog contains no focusable element' });
+                }
+              }
+
+              // 5. Custom radiogroups without native inputs should expose aria-checked and roving tabindex
+              for (const rg of Array.from(document.querySelectorAll('[role="radiogroup"]')).filter(isVisible)) {
+                if (rg.querySelector('input[type="radio"]')) continue;
+                const radios = Array.from(rg.querySelectorAll('[role="radio"]')).filter(isVisible);
+                const missingChecked = radios.some((r) => !r.hasAttribute('aria-checked'));
+                const hasZeroTab = radios.some((r) => r.tabIndex === 0);
+                if (radios.length > 0 && (missingChecked || !hasZeroTab)) {
+                  issues.push({
+                    severity: 'moderate',
+                    rule: 'radiogroup-keyboard',
+                    detail: 'Custom [role="radiogroup"] missing aria-checked or roving tabindex=0 (prefer native <input type="radio">)',
+                  });
+                }
+              }
+
+              // 6. Optional axe-core integration if injected on window
+              let axeViolations = 0;
+              if (typeof window.axe !== 'undefined' && typeof window.axe.run === 'function') {
+                const res = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] });
+                for (const v of (res.violations || [])) {
+                  if (v.impact === 'critical' || v.impact === 'serious') {
+                    axeViolations += 1;
+                    issues.push({
+                      severity: v.impact,
+                      rule: `axe:${v.id}`,
+                      detail: `${v.help} (${(v.nodes || []).length} node(s))`,
+                    });
+                  }
+                }
+              }
+
+              const seriousCount = issues.filter((i) => i.severity === 'critical' || i.severity === 'serious').length;
+              return { issues, serious_count: seriousCount, axe_violations: axeViolations };
+            }"""
+        )
+
+        entry = {
+            "label": label,
+            "passed": report.get("serious_count", 0) == 0,
+            "serious_count": report.get("serious_count", 0),
+            "issue_count": len(report.get("issues", [])),
+            "issues": report.get("issues", []),
+        }
+        self.a11y_checks.append(entry)
+        if fail_on_serious and not entry["passed"]:
+            details = "; ".join(
+                f"[{i['severity']}] {i['rule']}: {i['detail']}"
+                for i in entry["issues"]
+                if i.get("severity") in {"critical", "serious"}
+            )
+            raise AssertionError(f"Accessibility check {label!r} failed: {details}")
+        return entry
+
     def assert_clean(self) -> None:
         """Assert zero browser console errors, zero uncaught page errors, and zero HTTP 5xx responses."""
         problems: list[str] = []
@@ -365,6 +561,8 @@ class VibeE2EHarness:
             "console_errors": self.console_errors,
             "page_errors": self.page_errors,
             "http_5xx": self.http_5xx,
+            "stream_telemetry": self.stream_telemetry,
+            "a11y_checks": self.a11y_checks,
             "screenshots": self.screenshots,
             "video": video_info,
         }

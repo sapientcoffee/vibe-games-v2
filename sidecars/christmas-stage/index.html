@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vibe Games Christmas Stage</title>
+  <title>Vibe Games</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2 14.3,7.2 19.8,7.6 15.6,11.1 17,16.5 12,13.5 7,16.5 8.4,11.1 4.2,7.6 9.7,7.2' fill='%23fbbf24'/%3E%3Cpath d='M12 13.5L6.5 21H17.5L12 13.5Z' fill='%2322c55e'/%3E%3C/svg%3E">
   <script src="/preload.js"></script>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div class="app-shell">
-    <header class="top-bar" aria-label="Christmas Stage Controls">
+    <header class="top-bar" aria-label="Vibe Games Controls">
       <div class="top-bar-row top-bar-main">
         <div class="brand-group">
           <span class="brand-icon" aria-hidden="true">
@@ -20,13 +20,29 @@
               <rect x="10.8" y="20.5" width="2.4" height="2.2" rx="0.6" fill="#92400e"/>
             </svg>
           </span>
-          <h1 class="stage-title">Vibe Games Christmas Stage</h1>
+          <h1 class="stage-title">Vibe Games</h1>
           <span class="mode-badge mode-standby" id="mode-badge" title="Connection state">STANDBY</span>
           <div class="project-pin-wrap" id="project-pin-wrap">
-            <select id="project-select" class="project-select" aria-label="Pin to project" data-testid="project-select" title="Pin stage view to a specific project across all conversations">
-              <option value="__all__">All Projects</option>
-            </select>
-            <button type="button" class="pin-path-btn" id="btn-pin-custom" data-testid="btn-pin-custom" title="Pin to a specific folder path" aria-expanded="false">Pin Path</button>
+            <button type="button" id="btn-project-filter" class="project-filter-btn" data-testid="project-filter-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="project-filter-popover" title="Limit stage view to All Projects or specific project(s)">
+              <span class="filter-dot" aria-hidden="true"></span>
+              <span class="project-filter-label" id="project-filter-label">All Projects</span>
+              <span class="filter-caret" aria-hidden="true">&#9662;</span>
+            </button>
+            <div class="project-filter-popover" id="project-filter-popover" data-testid="project-filter-popover" role="dialog" aria-label="Filter visible projects" hidden>
+              <div class="filter-popover-header">
+                <button type="button" class="filter-mode-btn is-active" id="btn-filter-all" data-testid="btn-filter-all">All Projects</button>
+                <span class="filter-scope-summary" id="filter-scope-summary">Showing all</span>
+              </div>
+              <div class="filter-project-list" id="project-filter-list" data-testid="project-filter-list" role="group" aria-label="Specific projects"></div>
+              <form class="pin-path-bar" id="pin-path-bar">
+                <input type="text" id="pin-path-input" class="pin-path-input" data-testid="pin-path-input" placeholder="vibe-testing or /path/to/project" aria-label="Project name or folder path" autocomplete="off" spellcheck="false">
+                <div class="pin-path-actions">
+                  <button type="submit" class="pin-path-submit" data-testid="pin-path-submit" title="Show only this project">Only This</button>
+                  <button type="button" class="pin-path-add" id="btn-filter-add" data-testid="btn-filter-add" title="Add this project to the visible filter">Add</button>
+                </div>
+                <span class="pin-path-error" id="pin-path-error" hidden></span>
+              </form>
+            </div>
           </div>
           <span class="swarm-tag" id="swarm-tag" hidden></span>
         </div>
@@ -50,40 +66,47 @@
               <span class="toggle-dot" aria-hidden="true"></span>
               <span class="btn-label">Sketch</span>
             </button>
+            <button type="button" class="toggle-btn close-chat-top-btn" id="btn-close-chat-top" data-testid="btn-close-chat-top" title="Close split conversation pane" hidden>
+              <span class="btn-label">Close Chat</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <form class="pin-path-bar" id="pin-path-bar" hidden>
-        <label class="pin-path-label" for="pin-path-input">Project folder:</label>
-        <input type="text" id="pin-path-input" class="pin-path-input" data-testid="pin-path-input" placeholder="/absolute/path/to/project" autocomplete="off" spellcheck="false">
-        <button type="submit" class="pin-path-submit" data-testid="pin-path-submit">Pin</button>
-        <button type="button" class="pin-path-cancel" id="btn-pin-cancel">Cancel</button>
-        <span class="pin-path-error" id="pin-path-error" hidden></span>
-      </form>
-
-      <nav class="top-bar-row stage-pills" id="stage-pills" aria-label="Competition stages">
-        <div class="stage-pill is-active" data-stage="ideate" data-testid="stage-pill-ideate">
-          <span class="pill-idx">1</span>
-          <span class="pill-name">Ideate</span>
-        </div>
-        <div class="stage-pill" data-stage="plan" data-testid="stage-pill-plan">
-          <span class="pill-idx">2</span>
-          <span class="pill-name">Plan</span>
-        </div>
-        <div class="stage-pill" data-stage="build" data-testid="stage-pill-build">
-          <span class="pill-idx">3</span>
-          <span class="pill-name">Build</span>
-        </div>
-        <div class="stage-pill" data-stage="e2e" data-testid="stage-pill-e2e">
-          <span class="pill-idx">4</span>
-          <span class="pill-name">E2E</span>
-        </div>
-        <div class="stage-pill" data-stage="deck" data-testid="stage-pill-deck">
-          <span class="pill-idx">5</span>
-          <span class="pill-name">Deck</span>
-        </div>
-      </nav>
+      <div class="top-bar-row stage-pills-row">
+        <nav class="stage-pills" id="stage-pills" aria-label="Competition stages">
+          <div class="stage-pill is-active" data-stage="ideate" data-status="working" data-testid="stage-pill-ideate">
+            <span class="pill-idx" aria-hidden="true">1</span>
+            <span class="pill-name">Ideate</span>
+            <span class="pill-status" aria-hidden="true"></span>
+          </div>
+          <div class="stage-pill is-pending" data-stage="plan" data-status="pending" data-testid="stage-pill-plan">
+            <span class="pill-idx" aria-hidden="true">2</span>
+            <span class="pill-name">Plan</span>
+            <span class="pill-status" aria-hidden="true"></span>
+          </div>
+          <div class="stage-pill is-pending" data-stage="build" data-status="pending" data-testid="stage-pill-build">
+            <span class="pill-idx" aria-hidden="true">3</span>
+            <span class="pill-name">Build</span>
+            <span class="pill-status" aria-hidden="true"></span>
+          </div>
+          <div class="stage-pill is-pending" data-stage="e2e" data-status="pending" data-testid="stage-pill-e2e">
+            <span class="pill-idx" aria-hidden="true">4</span>
+            <span class="pill-name">Polish</span>
+            <span class="pill-status" aria-hidden="true"></span>
+          </div>
+          <div class="stage-pill is-pending" data-stage="deck" data-status="pending" data-testid="stage-pill-deck">
+            <span class="pill-idx" aria-hidden="true">5</span>
+            <span class="pill-name">Demo</span>
+            <span class="pill-status" aria-hidden="true"></span>
+          </div>
+        </nav>
+        <div class="local-servers-strip" id="local-servers-strip" data-testid="local-servers-strip" role="group" aria-label="Running local servers" hidden></div>
+        <span class="competition-ambition-pill" id="ambition-pill" data-testid="ambition-pill" aria-live="polite" hidden>L4-L5</span>
+        <span class="competition-slice-pill" id="slice-progress-pill" data-testid="slice-progress-pill" aria-live="polite" hidden>Slice 1/2</span>
+        <span class="competition-timer-pill" id="competition-timer-pill" data-testid="competition-timer-pill" aria-live="off" hidden>65:00</span>
+        <span class="stage-progress-pill" id="stage-progress" data-testid="stage-progress" aria-live="polite">0/5 done</span>
+      </div>
     </header>
 
     <main class="stage-viewport" id="stage-viewport">
@@ -108,27 +131,89 @@
           <span class="status-pill" id="drawer-status">By the Fire</span>
           <span class="stage-chip" id="drawer-stage">Stage: Ideate</span>
           <span class="project-chip" id="drawer-project" hidden></span>
+          <span class="conv-chip" id="drawer-conv" data-testid="drawer-conv" hidden></span>
         </div>
 
         <div class="drawer-activity-box">
-          <div class="activity-label">Current Activity</div>
+          <div class="activity-label" id="drawer-activity-label">Current Activity</div>
           <p class="activity-text" id="drawer-activity">Warming up by the hearth</p>
           <div class="activity-tool" id="drawer-tool" hidden></div>
           <ul class="drawer-steps" id="drawer-steps" hidden></ul>
         </div>
 
+        <div class="drawer-output-box" id="drawer-output-box" data-testid="drawer-output-box" hidden>
+          <div class="activity-label">Recent Output</div>
+          <ul class="drawer-output-list" id="drawer-output-list" data-testid="drawer-output-list"></ul>
+        </div>
+
         <div class="drawer-actions">
-          <button type="button" class="open-conv-btn" id="btn-open-conv" hidden>Open Conversation</button>
+          <button type="button" class="open-conv-btn" id="btn-open-conv" data-testid="btn-open-conv" hidden>Open Conversation</button>
+          <button type="button" class="close-conv-btn" id="btn-close-conv" data-testid="btn-close-conv" hidden>Close Split Chat</button>
+          <a class="open-server-btn" id="btn-open-server" data-testid="btn-open-server" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Local URL</a>
+          <button type="button" class="copy-server-btn" id="btn-copy-server" data-testid="btn-copy-server" hidden>Copy URL</button>
         </div>
       </aside>
     </main>
 
-    <footer class="live-ticker" aria-live="polite">
-      <span class="ticker-pulse" id="ticker-pulse" aria-hidden="true"></span>
-      <span class="ticker-stage-badge" id="ticker-stage">IDEATE</span>
-      <span class="ticker-agent" id="ticker-agent">@coordinator</span>
-      <span class="ticker-text" id="ticker-text">Warming up by the fireplace in Cocoa &amp; Code...</span>
-      <span class="ticker-time" id="ticker-time">--:--:--</span>
+    <footer class="activity-dock" id="activity-dock" data-testid="activity-dock">
+      <div
+        class="dock-resize-handle"
+        id="dock-resize-handle"
+        data-testid="dock-resize-handle"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize activity log panel"
+        aria-controls="activity-log-drawer"
+        aria-valuemin="0"
+        aria-valuemax="480"
+        aria-valuenow="148"
+        tabindex="0"
+        title="Drag up or down to resize logs (double-click to reset)"
+      >
+        <span class="dock-resize-grip" aria-hidden="true"></span>
+      </div>
+      <div class="live-ticker" id="live-ticker-bar" aria-live="polite">
+        <span class="ticker-pulse" id="ticker-pulse" aria-hidden="true"></span>
+        <span class="ticker-stage-badge" id="ticker-stage">IDEATE</span>
+        <span class="ticker-agent" id="ticker-agent">@coordinator</span>
+        <span class="ticker-text" id="ticker-text">Warming up by the fireplace in Cocoa &amp; Code...</span>
+        <span class="ticker-time" id="ticker-time">--:--:--</span>
+        <button type="button" class="log-toggle-btn" id="btn-log-toggle" data-testid="btn-log-toggle" aria-expanded="true" aria-controls="activity-log-drawer" title="Show or hide detailed activity logs">
+          <span class="log-toggle-label" id="log-toggle-label">Logs</span>
+          <span class="log-toggle-count" id="log-toggle-count">0</span>
+          <span class="log-toggle-caret" id="log-toggle-caret" aria-hidden="true">&#9662;</span>
+        </button>
+      </div>
+
+      <section class="activity-log-drawer" id="activity-log-drawer" data-testid="activity-log-drawer" aria-label="Activity Log and Completed Work">
+        <div class="log-toolbar">
+          <div class="log-tabs" role="tablist" aria-label="Log view filter">
+            <button type="button" class="log-tab is-active" id="log-tab-all" data-log-tab="all" data-testid="log-tab-all" role="tab" aria-selected="true">
+              <span>All</span>
+              <span class="log-tab-badge" id="log-count-all">0</span>
+            </button>
+            <button type="button" class="log-tab" id="log-tab-live" data-log-tab="live" data-testid="log-tab-live" role="tab" aria-selected="false">
+              <span class="log-tab-dot" aria-hidden="true"></span>
+              <span>Now</span>
+              <span class="log-tab-badge" id="log-count-live">0</span>
+            </button>
+            <button type="button" class="log-tab" id="log-tab-done" data-log-tab="done" data-testid="log-tab-done" role="tab" aria-selected="false">
+              <span class="log-tab-check" aria-hidden="true">&#10003;</span>
+              <span>Done</span>
+              <span class="log-tab-badge" id="log-count-done">0</span>
+            </button>
+          </div>
+          <div class="log-toolbar-right">
+            <span class="log-summary-meta" id="log-summary-meta" data-testid="log-summary-meta">Standby</span>
+            <button type="button" class="log-size-btn" id="btn-log-size" data-testid="btn-log-size" aria-pressed="false" title="Quick toggle between compact and tall log height (or drag top edge to resize)">Tall</button>
+          </div>
+        </div>
+
+        <div class="log-scroll-area" id="log-scroll-area">
+          <div class="log-highlights" id="log-highlights" data-testid="log-highlights" hidden></div>
+          <ul class="log-entries-list" id="log-entries-list" data-testid="log-entries-list" aria-label="Recent activity events"></ul>
+        </div>
+      </section>
     </footer>
   </div>
 
@@ -141,6 +226,7 @@
     </defs>
   </svg>
 
+  <script defer src="./conversation_bridge.js"></script>
   <script defer src="./stage.js"></script>
 </body>
 </html>

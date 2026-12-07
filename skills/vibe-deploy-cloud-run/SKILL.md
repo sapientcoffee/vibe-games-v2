@@ -121,7 +121,9 @@ Set explicit target variables and deploy from source:
 export PROJECT_ID="<your-gcp-project-id>"
 export REGION="us-central1"
 export SERVICE_NAME="<your-service-name>"
-export MODEL_ID="gemini-2.5-flash"
+export MODEL_ID="gemini-4-neon"
+export FAST_MODEL_ID="gemini-4-hydrogen"
+export THINKING_LEVEL="medium"
 export APP_VERSION="$(git rev-parse --short HEAD 2>/dev/null || echo '0.1.0')"
 
 gcloud run deploy "${SERVICE_NAME}" \
@@ -130,7 +132,7 @@ gcloud run deploy "${SERVICE_NAME}" \
   --source . \
   --allow-unauthenticated \
   --port 8080 \
-  --set-env-vars "GOOGLE_CLOUD_LOCATION=global,MODEL_ID=${MODEL_ID},APP_MODE=live,APP_VERSION=${APP_VERSION}" \
+  --set-env-vars "GOOGLE_CLOUD_LOCATION=global,MODEL_ID=${MODEL_ID},FAST_MODEL_ID=${FAST_MODEL_ID},THINKING_LEVEL=${THINKING_LEVEL},MAX_OUTPUT_TOKENS=8192,APP_MODE=live,APP_VERSION=${APP_VERSION}" \
   --set-secrets "GEMINI_API_KEY=gemini-api-key:latest"
 ```
 

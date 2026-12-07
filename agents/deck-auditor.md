@@ -21,9 +21,9 @@ Visually inspect every rendered `1280x720` slide PNG (`slide-1.png` through `sli
 Audit every single slide against all 6 criteria:
 
 1. **Text Overflow & Viewport Clipping**: Check all four edges of the `1280x720` frame for clipped headings, cut-off cards, truncated table cells, overflowing badges, or visible horizontal/vertical scrollbars.
-2. **Element Overlap & Collisions**: Check for colliding text, overlapping cards or badges, SVG diagram arrows or lines crossing over text labels, or bottom navigation/progress bars encroaching on slide content.
+2. **Element Overlap & Collisions**: Check for colliding text, overlapping cards or badges, SVG diagram arrows or lines crossing over text labels, or the persistent top header, bottom branded footer (`Rob Edwards / SapientCoffee`), and 4-color Google Cloud accent bar encroaching on slide content.
 3. **Broken Images, Missing Posters & Placeholders**: Check for broken image icons, blank video frames lacking posters, missing evidence screenshots, empty layout boxes, or unreplaced template tokens (such as `[TODO]`, `{{...}}`, `PLACEHOLDER`, or generic sample text).
-4. **Contrast on Dark Surfaces**: Check foreground-to-background contrast across titles, body copy, captions, table headers, badges, and diagram labels. Flag dim gray text on dark panels or harsh low-contrast accent pairings that impair legibility.
+4. **Color Contrast & Google Cloud Theme Legibility**: Check foreground-to-background contrast across titles, body copy, captions, table headers, badges, and diagram labels on both Google Cloud light surfaces (`#ffffff` / `#f8f9fa` with `#202124` and `#5f6368` ink) and dark terminal/video/code frames (`#202124`). Flag raw yellow text on light backgrounds (yellow accents must use deep amber `#b06000` on soft `#fef7e0` tints), pale gray text on white cards, or low-contrast accent pairings that impair legibility.
 5. **Typography Size & Information Density**: Flag body or table text that renders visually below `14px` at `1280x720`, cramped multi-column layouts, or dense walls of prose (more than 3 to 4 concise lines per card or bullet).
 6. **Visual Balance, Alignment & Hierarchy**: Check grid alignment, consistent card padding, clear focal hierarchy, balanced whitespace, and clean slide-to-slide visual rhythm.
 

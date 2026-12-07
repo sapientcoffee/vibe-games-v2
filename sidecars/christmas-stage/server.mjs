@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLocalServerMonitor } from './local_servers.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,20 +16,119 @@ const GRILL_IDLE_TIMEOUT_MS = 600000;
 const STALE_TTL_MS = 7200000;
 const MAX_POST_BODY_BYTES = 8192;
 
-const STAGES = [
-  { id: 'ideate', label: 'Ideate', index: 1 },
-  { id: 'plan', label: 'Plan', index: 2 },
-  { id: 'build', label: 'Build', index: 3 },
-  { id: 'e2e', label: 'E2E', index: 4 },
-  { id: 'deck', label: 'Deck', index: 5 },
+const STAGES_STAGE65 = [
+  { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
+  { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
+  { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
+  { id: 'e2e', label: 'Polish', deskLabel: '4. Polish & QA', index: 4 },
+  { id: 'deck', label: 'Demo', deskLabel: '5. Demo & Ship', index: 5 },
 ];
+
+const STAGES_DECK = [
+  { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
+  { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
+  { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
+  { id: 'e2e', label: 'E2E', deskLabel: '4. E2E QA', index: 4 },
+  { id: 'deck', label: 'Deck', deskLabel: '5. Deck & Ship', index: 5 },
+];
+
+const STAGES = STAGES_STAGE65;
+
+function getStagesForMode(useDeckMode) {
+  return useDeckMode ? STAGES_DECK : STAGES_STAGE65;
+}
+
+function isDeckPresentationMode({ competition, stageStatus, liveAgents, ticker }) {
+  const deckArtifacts = Array.isArray(stageStatus?.deck?.artifacts) ? stageStatus.deck.artifacts : [];
+  if (deckArtifacts.some((art) => typeof art === 'string' && /docs\/deck\b/i.test(art))) {
+    return true;
+  }
+  if (Array.isArray(liveAgents)) {
+    for (const a of liveAgents) {
+      if (!a || a.isStandby) continue;
+      const key = normalizeNameKey(a.name || a.displayName || '');
+      if (key === 'deck-auditor' || key === 'deck-builder' || key.includes('deck-')) {
+        return true;
+      }
+    }
+  }
+  const compMode = typeof competition?.mode === 'string' ? competition.mode.toLowerCase() : '';
+  if (compMode === '2h' || compMode === 'sprint') {
+    return true;
+  }
+  if (compMode === 'stage65') {
+    return false;
+  }
+  const ideateArtifacts = Array.isArray(stageStatus?.ideate?.artifacts) ? stageStatus.ideate.artifacts : [];
+  const hasDemoScript = deckArtifacts.some(
+    (art) => typeof art === 'string' && /demo_script/i.test(art),
+  );
+  if (
+    !hasDemoScript &&
+    ideateArtifacts.some((art) => typeof art === 'string' && /01_brief/i.test(art))
+  ) {
+    return true;
+  }
+  if (Array.isArray(ticker)) {
+    for (const ev of ticker.slice(0, 15)) {
+      const text = `${ev?.agent || ''} ${ev?.text || ''}`.toLowerCase();
+      if (
+        text.includes('deck-auditor') ||
+        text.includes('docs/deck/index.html') ||
+        text.includes('vibe-deck-html') ||
+        text.includes('pitch deck')
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 const VALID_STAGES = new Set(STAGES.map((s) => s.id));
 const VALID_ROLES = new Set(['coordinator', 'worker', 'subagent', 'agent']);
 const VALID_STATUSES = new Set(['working', 'grilling', 'idle', 'done']);
-const VALID_KINDS = new Set(['tool', 'board', 'subagent', 'swarm', 'grill', 'stop']);
+const VALID_KINDS = new Set(['tool', 'board', 'subagent', 'swarm', 'grill', 'stop', 'done']);
 
-const STANDBY_ROSTER = [
+const STANDBY_ROSTER_STAGE65 = [
+  {
+    name: 'coordinator',
+    displayName: '@coordinator',
+    role: 'coordinator',
+    stage: 'ideate',
+    activity: 'Sipping peppermint mocha',
+  },
+  {
+    name: 'cuj-researcher',
+    displayName: 'cuj-researcher',
+    role: 'subagent',
+    stage: 'ideate',
+    activity: 'Checking alberta.ca citations',
+  },
+  {
+    name: 'agent-architect',
+    displayName: 'agent-architect',
+    role: 'subagent',
+    stage: 'plan',
+    activity: 'Sketching Zod schemas over cocoa',
+  },
+  {
+    name: 'ui-auditor',
+    displayName: 'ui-auditor',
+    role: 'subagent',
+    stage: 'e2e',
+    activity: 'Calibrating Alberta blue contrast',
+  },
+  {
+    name: 'e2e-verifier',
+    displayName: 'e2e-verifier',
+    role: 'subagent',
+    stage: 'deck',
+    activity: 'Rehearsing 6-min stage demo',
+  },
+];
+
+const STANDBY_ROSTER_DECK = [
   {
     name: 'coordinator',
     displayName: '@coordinator',
@@ -51,6 +151,13 @@ const STANDBY_ROSTER = [
     activity: 'Warming hands by the hearth',
   },
   {
+    name: 'ui-auditor',
+    displayName: 'ui-auditor',
+    role: 'subagent',
+    stage: 'e2e',
+    activity: 'Calibrating Alberta blue contrast',
+  },
+  {
     name: 'e2e-verifier',
     displayName: 'e2e-verifier',
     role: 'subagent',
@@ -66,7 +173,35 @@ const STANDBY_ROSTER = [
   },
 ];
 
-const PRELOAD_SHIM = 'window.sidecar = window.sidecar || null;\n';
+const STANDBY_ROSTER = STANDBY_ROSTER_STAGE65;
+
+function getStandbyRoster(useDeckMode) {
+  return useDeckMode ? STANDBY_ROSTER_DECK : STANDBY_ROSTER_STAGE65;
+}
+
+const PRELOAD_SHIM = `(() => {
+  if (window.sidecar) return;
+  const embedded = Boolean(window.parent && window.parent !== window && typeof window.parent.postMessage === 'function');
+  if (!embedded) {
+    window.sidecar = null;
+    return;
+  }
+  window.sidecar = {
+    ui: {
+      toggleConversation(conversationId, options) {
+        if (!conversationId) return;
+        const payload = options && typeof options === 'object'
+          ? { conversationId, ...options }
+          : { conversationId };
+        window.parent.postMessage({ type: 'toggle-conversation', payload }, '*');
+      },
+      closeConversation() {
+        window.parent.postMessage({ type: 'close-conversation' }, '*');
+      },
+    },
+  };
+})();
+`;
 
 function parsePortValue(raw) {
   if (raw === undefined || raw === null || raw === '') return null;
@@ -147,15 +282,15 @@ function resolveCliProject(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--project' && i + 1 < argv.length) {
-      const candidate = resolveCanonicalProjectRoot(argv[i + 1]);
+      const candidate = normalizeFilterEntry(argv[i + 1]);
       if (candidate) return candidate;
     } else if (arg.startsWith('--project=')) {
-      const candidate = resolveCanonicalProjectRoot(arg.slice('--project='.length));
+      const candidate = normalizeFilterEntry(arg.slice('--project='.length));
       if (candidate) return candidate;
     }
   }
   if (process.env.VIBE_STAGE_PROJECT && process.env.VIBE_STAGE_PROJECT.trim()) {
-    return resolveCanonicalProjectRoot(process.env.VIBE_STAGE_PROJECT);
+    return normalizeFilterEntry(process.env.VIBE_STAGE_PROJECT);
   }
   return '';
 }
@@ -193,6 +328,7 @@ function normalizeRole(role, name) {
   if (
     key === 'cuj-researcher' ||
     key === 'agent-architect' ||
+    key === 'ui-auditor' ||
     key === 'e2e-verifier' ||
     key === 'deck-auditor'
   ) {
@@ -217,7 +353,12 @@ function inferStageFromText(text) {
     lower.includes('capture_deck') ||
     lower.includes('github pages') ||
     lower.includes('gh-pages') ||
-    lower.includes('pitch deck')
+    lower.includes('pitch deck') ||
+    lower.includes('demo_script') ||
+    lower.includes('stage-demo') ||
+    lower.includes('demo hardening') ||
+    lower.includes('6-min cue card') ||
+    lower.includes('6-minute')
   ) {
     return 'deck';
   }
@@ -225,6 +366,9 @@ function inferStageFromText(text) {
     lower.includes('vibe-e2e') ||
     lower.includes('vibe_browser') ||
     lower.includes('e2e-verifier') ||
+    lower.includes('ui-auditor') ||
+    lower.includes('ui-polish') ||
+    lower.includes('capture_ui_audit') ||
     lower.includes('playwright') ||
     lower.includes('agents-cli eval') ||
     lower.includes('eval run') ||
@@ -241,6 +385,9 @@ function inferStageFromText(text) {
     lower.includes('/plan') ||
     lower.includes('agent-architect') ||
     lower.includes('03_spec') ||
+    lower.includes('03b_design') ||
+    lower.includes('docs/spec.md') ||
+    lower.includes('docs/design.md') ||
     lower.includes('04_slices') ||
     lower.includes('03_prd') ||
     lower.includes('05_plan')
@@ -260,6 +407,7 @@ function inferStageFromText(text) {
     lower.includes('frontend') ||
     lower.includes('backend') ||
     lower.includes('sidecar') ||
+    lower.includes('alberta-civic') ||
     lower.includes('vibe-ui-m3') ||
     lower.includes('vibe-adk-agent') ||
     lower.includes('vibe-voice-live') ||
@@ -278,6 +426,12 @@ function inferStageFromName(name) {
   if (!key) return null;
   if (key.includes('cuj') || key.includes('brief') || key.includes('research')) return 'ideate';
   if (key.includes('arch') || key.includes('spec') || key.includes('plan')) return 'plan';
+  if (key.includes('stage-demo') || key.includes('demo-verif') || key.includes('demo-coach')) {
+    return 'deck';
+  }
+  if (key.includes('ui-audit') || key.includes('ui-polish') || key.includes('polish')) {
+    return 'e2e';
+  }
   if (key.includes('e2e') || key.includes('verif') || key.includes('test') || key.includes('qa')) {
     return 'e2e';
   }
@@ -400,39 +554,226 @@ function collectTelemetryDirs() {
   return unique;
 }
 
-function readPersistedPin() {
+const NAME_FILTER_PREFIX = 'name:';
+let inMemoryProjectFilter = null;
+
+function isNameFilterToken(value) {
+  return typeof value === 'string' && value.startsWith(NAME_FILTER_PREFIX) && value.length > NAME_FILTER_PREFIX.length;
+}
+
+function getFilterEntryName(entry) {
+  if (typeof entry !== 'string' || !entry.trim()) return '';
+  if (isNameFilterToken(entry)) {
+    return entry.slice(NAME_FILTER_PREFIX.length).trim();
+  }
+  return path.basename(entry) || entry;
+}
+
+function normalizeFilterEntry(rawValue, knownProjects = []) {
+  if (typeof rawValue !== 'string') return '';
+  const trimmed = rawValue.trim();
+  if (!trimmed || trimmed === '__all__') return '';
+
+  if (isNameFilterToken(trimmed)) {
+    const rawName = trimmed.slice(NAME_FILTER_PREFIX.length).trim();
+    if (!rawName) return '';
+    const lowerName = rawName.toLowerCase();
+    const matchedKnown = knownProjects.find(
+      (p) => typeof p?.name === 'string' && p.name.toLowerCase() === lowerName,
+    );
+    if (matchedKnown && matchedKnown.path) return matchedKnown.path;
+    return `${NAME_FILTER_PREFIX}${rawName}`;
+  }
+
+  if (path.isAbsolute(trimmed)) {
+    return resolveCanonicalProjectRoot(trimmed);
+  }
+
+  // Treat non-absolute value as a project name (e.g. "vibe-testing")
+  const lowerName = trimmed.toLowerCase();
+  const matchedKnown = knownProjects.find(
+    (p) => typeof p?.name === 'string' && p.name.toLowerCase() === lowerName,
+  );
+  if (matchedKnown && matchedKnown.path) {
+    return matchedKnown.path;
+  }
+
+  // Check sibling folders of known projects or ~/workspace/<name> so artifact tracking works immediately
+  const candidateDirs = [];
+  for (const proj of knownProjects) {
+    if (proj && typeof proj.path === 'string' && proj.path.startsWith('/')) {
+      candidateDirs.push(path.join(path.dirname(proj.path), trimmed));
+    }
+  }
+  candidateDirs.push(path.join(os.homedir(), 'workspace', trimmed));
+  candidateDirs.push(path.join(os.homedir(), 'projects', trimmed));
+
+  for (const candidate of candidateDirs) {
+    try {
+      if (fs.statSync(candidate).isDirectory()) {
+        return resolveCanonicalProjectRoot(candidate);
+      }
+    } catch {
+      // Ignore missing candidate directory
+    }
+  }
+
+  return `${NAME_FILTER_PREFIX}${trimmed}`;
+}
+
+function normalizeFilterList(rawList, knownProjects = []) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const norm = normalizeFilterEntry(item, knownProjects);
+    if (!norm) continue;
+    const key = norm.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+function matchesProjectFilter(candidateRoot, filterMode, selectedProjects) {
+  if (filterMode !== 'selected') return true;
+  if (!Array.isArray(selectedProjects) || selectedProjects.length === 0) return false;
+  if (typeof candidateRoot !== 'string' || !candidateRoot.trim()) return false;
+
+  const canonical = resolveCanonicalProjectRoot(candidateRoot);
+  if (!canonical) return false;
+  const candidateName = (path.basename(canonical) || '').toLowerCase();
+
+  for (const target of selectedProjects) {
+    if (!target) continue;
+    if (isNameFilterToken(target)) {
+      const targetName = target.slice(NAME_FILTER_PREFIX.length).trim().toLowerCase();
+      if (targetName && candidateName === targetName) return true;
+    } else if (canonical === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readPersistedFilter() {
   const dirs = collectTelemetryDirs();
-  let bestPin = '';
+  let bestFilter = null;
   let bestMtime = -1;
 
   for (const dir of dirs) {
+    // 1. Prefer project_filter.json (supports both 'all' and multi-project 'selected')
+    let foundModernFilter = false;
+    const filterPath = path.join(dir, 'project_filter.json');
+    try {
+      const stat = fs.statSync(filterPath);
+      if (stat.isFile()) {
+        foundModernFilter = true;
+        if (stat.mtimeMs >= bestMtime) {
+          const parsed = JSON.parse(fs.readFileSync(filterPath, 'utf8'));
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const mode = parsed.mode === 'selected' ? 'selected' : 'all';
+            const projects = Array.isArray(parsed.projects)
+              ? parsed.projects
+                  .map((p) =>
+                    typeof p === 'string' && p.trim()
+                      ? path.isAbsolute(p.trim())
+                        ? resolveCanonicalProjectRoot(p.trim())
+                        : isNameFilterToken(p.trim())
+                          ? p.trim()
+                          : `${NAME_FILTER_PREFIX}${p.trim()}`
+                      : '',
+                  )
+                  .filter(Boolean)
+              : [];
+            bestMtime = stat.mtimeMs;
+            bestFilter = { mode, projects, mtimeMs: stat.mtimeMs };
+          }
+        }
+      }
+    } catch {
+      // Missing or unreadable filter file is non-fatal
+    }
+
+    if (foundModernFilter) continue;
+
+    // 2. Backward-compatible fallback to legacy pinned_project.json (only when project_filter.json is absent)
     const pinPath = path.join(dir, 'pinned_project.json');
     try {
       const stat = fs.statSync(pinPath);
-      if (!stat.isFile()) continue;
-      const parsed = JSON.parse(fs.readFileSync(pinPath, 'utf8'));
-      if (parsed && typeof parsed === 'object' && stat.mtimeMs >= bestMtime) {
-        bestMtime = stat.mtimeMs;
-        bestPin =
-          typeof parsed.projectRoot === 'string' && parsed.projectRoot.trim()
-            ? resolveCanonicalProjectRoot(parsed.projectRoot)
-            : '';
+      if (stat.isFile() && stat.mtimeMs > bestMtime) {
+        const parsed = JSON.parse(fs.readFileSync(pinPath, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const rawPin = typeof parsed.projectRoot === 'string' ? parsed.projectRoot.trim() : '';
+          bestMtime = stat.mtimeMs;
+          if (rawPin) {
+            const norm = path.isAbsolute(rawPin)
+              ? resolveCanonicalProjectRoot(rawPin)
+              : isNameFilterToken(rawPin)
+                ? rawPin
+                : `${NAME_FILTER_PREFIX}${rawPin}`;
+            bestFilter = { mode: 'selected', projects: norm ? [norm] : [], mtimeMs: stat.mtimeMs };
+          } else {
+            bestFilter = { mode: 'all', projects: [], mtimeMs: stat.mtimeMs };
+          }
+        }
       }
     } catch {
       // Missing or unreadable pin file is non-fatal
     }
   }
 
-  return bestPin;
+  if (inMemoryProjectFilter && (!bestFilter || inMemoryProjectFilter.mtimeMs >= bestMtime)) {
+    return {
+      mode: inMemoryProjectFilter.mode,
+      projects: [...inMemoryProjectFilter.projects],
+    };
+  }
+
+  if (!bestFilter) return null;
+  return {
+    mode: bestFilter.mode,
+    projects: bestFilter.projects,
+  };
 }
 
-function writePersistedPin(projectRoot) {
-  const canonical = projectRoot ? resolveCanonicalProjectRoot(projectRoot) : '';
-  const payload =
+function writePersistedFilter({ mode, projects }) {
+  const normalizedMode = mode === 'selected' ? 'selected' : 'all';
+  const normalizedProjects =
+    normalizedMode === 'selected' ? normalizeFilterList(projects) : [];
+  const nowMs = Date.now();
+  const updatedAt = new Date(nowMs).toISOString();
+
+  // Always cache in memory so filter works immediately even in read-only/sandboxed dirs
+  inMemoryProjectFilter = {
+    mode: normalizedMode,
+    projects: [...normalizedProjects],
+    mtimeMs: nowMs,
+  };
+
+  const filterPayload =
     JSON.stringify(
       {
-        projectRoot: canonical || null,
-        updatedAt: new Date().toISOString(),
+        mode: normalizedMode,
+        projects: normalizedProjects,
+        updatedAt,
+      },
+      null,
+      2,
+    ) + '\n';
+
+  const singlePin =
+    normalizedMode === 'selected' && normalizedProjects.length === 1
+      ? normalizedProjects[0]
+      : null;
+
+  const pinPayload =
+    JSON.stringify(
+      {
+        projectRoot: singlePin,
+        updatedAt,
       },
       null,
       2,
@@ -441,7 +782,6 @@ function writePersistedPin(projectRoot) {
   const dirs = collectTelemetryDirs();
   let wroteAny = false;
   for (const dir of dirs) {
-    // Only write to primary/canonical state dirs or already-existing telemetry dirs
     const isPrimary =
       (process.env.VIBE_STAGE_STATE_DIR &&
         path.resolve(process.env.VIBE_STAGE_STATE_DIR) === dir) ||
@@ -454,16 +794,43 @@ function writePersistedPin(projectRoot) {
 
     try {
       fs.mkdirSync(dir, { recursive: true });
+      const filterPath = path.join(dir, 'project_filter.json');
+      const tmpFilter = `${filterPath}.${process.pid}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+      fs.writeFileSync(tmpFilter, filterPayload, 'utf8');
+      fs.renameSync(tmpFilter, filterPath);
+
       const pinPath = path.join(dir, 'pinned_project.json');
-      const tmpPath = `${pinPath}.${process.pid}.${Math.random().toString(36).slice(2, 7)}.tmp`;
-      fs.writeFileSync(tmpPath, payload, 'utf8');
-      fs.renameSync(tmpPath, pinPath);
+      const tmpPin = `${pinPath}.${process.pid}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+      fs.writeFileSync(tmpPin, pinPayload, 'utf8');
+      fs.renameSync(tmpPin, pinPath);
+
       wroteAny = true;
     } catch {
       // Ignore unwritable candidate directory
     }
   }
-  return { ok: wroteAny, pinnedProject: canonical || null };
+
+  return {
+    ok: true,
+    persisted: wroteAny,
+    filterMode: normalizedMode,
+    selectedProjects: normalizedProjects,
+    pinnedProject: singlePin,
+  };
+}
+
+function readPersistedPin() {
+  const filter = readPersistedFilter();
+  if (!filter || filter.mode !== 'selected' || filter.projects.length === 0) return '';
+  return filter.projects[0];
+}
+
+function writePersistedPin(projectRoot) {
+  const norm = projectRoot ? normalizeFilterEntry(projectRoot) : '';
+  return writePersistedFilter({
+    mode: norm ? 'selected' : 'all',
+    projects: norm ? [norm] : [],
+  });
 }
 
 function loadTelemetryFromDir(dirPath) {
@@ -501,14 +868,14 @@ function loadTelemetryFromDir(dirPath) {
     // Missing agents/ directory is non-fatal
   }
 
-  // 2. Read last 100 lines of <stateDir>/events.jsonl (enough to filter per project cleanly)
+  // 2. Read last 160 lines of <stateDir>/events.jsonl (enough to filter per project cleanly)
   const eventsPath = path.join(dirPath, 'events.jsonl');
   try {
     const stat = fs.statSync(eventsPath);
     if (stat.isFile()) {
       const raw = fs.readFileSync(eventsPath, 'utf8');
       const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
-      const tail = lines.slice(-100);
+      const tail = lines.slice(-160);
       for (const line of tail) {
         try {
           const ev = JSON.parse(line);
@@ -599,7 +966,7 @@ function readMergedTelemetryState() {
     }
 
     for (const ev of loaded.recentEvents) {
-      const dedupeKey = `${ev.ts || ''}|${ev.convId || ''}|${ev.agent || ''}|${ev.text || ''}`;
+      const dedupeKey = `${ev.ts || ''}|${ev.convId || ''}|${ev.agent || ''}|${ev.kind || ''}|${ev.detail || ev.text || ''}`;
       if (!eventMap.has(dedupeKey)) {
         eventMap.set(dedupeKey, ev);
       }
@@ -723,11 +1090,18 @@ function inferProjectFromSwarmDir(convDir, convId, membersData, convToProject) {
   return '';
 }
 
-function discoverProjectSwarms({ requestedConv, effectiveProject, convToProject, nowMs }) {
+function discoverProjectSwarms({
+  requestedConv,
+  filterMode,
+  selectedProjects,
+  convToProject,
+  nowMs,
+}) {
   const brainRoots = collectBrainRoots();
   const matched = [];
   let preferredByConv = null;
   let newestUnpinned = null;
+  const isFiltered = filterMode === 'selected';
 
   for (const brainRoot of brainRoots) {
     let entries;
@@ -809,9 +1183,13 @@ function discoverProjectSwarms({ requestedConv, effectiveProject, convToProject,
         boardPath,
       };
 
-      if (effectiveProject) {
-        // Strict project filter: only include swarms belonging to the pinned project!
-        if (swarmProject && swarmProject === effectiveProject && (isFresh || matchesConv)) {
+      if (isFiltered) {
+        // Strict project filter: only include swarms belonging to the selected project(s)!
+        if (
+          swarmProject &&
+          matchesProjectFilter(swarmProject, filterMode, selectedProjects) &&
+          (isFresh || matchesConv)
+        ) {
           matched.push(candidate);
         }
       } else {
@@ -829,7 +1207,7 @@ function discoverProjectSwarms({ requestedConv, effectiveProject, convToProject,
   }
 
   let chosenList = [];
-  if (effectiveProject) {
+  if (isFiltered) {
     matched.sort((a, b) => b.mtimeMs - a.mtimeMs);
     chosenList = matched.slice(0, 4);
   } else {
@@ -938,17 +1316,26 @@ function inspectProjectStages(projectRoot, liveAgents) {
     if (hasBrief) artifacts.ideate.push('docs/01_BRIEF.md');
     if (hasCuj) artifacts.ideate.push('docs/02_CUJ.md');
 
-    // 2. Plan artifacts
+    // 2. Plan artifacts (supports both stage65 lean SPEC/DESIGN and 2h/sprint OKF docs)
+    const hasStageSpec = fileHasContent(path.join(projectRoot, 'docs', 'SPEC.md'));
+    const hasStageDesign = fileHasContent(path.join(projectRoot, 'docs', 'DESIGN.md'));
     const hasSpec =
       fileHasContent(path.join(projectRoot, 'docs', '03_SPEC.md')) ||
       fileHasContent(path.join(projectRoot, 'docs', '03_PRD.md'));
     const hasSlices =
       fileHasContent(path.join(projectRoot, 'docs', '04_SLICES.md')) ||
       fileHasContent(path.join(projectRoot, 'docs', '05_PLAN.md'));
-    if (fileHasContent(path.join(projectRoot, 'docs', '03_SPEC.md'))) {
+    if (hasStageSpec) {
+      artifacts.plan.push('docs/SPEC.md');
+    } else if (fileHasContent(path.join(projectRoot, 'docs', '03_SPEC.md'))) {
       artifacts.plan.push('docs/03_SPEC.md');
     } else if (fileHasContent(path.join(projectRoot, 'docs', '03_PRD.md'))) {
       artifacts.plan.push('docs/03_PRD.md');
+    }
+    if (hasStageDesign) {
+      artifacts.plan.push('docs/DESIGN.md');
+    } else if (fileHasContent(path.join(projectRoot, 'docs', '03B_DESIGN.md'))) {
+      artifacts.plan.push('docs/03B_DESIGN.md');
     }
     if (fileHasContent(path.join(projectRoot, 'docs', '04_SLICES.md'))) {
       artifacts.plan.push('docs/04_SLICES.md');
@@ -960,13 +1347,17 @@ function inspectProjectStages(projectRoot, liveAgents) {
     const hasFrontend = listMatchingFiles(path.join(projectRoot, 'frontend')).length > 0;
     const hasBackend = listMatchingFiles(path.join(projectRoot, 'backend')).length > 0;
     const hasSrc = listMatchingFiles(path.join(projectRoot, 'src')).length > 0;
+    const hasAppDir = listMatchingFiles(path.join(projectRoot, 'app')).length > 0;
     const hasFrontendDist = listMatchingFiles(path.join(projectRoot, 'frontend', 'dist')).length > 0;
+    const hasNextBuild = fileHasContent(path.join(projectRoot, '.next', 'BUILD_ID'), 1);
     if (hasFrontend) artifacts.build.push('frontend/');
     if (hasBackend) artifacts.build.push('backend/');
     if (!hasFrontend && !hasBackend && hasSrc) artifacts.build.push('src/');
+    if (!hasFrontend && !hasBackend && !hasSrc && hasAppDir) artifacts.build.push('app/');
     if (hasFrontendDist) artifacts.build.push('frontend/dist/');
+    if (hasNextBuild) artifacts.build.push('.next/');
 
-    // 4. E2E artifacts
+    // 4. Polish / E2E QA artifacts
     const hasWalkthrough = fileHasContent(path.join(projectRoot, 'docs', '05_WALKTHROUGH.md'));
     const evidenceFiles = listMatchingFiles(
       path.join(projectRoot, 'docs', 'evidence'),
@@ -977,12 +1368,14 @@ function inspectProjectStages(projectRoot, liveAgents) {
       artifacts.e2e.push(`docs/evidence/ (${evidenceFiles.length} media)`);
     }
 
-    // 5. Deck artifacts
+    // 5. Demo & Ship (stage65) OR Deck & Ship (2h / sprint / post-show) artifacts
+    const hasDemoScript = fileHasContent(path.join(projectRoot, 'docs', 'DEMO_SCRIPT.md'));
     const hasDeckHtml = fileHasContent(path.join(projectRoot, 'docs', 'deck', 'index.html'));
     const deckPngs = listMatchingFiles(
       path.join(projectRoot, 'docs', 'deck', 'assets'),
       (d) => d.isFile() && /\.png$/i.test(d.name),
     );
+    if (hasDemoScript) artifacts.deck.push('docs/DEMO_SCRIPT.md');
     if (hasDeckHtml) artifacts.deck.push('docs/deck/index.html');
     if (deckPngs.length > 0) {
       artifacts.deck.push(`docs/deck/assets/ (${deckPngs.length} slides)`);
@@ -994,15 +1387,26 @@ function inspectProjectStages(projectRoot, liveAgents) {
     const hasAnyE2E = artifacts.e2e.length > 0;
     const hasAnyDeck = artifacts.deck.length > 0;
 
-    deckDone = hasDeckHtml;
-    e2eDone = (hasWalkthrough && evidenceFiles.length > 0) || (hasWalkthrough && deckDone);
+    deckDone = hasDeckHtml || hasDemoScript;
+    e2eDone =
+      (hasWalkthrough && evidenceFiles.length > 0) ||
+      (hasWalkthrough && hasDeckHtml) ||
+      hasDemoScript;
     buildDone =
       hasAnyBuild &&
       (e2eDone ||
         deckDone ||
-        (hasFrontendDist && workingCounts.build === 0 && (hasAnyE2E || hasAnyDeck)));
-    planDone = (hasSpec && hasSlices) || (hasAnyPlan && (e2eDone || deckDone));
-    ideateDone = (hasBrief && hasCuj) || (hasBrief && (hasAnyPlan || hasAnyBuild));
+        ((hasFrontendDist || hasNextBuild) &&
+          workingCounts.build === 0 &&
+          (hasAnyE2E || hasAnyDeck)));
+    planDone =
+      (hasSpec && hasSlices) ||
+      (hasStageSpec && hasStageDesign) ||
+      (hasAnyPlan && (e2eDone || deckDone));
+    ideateDone =
+      (hasBrief && hasCuj) ||
+      (hasBrief && (hasAnyPlan || hasAnyBuild)) ||
+      (hasStageSpec && (hasStageDesign || hasAnyBuild));
   }
 
   const doneByStage = {
@@ -1063,17 +1467,100 @@ function inspectProjectStages(projectRoot, liveAgents) {
     };
   }
 
+  // Extract optional competition metadata (.vibe-stage.json or inferred slice count from docs/04_SLICES.md)
+  let competition = null;
+  if (
+    explicitStageData &&
+    explicitStageData.competition &&
+    typeof explicitStageData.competition === 'object' &&
+    !Array.isArray(explicitStageData.competition)
+  ) {
+    const rawComp = explicitStageData.competition;
+    const compMode = typeof rawComp.mode === 'string' ? sanitizeText(rawComp.mode, 16) : 'stage65';
+    const defaultMins = compMode === 'stage65' ? 65 : compMode === 'sprint' ? 30 : 120;
+    const defaultFreeze = compMode === 'stage65' ? 50 : compMode === 'sprint' ? 20 : 80;
+    competition = {
+      appName: typeof rawComp.appName === 'string' ? sanitizeText(rawComp.appName, 48) : '',
+      mode: compMode,
+      startedAt: typeof rawComp.startedAt === 'string' ? rawComp.startedAt : '',
+      durationMinutes: Number(rawComp.durationMinutes) > 0 ? Number(rawComp.durationMinutes) : defaultMins,
+      freezeAtMinute: Number(rawComp.freezeAtMinute) > 0 ? Number(rawComp.freezeAtMinute) : defaultFreeze,
+      architecture: typeof rawComp.architecture === 'string' ? sanitizeText(rawComp.architecture, 24) : '',
+      modelId: typeof rawComp.modelId === 'string' ? sanitizeText(rawComp.modelId, 40) : '',
+      ambitionTarget: typeof rawComp.ambitionTarget === 'string' ? sanitizeText(rawComp.ambitionTarget, 24) : '',
+      stageGroup: typeof rawComp.stageGroup === 'string' ? sanitizeText(rawComp.stageGroup, 32) : '',
+      currentSlice: Number.isFinite(Number(rawComp.currentSlice)) ? Number(rawComp.currentSlice) : 0,
+      completedSlices: Number.isFinite(Number(rawComp.completedSlices)) ? Number(rawComp.completedSlices) : 0,
+      totalSlices: Number.isFinite(Number(rawComp.totalSlices)) ? Number(rawComp.totalSlices) : 0,
+      previewUrl: typeof rawComp.previewUrl === 'string' ? sanitizeText(rawComp.previewUrl, 80) : '',
+      previewStatus: typeof rawComp.previewStatus === 'string' ? sanitizeText(rawComp.previewStatus, 24) : '',
+    };
+  } else if (hasProjectDir) {
+    const slicesFile = path.join(projectRoot, 'docs', '04_SLICES.md');
+    if (fileHasContent(slicesFile)) {
+      try {
+        const text = fs.readFileSync(slicesFile, 'utf8');
+        const matches = text.match(/^#{2,3}\s+Slice\s+[1-9]\b/gim);
+        if (matches && matches.length >= 2) {
+          competition = {
+            appName: path.basename(projectRoot),
+            mode: matches.length > 2 ? '2h' : 'sprint',
+            startedAt: '',
+            durationMinutes: matches.length > 2 ? 120 : 30,
+            freezeAtMinute: matches.length > 2 ? 80 : 20,
+            architecture: '',
+            modelId: '',
+            currentSlice: 0,
+            completedSlices: 0,
+            totalSlices: Math.min(5, matches.length),
+            previewUrl: '',
+            previewStatus: '',
+          };
+        }
+      } catch {
+        // Optional slice inference
+      }
+    }
+  }
+
   return {
     hasProjectDir,
     explicitCurrentStage: normalizeStage(explicitStageData?.currentStage),
     stageStatus,
+    competition,
   };
 }
 
-function buildKnownProjects(telemetry, serverDefaultProject, persistedPin, nowMs) {
+function buildKnownProjects(telemetry, serverDefaultProject, persistedFilter, nowMs) {
   const byPath = new Map();
 
   function ensureProject(rawPath) {
+    if (typeof rawPath !== 'string' || !rawPath.trim()) return null;
+    if (isNameFilterToken(rawPath.trim())) {
+      const token = rawPath.trim();
+      const name = getFilterEntryName(token);
+      if (!name) return null;
+      // Skip synthetic name token if a real directory with that basename is already known
+      for (const existing of byPath.values()) {
+        if (existing.name.toLowerCase() === name.toLowerCase()) {
+          return existing;
+        }
+      }
+      let rec = byPath.get(token);
+      if (!rec) {
+        rec = {
+          path: token,
+          name,
+          lastSeenMs: 0,
+          activeCount: 0,
+          _convs: new Set(),
+          exists: false,
+        };
+        byPath.set(token, rec);
+      }
+      return rec;
+    }
+
     const canonical = resolveCanonicalProjectRoot(rawPath);
     if (!canonical) return null;
     let rec = byPath.get(canonical);
@@ -1096,9 +1583,6 @@ function buildKnownProjects(telemetry, serverDefaultProject, persistedPin, nowMs
     }
     return rec;
   }
-
-  if (serverDefaultProject) ensureProject(serverDefaultProject);
-  if (persistedPin) ensureProject(persistedPin);
 
   if (telemetry && telemetry.agents && typeof telemetry.agents === 'object') {
     const entries = Array.isArray(telemetry.agents)
@@ -1142,6 +1626,13 @@ function buildKnownProjects(telemetry, serverDefaultProject, persistedPin, nowMs
     }
   }
 
+  if (serverDefaultProject) ensureProject(serverDefaultProject);
+  if (persistedFilter && Array.isArray(persistedFilter.projects)) {
+    for (const p of persistedFilter.projects) {
+      ensureProject(p);
+    }
+  }
+
   return Array.from(byPath.values())
     .map(({ _convs, ...rest }) => ({
       ...rest,
@@ -1154,13 +1645,74 @@ function buildKnownProjects(telemetry, serverDefaultProject, persistedPin, nowMs
     });
 }
 
-function buildStateResponse({ requestedConv, requestedProject, serverDefaultProject }) {
+function resolveEffectiveFilter({
+  requestedConv,
+  requestedProject,
+  requestedProjects,
+  requestedFilter,
+  persistedFilter,
+  serverDefaultProject,
+  convToProject,
+  projects,
+}) {
+  let filterMode = 'all';
+  let selectedProjects = [];
+  let pinSource = 'all';
+
+  if (requestedFilter === 'all' || requestedProject === '__all__') {
+    filterMode = 'all';
+    selectedProjects = [];
+    pinSource = 'all';
+  } else if (Array.isArray(requestedProjects) && requestedProjects.length > 0) {
+    filterMode = 'selected';
+    selectedProjects = normalizeFilterList(requestedProjects, projects);
+    pinSource = 'query';
+  } else if (requestedProject) {
+    const norm = normalizeFilterEntry(requestedProject, projects);
+    if (norm) {
+      filterMode = 'selected';
+      selectedProjects = [norm];
+      pinSource = 'query';
+    }
+  } else if (persistedFilter) {
+    if (persistedFilter.mode === 'selected') {
+      filterMode = 'selected';
+      selectedProjects = normalizeFilterList(persistedFilter.projects, projects);
+      pinSource = 'pinned';
+    } else {
+      filterMode = 'all';
+      selectedProjects = [];
+      pinSource = 'all';
+    }
+  } else if (serverDefaultProject) {
+    const norm = normalizeFilterEntry(serverDefaultProject, projects);
+    if (norm) {
+      filterMode = 'selected';
+      selectedProjects = [norm];
+      pinSource = 'cli';
+    }
+  } else if (requestedConv && convToProject.has(requestedConv)) {
+    filterMode = 'selected';
+    selectedProjects = [convToProject.get(requestedConv)];
+    pinSource = 'auto';
+  }
+
+  return { filterMode, selectedProjects, pinSource };
+}
+
+function buildStateResponse({
+  requestedConv,
+  requestedProject,
+  requestedProjects,
+  requestedFilter,
+  serverDefaultProject,
+}) {
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
   const telemetry = readMergedTelemetryState();
-  const persistedPin = readPersistedPin();
-  const projects = buildKnownProjects(telemetry, serverDefaultProject, persistedPin, nowMs);
+  const persistedFilter = readPersistedFilter();
+  const projects = buildKnownProjects(telemetry, serverDefaultProject, persistedFilter, nowMs);
 
   // Build convId -> projectRoot lookup from all telemetry entries
   const convToProject = new Map();
@@ -1181,53 +1733,80 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
     }
   }
 
-  // Resolve effective project pinning
-  let effectiveProject = '';
-  let pinSource = 'all';
+  // Resolve effective project visibility filter (all vs specific project(s))
+  const { filterMode, selectedProjects, pinSource } = resolveEffectiveFilter({
+    requestedConv,
+    requestedProject,
+    requestedProjects,
+    requestedFilter,
+    persistedFilter,
+    serverDefaultProject,
+    convToProject,
+    projects,
+  });
 
-  if (requestedProject === '__all__') {
-    effectiveProject = '';
-    pinSource = 'all';
-  } else if (requestedProject) {
-    effectiveProject = resolveCanonicalProjectRoot(requestedProject);
-    pinSource = 'query';
-  } else if (persistedPin) {
-    effectiveProject = persistedPin;
-    pinSource = 'pinned';
-  } else if (serverDefaultProject) {
-    effectiveProject = serverDefaultProject;
-    pinSource = 'cli';
-  } else if (requestedConv && convToProject.has(requestedConv)) {
-    effectiveProject = convToProject.get(requestedConv);
-    pinSource = 'auto';
-  }
-
-  // Ensure the pinned project appears in the projects list even before hooks fire in it
-  if (effectiveProject && !projects.some((p) => p.path === effectiveProject)) {
-    let exists = false;
-    try {
-      exists = fs.statSync(effectiveProject).isDirectory();
-    } catch {
-      exists = false;
-    }
-    projects.unshift({
-      path: effectiveProject,
-      name: path.basename(effectiveProject) || effectiveProject,
-      lastSeenMs: 0,
-      activeCount: 0,
-      conversationCount: 0,
-      exists,
+  // Ensure every selected project appears in the projects list even before hooks fire in it
+  for (const sel of selectedProjects) {
+    const alreadyPresent = projects.some((p) => {
+      if (p.path === sel) return true;
+      if (isNameFilterToken(sel)) {
+        return p.name.toLowerCase() === getFilterEntryName(sel).toLowerCase();
+      }
+      return false;
     });
+    if (!alreadyPresent) {
+      let exists = false;
+      if (!isNameFilterToken(sel)) {
+        try {
+          exists = fs.statSync(sel).isDirectory();
+        } catch {
+          exists = false;
+        }
+      }
+      projects.unshift({
+        path: sel,
+        name: getFilterEntryName(sel),
+        lastSeenMs: 0,
+        activeCount: 0,
+        conversationCount: 0,
+        exists,
+      });
+    }
   }
+
+  // Tag each known project with its selection state for the UI
+  const taggedProjects = projects.map((proj) => {
+    const isSelected =
+      filterMode === 'all'
+        ? true
+        : selectedProjects.some((sel) => {
+            if (sel === proj.path) return true;
+            if (isNameFilterToken(sel)) {
+              return proj.name.toLowerCase() === getFilterEntryName(sel).toLowerCase();
+            }
+            return false;
+          });
+    return {
+      ...proj,
+      selected: isSelected,
+    };
+  });
+
+  // Single effective project root (used for artifact stage inspection & backward-compatible fields)
+  const singleSelected =
+    filterMode === 'selected' && selectedProjects.length === 1 ? selectedProjects[0] : '';
+  const effectiveProject =
+    singleSelected && !isNameFilterToken(singleSelected) ? singleSelected : '';
 
   const swarms = discoverProjectSwarms({
     requestedConv,
-    effectiveProject,
+    filterMode,
+    selectedProjects,
     convToProject,
     nowMs,
   });
 
-  // 1. Parse telemetry agents (filtered strictly to effectiveProject if set)
+  // 1. Parse telemetry agents (filtered strictly to selectedProjects when filterMode === 'selected')
   const telemetryByConvId = new Map();
   const telemetryByName = new Map();
   const telemetryAgents = [];
@@ -1251,7 +1830,7 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
         convToProject.get(rawRootId) ||
         '';
 
-      if (effectiveProject && agentProject !== effectiveProject) {
+      if (filterMode === 'selected' && !matchesProjectFilter(agentProject, filterMode, selectedProjects)) {
         continue;
       }
 
@@ -1315,6 +1894,7 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
         steps: Array.isArray(raw.steps) ? raw.steps.slice(0, 12) : [],
         toolName: typeof raw.toolName === 'string' ? sanitizeText(raw.toolName, 48) : '',
         inFlightTool,
+        inFlightSinceMs: Number(raw.inFlightSinceMs) || 0,
         isStandby: false,
         lastSeenMs,
         _isFresh: isFresh,
@@ -1361,14 +1941,28 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
       }
 
       const hasMention = /@[a-z0-9_-]+/i.test(text);
-      if (hasMention || boardTickerItems.length < 15) {
+      if (hasMention || boardTickerItems.length < 25) {
         const role = agentKey === 'coordinator' ? 'coordinator' : 'worker';
+        let memberConvId = '';
+        if (swarm.members && typeof swarm.members === 'object') {
+          for (const [mName, mInfo] of Object.entries(swarm.members)) {
+            if (normalizeNameKey(mName) === agentKey && typeof mInfo?.conversation_id === 'string' && mInfo.conversation_id.trim()) {
+              memberConvId = mInfo.conversation_id.trim();
+              break;
+            }
+          }
+        }
         boardTickerItems.push({
           ts: postIso,
           agent: formatDisplayName(agentKey || 'swarm', role),
           stage: postStage,
-          text,
+          text: sanitizeText(post.text || '', 140),
+          shortText: text,
           kind: 'board',
+          status: 'working',
+          toolName: 'post_message',
+          projectName: swarm.projectRoot ? path.basename(swarm.projectRoot) : '',
+          convId: memberConvId,
           _ms: postMs,
         });
       }
@@ -1541,8 +2135,94 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
     if (nameKey) presentNameKeys.add(nameKey);
   }
 
-  // 4. Append cozy coffee-shop standby crew for any missing default roster slots
-  for (const standby of STANDBY_ROSTER) {
+  // 4. Merge project-filtered telemetry recentEvents and swarm board posts into ticker (NEWEST FIRST!)
+  const mergedTicker = [];
+  if (telemetry && Array.isArray(telemetry.recentEvents)) {
+    for (const ev of telemetry.recentEvents) {
+      if (!ev || typeof ev !== 'object') continue;
+      if (filterMode === 'selected') {
+        const evProject =
+          resolveCanonicalProjectRoot(ev.projectRoot || '') ||
+          convToProject.get(ev.convId || '') ||
+          convToProject.get(ev.rootId || '') ||
+          '';
+        if (!matchesProjectFilter(evProject, filterMode, selectedProjects)) continue;
+      }
+
+      const shortText = sanitizeText(ev.text || '', 80);
+      const detailText = sanitizeText(ev.detail || ev.text || '', 140);
+      if (!detailText) continue;
+      const evMs = parseTimestampMs(ev.ts);
+      if (evMs > 0 && nowMs - evMs > STALE_TTL_MS) continue;
+      const agentName = typeof ev.agent === 'string' && ev.agent.trim() ? ev.agent.trim() : 'agent';
+      const role = normalizeRole(null, agentName);
+      const stage =
+        normalizeStage(ev.stage) ||
+        inferStageFromText(detailText) ||
+        inferStageFromName(agentName) ||
+        'build';
+      const kind = typeof ev.kind === 'string' && VALID_KINDS.has(ev.kind) ? ev.kind : 'tool';
+      const evStatus =
+        typeof ev.status === 'string' && VALID_STATUSES.has(ev.status)
+          ? ev.status
+          : kind === 'done' || kind === 'stop'
+            ? 'done'
+            : kind === 'grill'
+              ? 'grilling'
+              : 'working';
+      const evProjectRoot =
+        resolveCanonicalProjectRoot(ev.projectRoot || '') ||
+        convToProject.get(ev.convId || '') ||
+        convToProject.get(ev.rootId || '') ||
+        '';
+      const evProjectName =
+        (typeof ev.projectName === 'string' && ev.projectName.trim()) ||
+        (evProjectRoot ? path.basename(evProjectRoot) : '');
+      mergedTicker.push({
+        ts: toIsoTimestamp(ev.ts, nowIso),
+        agent: formatDisplayName(agentName, role),
+        stage,
+        text: detailText,
+        shortText: shortText || detailText,
+        kind,
+        status: evStatus,
+        toolName: typeof ev.toolName === 'string' ? sanitizeText(ev.toolName, 40) : '',
+        projectName: evProjectName,
+        convId: typeof ev.convId === 'string' ? ev.convId : '',
+        _ms: evMs || nowMs,
+      });
+    }
+  }
+
+  for (const item of boardTickerItems) {
+    mergedTicker.push(item);
+  }
+
+  // Sort newest-first so ticker[0] is always the latest event
+  mergedTicker.sort((a, b) => b._ms - a._ms);
+  const ticker = mergedTicker.slice(0, 60).map(({ _ms, ...rest }) => rest);
+
+  // 5. Inspect real project artifacts & determine mode-adaptive stage labels (stage65 Demo vs 2h/sprint Deck)
+  const liveAgents = unifiedAgents.filter((a) => !a.isStandby);
+  const projectInspection = inspectProjectStages(effectiveProject, liveAgents);
+  const stageStatus = projectInspection.stageStatus;
+  const useDeckMode = isDeckPresentationMode({
+    competition: projectInspection.competition,
+    stageStatus,
+    liveAgents,
+    ticker,
+  });
+  const activeStagesMeta = getStagesForMode(useDeckMode);
+  for (const st of activeStagesMeta) {
+    if (stageStatus[st.id]) {
+      stageStatus[st.id].label = st.label;
+      stageStatus[st.id].deskLabel = st.deskLabel;
+    }
+  }
+
+  // 6. Append mode-appropriate cozy coffee-shop standby crew for any missing default roster slots
+  const standbyRoster = getStandbyRoster(useDeckMode);
+  for (const standby of standbyRoster) {
     const key = normalizeNameKey(standby.name);
     if (presentNameKeys.has(key)) continue;
     unifiedAgents.push({
@@ -1566,63 +2246,36 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
     presentNameKeys.add(key);
   }
 
-  // 5. Merge project-filtered telemetry recentEvents and swarm board posts into ticker (NEWEST FIRST!)
-  const mergedTicker = [];
-  if (telemetry && Array.isArray(telemetry.recentEvents)) {
-    for (const ev of telemetry.recentEvents) {
-      if (!ev || typeof ev !== 'object') continue;
-      if (effectiveProject) {
-        const evProject =
-          resolveCanonicalProjectRoot(ev.projectRoot || '') ||
-          convToProject.get(ev.convId || '') ||
-          convToProject.get(ev.rootId || '') ||
-          '';
-        if (evProject !== effectiveProject) continue;
-      }
+  const completedStages = activeStagesMeta.filter((s) => stageStatus[s.id]?.isDone).map((s) => s.id);
+  const activeStages = activeStagesMeta.filter((s) => stageStatus[s.id]?.isWorking).map((s) => s.id);
 
-      const text = sanitizeText(ev.text || '', 90);
-      if (!text) continue;
-      const evMs = parseTimestampMs(ev.ts);
-      if (evMs > 0 && nowMs - evMs > STALE_TTL_MS) continue;
-      const agentName = typeof ev.agent === 'string' && ev.agent.trim() ? ev.agent.trim() : 'agent';
-      const role = normalizeRole(null, agentName);
-      const stage =
-        normalizeStage(ev.stage) ||
-        inferStageFromText(text) ||
-        inferStageFromName(agentName) ||
-        'build';
-      const kind = typeof ev.kind === 'string' && VALID_KINDS.has(ev.kind) ? ev.kind : 'tool';
-      mergedTicker.push({
-        ts: toIsoTimestamp(ev.ts, nowIso),
-        agent: formatDisplayName(agentName, role),
-        stage,
-        text,
-        kind,
-        _ms: evMs || nowMs,
-      });
+  // Register newly seen project roots so the background local server scanner covers them immediately
+  let sawNewRoot = false;
+  for (const proj of taggedProjects) {
+    if (proj && typeof proj.path === 'string' && path.isAbsolute(proj.path)) {
+      if (!recentProjectRoots.has(proj.path)) {
+        recentProjectRoots.add(proj.path);
+        sawNewRoot = true;
+      }
     }
   }
-
-  for (const item of boardTickerItems) {
-    mergedTicker.push(item);
+  if (sawNewRoot) {
+    localServerMonitor.refresh();
   }
 
-  // Sort newest-first so ticker[0] is always the latest event
-  mergedTicker.sort((a, b) => b._ms - a._ms);
-  const ticker = mergedTicker.slice(0, 25).map(({ _ms, ...rest }) => rest);
-
-  // 6. Inspect real project artifacts & combine with live agent stages
-  const liveAgents = unifiedAgents.filter((a) => !a.isStandby);
-  const projectInspection = inspectProjectStages(effectiveProject, liveAgents);
-  const stageStatus = projectInspection.stageStatus;
-  const completedStages = STAGES.filter((s) => stageStatus[s.id]?.isDone).map((s) => s.id);
-  const activeStages = STAGES.filter((s) => stageStatus[s.id]?.isWorking).map((s) => s.id);
+  const localServers = localServerMonitor.getServers({
+    filterMode,
+    selectedProjects,
+    matchesFilter: matchesProjectFilter,
+  });
 
   const hasArtifactProgress = STAGES.some(
     (s) => stageStatus[s.id]?.isDone || stageStatus[s.id]?.isInProgress,
   );
   const mode =
-    liveAgents.length > 0 || ticker.length > 0 || hasArtifactProgress ? 'live' : 'standby';
+    liveAgents.length > 0 || ticker.length > 0 || hasArtifactProgress || localServers.length > 0
+      ? 'live'
+      : 'standby';
 
   // Determine currentStage: live working agent > explicit stage file > artifact frontier > newest event
   let currentStage = null;
@@ -1652,22 +2305,88 @@ function buildStateResponse({ requestedConv, requestedProject, serverDefaultProj
     currentStage = 'ideate';
   }
 
+  const displayProjectName =
+    filterMode !== 'selected'
+      ? ''
+      : selectedProjects.length === 1
+        ? getFilterEntryName(selectedProjects[0])
+        : selectedProjects.length > 1
+          ? `${selectedProjects.length} projects`
+          : 'No projects';
+
+  // 6b. Build structured "happening now" + "what has been done" summary for bottom log panel
+  const activeNow = workingLive.map((a) => ({
+    id: a.id,
+    agent: a.displayName || a.name,
+    stage: a.stage,
+    status: a.status,
+    activity: a.activity,
+    focus: a.focus || '',
+    toolName: a.toolName || a.inFlightTool || '',
+    projectName: a.projectName || '',
+  }));
+
+  const doneStages = activeStagesMeta.filter((s) => stageStatus[s.id]?.isDone).map((s) => ({
+    id: s.id,
+    label: s.label,
+    artifacts: stageStatus[s.id]?.artifacts || [],
+  }));
+
+  const doneSteps = [];
+  const inProgressSteps = [];
+  const seenDoneStep = new Set();
+  const seenActiveStep = new Set();
+  for (const a of liveAgents) {
+    if (!Array.isArray(a.steps)) continue;
+    for (const step of a.steps) {
+      if (!step || typeof step.title !== 'string' || !step.title.trim()) continue;
+      if (step.status === 'done' && !seenDoneStep.has(step.title)) {
+        seenDoneStep.add(step.title);
+        doneSteps.push({
+          title: step.title,
+          agent: a.displayName || a.name,
+          stage: a.stage,
+        });
+      } else if (step.status === 'in_progress' && !seenActiveStep.has(step.title)) {
+        seenActiveStep.add(step.title);
+        inProgressSteps.push({
+          title: step.title,
+          agent: a.displayName || a.name,
+          stage: a.stage,
+        });
+      }
+    }
+  }
+
+  const logSummary = {
+    activeNow,
+    doneStages,
+    doneSteps,
+    inProgressSteps,
+  };
+
   return {
     mode,
     updatedAt: nowIso,
-    projectRoot: effectiveProject || null,
-    projectName: effectiveProject ? path.basename(effectiveProject) : '',
+    filterMode,
+    selectedProjects,
+    projectRoot: effectiveProject || (singleSelected || null),
+    projectName: displayProjectName,
     pinSource,
     conversationCount: projectConvIds.size,
-    projects,
+    projects: taggedProjects,
     swarmTitle: swarms.length > 0 ? swarms[0].title : '',
     currentStage,
     completedStages,
     activeStages,
     stageStatus,
-    stages: STAGES,
+    competition: projectInspection.competition || null,
+    localServers,
+    stages: activeStagesMeta,
+    stageVariant: useDeckMode ? 'deck' : 'stage65',
     agents: unifiedAgents,
     ticker,
+    logSummary,
   };
 }
 
@@ -1718,6 +2437,35 @@ const cliArgs = process.argv.slice(2);
 const serverDefaultProject = resolveCliProject(cliArgs);
 const port = resolvePort(cliArgs);
 
+const recentProjectRoots = new Set();
+if (serverDefaultProject && path.isAbsolute(serverDefaultProject)) {
+  recentProjectRoots.add(serverDefaultProject);
+}
+
+function collectKnownProjectRootsForServerScan() {
+  const roots = new Set(recentProjectRoots);
+  try {
+    const telemetry = readMergedTelemetryState();
+    const persistedFilter = readPersistedFilter();
+    const known = buildKnownProjects(telemetry, serverDefaultProject, persistedFilter, Date.now());
+    for (const proj of known) {
+      if (proj && typeof proj.path === 'string' && path.isAbsolute(proj.path)) {
+        roots.add(proj.path);
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+  return Array.from(roots);
+}
+
+const localServerMonitor = createLocalServerMonitor({
+  excludePort: port,
+  getKnownProjectRoots: collectKnownProjectRootsForServerScan,
+  resolveCanonical: resolveCanonicalProjectRoot,
+});
+localServerMonitor.start();
+
 const server = http.createServer(async (req, res) => {
   const method = req.method || 'GET';
 
@@ -1731,21 +2479,49 @@ const server = http.createServer(async (req, res) => {
 
   const { pathname, searchParams } = parsedUrl;
 
+  if (pathname === '/api/filter' && method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const rawMode =
+        body && typeof body.mode === 'string' ? body.mode.trim().toLowerCase() : 'all';
+      const mode = rawMode === 'selected' ? 'selected' : 'all';
+      const rawProjects = Array.isArray(body?.projects) ? body.projects : [];
+      const telemetry = readMergedTelemetryState();
+      const persistedFilter = readPersistedFilter();
+      const known = buildKnownProjects(telemetry, serverDefaultProject, persistedFilter, Date.now());
+      const resolvedProjects =
+        mode === 'selected' ? normalizeFilterList(rawProjects, known) : [];
+      const result = writePersistedFilter({ mode, projects: resolvedProjects });
+      sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(result));
+    } catch {
+      sendResponse(
+        res,
+        400,
+        'application/json; charset=utf-8',
+        JSON.stringify({ error: 'Invalid JSON body' }),
+      );
+    }
+    return;
+  }
+
   if (pathname === '/api/pin' && method === 'POST') {
     try {
       const body = await readJsonBody(req);
       const rawProject =
         body && typeof body.project === 'string' ? body.project.trim() : '';
-      if (rawProject && !path.isAbsolute(rawProject)) {
-        sendResponse(
-          res,
-          400,
-          'application/json; charset=utf-8',
-          JSON.stringify({ error: 'Project path must be an absolute path' }),
-        );
+      if (!rawProject || rawProject === '__all__') {
+        const result = writePersistedFilter({ mode: 'all', projects: [] });
+        sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(result));
         return;
       }
-      const result = writePersistedPin(rawProject || null);
+      const telemetry = readMergedTelemetryState();
+      const persistedFilter = readPersistedFilter();
+      const known = buildKnownProjects(telemetry, serverDefaultProject, persistedFilter, Date.now());
+      const resolved = normalizeFilterEntry(rawProject, known);
+      const result = writePersistedFilter({
+        mode: resolved ? 'selected' : 'all',
+        projects: resolved ? [resolved] : [],
+      });
       sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(result));
     } catch {
       sendResponse(
@@ -1773,6 +2549,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === '/conversation_bridge.js') {
+    serveStaticFile(res, 'conversation_bridge.js', 'application/javascript; charset=utf-8');
+    return;
+  }
+
   if (pathname === '/stage.js') {
     serveStaticFile(res, 'stage.js', 'application/javascript; charset=utf-8');
     return;
@@ -1787,15 +2568,39 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/projects') {
     try {
       const telemetry = readMergedTelemetryState();
-      const persistedPin = readPersistedPin();
-      const projects = buildKnownProjects(telemetry, serverDefaultProject, persistedPin, Date.now());
+      const persistedFilter = readPersistedFilter();
+      const projects = buildKnownProjects(telemetry, serverDefaultProject, persistedFilter, Date.now());
+      const effectiveMode =
+        persistedFilter?.mode || (serverDefaultProject ? 'selected' : 'all');
+      const effectiveSelected =
+        persistedFilter?.mode === 'selected'
+          ? normalizeFilterList(persistedFilter.projects, projects)
+          : !persistedFilter && serverDefaultProject
+            ? [normalizeFilterEntry(serverDefaultProject, projects)].filter(Boolean)
+            : [];
+      const tagged = projects.map((proj) => ({
+        ...proj,
+        selected:
+          effectiveMode === 'all'
+            ? true
+            : effectiveSelected.some((sel) =>
+                isNameFilterToken(sel)
+                  ? proj.name.toLowerCase() === getFilterEntryName(sel).toLowerCase()
+                  : sel === proj.path,
+              ),
+      }));
       sendResponse(
         res,
         200,
         'application/json; charset=utf-8',
         JSON.stringify({
-          pinnedProject: persistedPin || serverDefaultProject || null,
-          projects,
+          filterMode: effectiveMode,
+          selectedProjects: effectiveSelected,
+          pinnedProject:
+            effectiveMode === 'selected' && effectiveSelected.length === 1
+              ? effectiveSelected[0]
+              : null,
+          projects: tagged,
         }),
       );
     } catch {
@@ -1803,7 +2608,12 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         'application/json; charset=utf-8',
-        JSON.stringify({ pinnedProject: null, projects: [] }),
+        JSON.stringify({
+          filterMode: 'all',
+          selectedProjects: [],
+          pinnedProject: null,
+          projects: [],
+        }),
       );
     }
     return;
@@ -1813,9 +2623,19 @@ const server = http.createServer(async (req, res) => {
     try {
       const requestedConv = (searchParams.get('conv') || '').trim() || null;
       const requestedProject = (searchParams.get('project') || '').trim() || null;
+      const requestedFilter = (searchParams.get('filter') || '').trim().toLowerCase() || null;
+      const rawProjectsParam = (searchParams.get('projects') || '').trim();
+      const requestedProjects = rawProjectsParam
+        ? rawProjectsParam
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null;
       const payload = buildStateResponse({
         requestedConv,
         requestedProject,
+        requestedProjects,
+        requestedFilter,
         serverDefaultProject,
       });
       sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(payload));
@@ -1823,6 +2643,8 @@ const server = http.createServer(async (req, res) => {
       const fallback = {
         mode: 'standby',
         updatedAt: new Date().toISOString(),
+        filterMode: 'all',
+        selectedProjects: [],
         projectRoot: null,
         projectName: '',
         pinSource: 'all',
@@ -1833,6 +2655,7 @@ const server = http.createServer(async (req, res) => {
         completedStages: [],
         activeStages: [],
         stageStatus: {},
+        localServers: [],
         stages: STAGES,
         agents: STANDBY_ROSTER.map((s) => ({
           id: `standby-${s.name}`,
@@ -1853,20 +2676,62 @@ const server = http.createServer(async (req, res) => {
           lastSeenMs: 0,
         })),
         ticker: [],
+        logSummary: {
+          activeNow: [],
+          doneStages: [],
+          doneSteps: [],
+          inProgressSteps: [],
+        },
       };
       sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(fallback));
     }
     return;
   }
 
+  if (pathname === '/api/servers') {
+    try {
+      const servers = await localServerMonitor.refresh();
+      sendResponse(
+        res,
+        200,
+        'application/json; charset=utf-8',
+        JSON.stringify({
+          updatedAt: new Date().toISOString(),
+          servers,
+        }),
+      );
+    } catch {
+      sendResponse(
+        res,
+        200,
+        'application/json; charset=utf-8',
+        JSON.stringify({ updatedAt: new Date().toISOString(), servers: [] }),
+      );
+    }
+    return;
+  }
+
   if (pathname === '/api/health') {
+    const persistedFilter = readPersistedFilter();
+    const filterMode = persistedFilter?.mode || (serverDefaultProject ? 'selected' : 'all');
+    const selectedProjects =
+      persistedFilter?.mode === 'selected'
+        ? persistedFilter.projects
+        : !persistedFilter && serverDefaultProject
+          ? [serverDefaultProject]
+          : [];
     sendResponse(
       res,
       200,
       'application/json; charset=utf-8',
       JSON.stringify({
         status: 'ok',
-        pinnedProject: readPersistedPin() || serverDefaultProject || null,
+        filterMode,
+        selectedProjects,
+        pinnedProject:
+          filterMode === 'selected' && selectedProjects.length === 1
+            ? selectedProjects[0]
+            : null,
       }),
     );
     return;
@@ -1881,6 +2746,7 @@ server.listen(port, HOST, () => {
 });
 
 function shutdown() {
+  localServerMonitor.stop();
   const forceExit = setTimeout(() => process.exit(0), 1000);
   forceExit.unref();
   server.close(() => {

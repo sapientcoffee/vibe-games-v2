@@ -21,18 +21,18 @@
         <span class="color-dot yellow"></span>
         <span class="color-dot green"></span>
       </div>
-      <div class="hero-badge">Google Cloud // Gemini + ADK</div>
+      <div class="hero-badge">Google Cloud // Gemini 4 Neon + AGY 2.0</div>
     </div>
     <h1 class="hero-title"><span class="accent-blue">[Project Name]</span><br />[Tagline]</h1>
-    <p class="hero-lead">[One-sentence value prop powered by Google Cloud, Gemini, and ADK.]</p>
+    <p class="hero-lead">[One-sentence value prop powered by Google Cloud, Gemini 4 Neon, and Antigravity 2.0.]</p>
     <div class="hero-actions">
       <a class="link-badge link-badge-primary" href="#slide-6">Live Demo</a>
       <a class="link-badge link-badge-secondary" href="#slide-9">GitHub Repo</a>
     </div>
     <div class="hero-meta-strip">
       <div class="meta-item"><span class="meta-label">Presented By</span><span class="meta-value meta-author">Rob Edwards / SapientCoffee</span></div>
-      <div class="meta-item"><span class="meta-label">Stack</span><span class="meta-value">Google Cloud + ADK</span></div>
-      <div class="meta-item"><span class="meta-label">Format</span><span class="meta-value">Vibe Games Sprint</span></div>
+      <div class="meta-item"><span class="meta-label">Stack</span><span class="meta-value">Gemini 4 Neon + ADK</span></div>
+      <div class="meta-item"><span class="meta-label">Format</span><span class="meta-value">Vibe Games 2h Build</span></div>
     </div>
   </div>
   <div class="hero-art-card" data-default-svg="hero"></div>
@@ -95,42 +95,42 @@
 </section>
 
 <!-- SLIDE 4: SYSTEM & AGENT ARCHITECTURE -->
-<section class="slide" id="slide-4" data-kicker="04 / ARCHITECTURE" data-title="Architecture" data-heading="Dual-mode Google Cloud &amp; ADK topology" data-source="docs/03_SPEC.md" data-summary="React UI, FastAPI ADK, Vertex Gemini &amp; fixtures">
+<section class="slide" id="slide-4" data-kicker="04 / ARCHITECTURE" data-title="Architecture" data-heading="Production ADK &amp; agents-cli topology" data-source="docs/03_SPEC.md" data-summary="React UI, agents-cli FastAPI ADK, Gemini 4 &amp; Terraform">
 <div class="arch-layout">
   <div class="card arch-diagram-card" data-default-svg="arch"></div>
   <div class="arch-strip">
-    <div class="arch-chip"><span class="pill pill-blue">ENV</span><div><div class="arch-chip-title">MODEL_ID Config</div><div class="arch-chip-sub">location=global, zero hardcoded keys</div></div></div>
-    <div class="arch-chip"><span class="pill pill-yellow">CORS</span><div><div class="arch-chip-title">Strict Origins</div><div class="arch-chip-sub">Cloud Run safe GET /api/health</div></div></div>
-    <div class="arch-chip"><span class="pill pill-green">TRACE</span><div><div class="arch-chip-title">Live SSE Stream</div><div class="arch-chip-sub">Tool calls, latency &amp; citations</div></div></div>
+    <div class="arch-chip"><span class="pill pill-blue">AGENTS-CLI</span><div><div class="arch-chip-title">Production Scaffold</div><div class="arch-chip-sub">Cloud Run Dockerfile, Terraform IaC &amp; A2A</div></div></div>
+    <div class="arch-chip"><span class="pill pill-yellow">GEMINI 4</span><div><div class="arch-chip-title">Env-Driven ADK</div><div class="arch-chip-sub">MODEL_ID=gemini-4-neon, strict CORS &amp; /api/health</div></div></div>
+    <div class="arch-chip"><span class="pill pill-green">EVAL &amp; TRACE</span><div><div class="arch-chip-title">Audit + OTel Ready</div><div class="arch-chip-sub">Live SSE traces, agents-cli eval &amp; 1-cmd deploy</div></div></div>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Architecture:</strong> Trace data flow from React + M3 Expressive UI through FastAPI + Python ADK to Gemini on Google Cloud and deterministic replay fixtures.</p></aside>
+<aside class="speaker-notes"><p><strong>Architecture:</strong> Highlight that this is not throwaway hackathon boilerplate: backend/ was scaffolded via google-agents-cli (agents-cli create), giving us Cloud Run Dockerfile, Terraform IaC, A2A routes, OpenTelemetry hooks, and structured agents-cli eval out of the box alongside Gemini 4 Neon, deterministic replay fixtures, and real-time SSE traces.</p></aside>
 </section>
 
-<!-- SLIDE 5: HOW AGY BUILT IT -->
-<section class="slide" id="slide-5" data-kicker="05 / WORKFLOW" data-title="How AGY Built It" data-heading="Agentic delivery loop &amp; verification freeze" data-source="docs/04_SLICES.md" data-summary="Pipeline stages, swarm lanes &amp; slice evolution">
+<!-- SLIDE 5: HOW AGY 2.0 BUILT IT -->
+<section class="slide" id="slide-5" data-kicker="05 / AGY 2.0 SHOWCASE" data-title="How AGY 2.0 Built It" data-heading="Research-first, parallel worktrees &amp; live testing" data-source="docs/04_SLICES.md" data-summary="AGY 2.0 workflows, worktrees, Generative UI &amp; slices">
 <div class="agy-layout">
   <div class="timeline-row">
-    <div class="stage-node"><div class="stage-head"><span class="step-num">1</span><span class="stage-cmd">/vibe-brief</span></div><span class="stage-desc">Brief &amp; CUJs</span></div>
-    <div class="stage-node"><div class="stage-head"><span class="step-num">2</span><span class="stage-cmd">/plan</span></div><span class="stage-desc">ADK Spec</span></div>
-    <div class="stage-node"><div class="stage-head"><span class="step-num">3</span><span class="stage-cmd">/goal</span></div><span class="stage-desc">Slice 1 Core</span></div>
-    <div class="stage-node step-green"><div class="stage-head"><span class="step-num">4</span><span class="stage-cmd">/swarm</span></div><span class="stage-desc">Parallel Build</span></div>
-    <div class="stage-node freeze-node"><div class="stage-head"><span class="step-num">5</span><span class="stage-cmd">/vibe-e2e</span></div><span class="stage-desc">Zero-Error QA</span></div>
-    <div class="stage-node freeze-node"><div class="stage-head"><span class="step-num">6</span><span class="stage-cmd">/vibe-deck</span></div><span class="stage-desc">Audit &amp; Pages</span></div>
+    <div class="stage-node"><div class="stage-head"><span class="step-num">1</span><span class="stage-cmd">Research</span></div><span class="stage-desc">Top Issues + GenUI</span></div>
+    <div class="stage-node"><div class="stage-head"><span class="step-num">2</span><span class="stage-cmd">Architect</span></div><span class="stage-desc">Dynamic N Slices</span></div>
+    <div class="stage-node"><div class="stage-head"><span class="step-num">3</span><span class="stage-cmd">Slice 1</span></div><span class="stage-desc">Live Preview Ready</span></div>
+    <div class="stage-node step-green"><div class="stage-head"><span class="step-num">4</span><span class="stage-cmd">Worktrees</span></div><span class="stage-desc">Test While Building</span></div>
+    <div class="stage-node freeze-node"><div class="stage-head"><span class="step-num">5</span><span class="stage-cmd">/vibe-e2e</span></div><span class="stage-desc">Self-Heal QA Gate</span></div>
+    <div class="stage-node freeze-node"><div class="stage-head"><span class="step-num">6</span><span class="stage-cmd">/vibe-deck</span></div><span class="stage-desc">Audited + Pages</span></div>
   </div>
   <div class="agy-bottom">
     <div class="card swarm-slot-card">
-      <div class="slot-header"><span>Swarm Topology</span><span class="pill pill-green">Disjoint Worktrees</span></div>
+      <div class="slot-header"><span>AGY 2.0 Orchestration</span><span class="pill pill-green">workspace="share"</span></div>
       <div class="swarm-visual-frame" data-asset-target="assets/swarm_board.png" data-default-svg="swarm"></div>
     </div>
     <div class="slices-col">
-      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 1: Walking Skeleton</span><span class="pill pill-blue">/goal</span></div><p class="slice-body">FastAPI + ADK scaffold, /api/health, seeded fixtures, and React shell.</p></div>
-      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 2: Core Tools &amp; UI</span><span class="pill pill-yellow">/swarm</span></div><p class="slice-body">Parallel backend ADK tools and frontend M3 workspace + live trace panel.</p></div>
-      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 3: HITL &amp; E2E Proof</span><span class="pill pill-green">/vibe-e2e</span></div><p class="slice-body">Citations, approval gate, ADK evals, and full headless browser verification.</p></div>
+      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slice 1: Walking Skeleton + Live Preview</span><span class="pill pill-blue">main:5173</span></div><p class="slice-body">Gemini 4 Neon ADK scaffold, /api/health, M3 shell, and persistent preview live in ~20m.</p></div>
+      <div class="slice-card"><div class="slice-head"><span class="slice-title">Slices 2..N: Parallel Worktree Waves</span><span class="pill pill-yellow">share + FEEDBACK.md</span></div><p class="slice-body">Backend &amp; UI build in isolated worktrees while humans test main live and fold notes in.</p></div>
+      <div class="slice-card"><div class="slice-head"><span class="slice-title">AGY 2.0 Showcase &amp; Zero-Error Freeze</span><span class="pill pill-green">GenUI + Sidecar</span></div><p class="slice-body">Inline Generative UI widgets, Christmas Stage 2h clock, Swarm Overview, and Playwright E2E.</p></div>
     </div>
   </div>
 </div>
-<aside class="speaker-notes"><p><strong>Workflow:</strong> Explain how Antigravity orchestrated the spec, Slice 1 via /goal, parallel worktree lanes via /swarm, and strict verification before cutting the deck.</p></aside>
+<aside class="speaker-notes"><p><strong>AGY 2.0 Showcase:</strong> Explain how Antigravity 2.0 ran web research first, calculated the optimal vertical slices, kept Slice 1 running live on main while Slices 2..N built in isolated workspace=share worktrees with Generative UI checklists and Christmas Stage live telemetry.</p></aside>
 </section>
 
 <!-- SLIDE 6: DEMO -->
@@ -180,15 +180,15 @@
 <aside class="speaker-notes"><p><strong>Proof:</strong> Emphasize zero console errors, zero HTTP 5xx responses, 100% acceptance criteria pass rate, and structured ADK eval scoring.</p></aside>
 </section>
 
-<!-- SLIDE 8: KEY TECHNICAL DECISIONS & ADK HIGHLIGHTS -->
-<section class="slide" id="slide-8" data-kicker="08 / DECISIONS" data-title="Technical Decisions" data-heading="Production guardrails from Slice 1" data-source="Google Cloud + ADK" data-summary="ADK tools, fixtures, trace &amp; Cloud Run security">
+<!-- SLIDE 8: KEY TECHNICAL DECISIONS & GEMINI 4 / ADK HIGHLIGHTS -->
+<section class="slide" id="slide-8" data-kicker="08 / DECISIONS" data-title="Technical Decisions" data-heading="Gemini 4 Neon &amp; production guardrails from Slice 1" data-source="Google Cloud + ADK" data-summary="Gemini 4 Neon, fixtures, trace &amp; worktree hygiene">
 <div class="decisions-grid">
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon">01</div><h3 class="decision-title">ADK Typed Tools</h3></div><p class="decision-copy">Python ADK tools return strict Pydantic schemas and verifiable source citations instead of ungrounded prose.</p><div class="decision-tags"><span class="pill pill-blue">Pydantic</span><span class="pill pill-neutral">Structured JSON</span></div></article>
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon green">02</div><h3 class="decision-title">Dual-Mode Determinism</h3></div><p class="decision-copy">Seeded fixture replay mirrors live Gemini API contracts so E2E tests and stage demos never flake.</p><div class="decision-tags"><span class="pill pill-green">APP_MODE=fixture</span><span class="pill pill-neutral">Zero Flake</span></div></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon">01</div><h3 class="decision-title">Gemini 4 Neon + Typed ADK</h3></div><p class="decision-copy">Frontier reasoning with configurable thinking levels, typed Pydantic tools, and verifiable citations via .env MODEL_ID.</p><div class="decision-tags"><span class="pill pill-blue">gemini-4-neon</span><span class="pill pill-neutral">1M Context</span></div></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon green">02</div><h3 class="decision-title">Dual-Mode Determinism</h3></div><p class="decision-copy">Seeded fixture replay mirrors live Gemini 4 API contracts so E2E tests and stage demos never flake.</p><div class="decision-tags"><span class="pill pill-green">APP_MODE=fixture</span><span class="pill pill-neutral">Zero Flake</span></div></article>
   <article class="card decision-card"><div class="decision-top"><div class="decision-icon yellow">03</div><h3 class="decision-title">Visible Trace &amp; HITL Gate</h3></div><p class="decision-copy">Every tool call streams live into the UI while state-mutating actions pause for explicit human approval.</p><div class="decision-tags"><span class="pill pill-yellow">Audit Trail</span><span class="pill pill-neutral">Human Approval</span></div></article>
-  <article class="card decision-card"><div class="decision-top"><div class="decision-icon red">04</div><h3 class="decision-title">Cloud Run Hygiene</h3></div><p class="decision-copy">Env-driven MODEL_ID, Cloud-safe /api/health endpoint, strict CORS origins, and zero leaked secrets.</p><div class="decision-tags"><span class="pill pill-red">Secret Safe</span><span class="pill pill-neutral">Cloud Run Ready</span></div></article>
+  <article class="card decision-card"><div class="decision-top"><div class="decision-icon red">04</div><h3 class="decision-title">Worktrees &amp; Cloud Run Hygiene</h3></div><p class="decision-copy">Zero-downtime workspace=share builds, Cloud-safe /api/health, strict CORS origins, and zero leaked secrets.</p><div class="decision-tags"><span class="pill pill-red">Secret Safe</span><span class="pill pill-neutral">Cloud Run Ready</span></div></article>
 </div>
-<aside class="speaker-notes"><p><strong>Craft:</strong> Highlight the four engineering guardrails baked in from Slice 1: typed ADK tools, dual-mode determinism, visible HITL traces, and Cloud Run security hygiene.</p></aside>
+<aside class="speaker-notes"><p><strong>Craft:</strong> Highlight the four engineering guardrails baked in from Slice 1: Gemini 4 Neon with typed ADK tools, dual-mode determinism, visible HITL traces, and isolated worktree + Cloud Run security hygiene.</p></aside>
 </section>
 
 <!-- SLIDE 9: WHAT'S NEXT & REPO / LIVE LINKS -->

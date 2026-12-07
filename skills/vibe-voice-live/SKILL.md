@@ -7,24 +7,26 @@ description: >-
   barge-in, and accessible visualizer UI modes.
 ---
 
-# Vibe Voice Live (Gemini Live API)
+# Vibe Voice Live (Gemini 3.8 Live API)
 
-Use this skill to add low-latency, bidirectional voice interaction to a React 19 + Vite web app with `@google/genai` (`>= 1.22.0`).
+Use this skill to add low-latency, bidirectional voice interaction to a React 19 + Vite web app with `@google/genai` (`>= 3.5.0`) and **Gemini 3.8 Live** (`gemini-3.8-live` or `gemini-3.8-live-extended-thinking` for background reasoning with non-blocking async tool calls). Never use deprecated `gemini-2.5-*` or `gemini-2.0-*` Live models.
 
 ## Step 1: Install Dependencies and Configure Environment
 
 ```bash
-npm install "@google/genai@^1.22.0"
+npm install "@google/genai@^3.5.0"
 ```
 
 Keep model selection configurable in `.env` and documented in `.env.example` (never hardcode model IDs in source files):
 
 ```dotenv
 # .env.example
-LIVE_MODEL_ID=gemini-2.5-flash-native-audio-preview-12-2025
+LIVE_MODEL_ID=gemini-3.8-live
 APP_MODE=live
 GEMINI_API_KEY=
 ```
+
+*(For complex multi-step voice reasoning with spoken conversational fillers, set `LIVE_MODEL_ID=gemini-3.8-live-extended-thinking`, declare all function tools with `behavior: "NON_BLOCKING"`, and track `message.interactionStatus` (`"IN_PROGRESS"` vs `"IDLE"`) alongside `turnComplete`.)*
 
 ## Step 2: Mandatory Ephemeral Token Endpoint (`POST /api/gemini-live-token`)
 

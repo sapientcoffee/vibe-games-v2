@@ -1,22 +1,27 @@
 {
   "name": "vibe-games-v2",
   "displayName": "Vibe Games Studio",
-  "version": "1.0.0",
+  "version": "2.2.0",
   "license": "Apache-2.0",
-  "description": "Runs a time-boxed Vibe Games competition to build a real-world web application with built-in Gemini and ADK AI agent capabilities, automated E2E verification, and a GitHub Pages HTML pitch deck.",
+  "description": "Vibe Games 2 competition studio: flagship 65-minute live stage mode (stage65: Next.js App Router + @google/genai + zod + framer-motion, L3->L4->L5 Ambition Ladder climb, 3-tab Show Your Receipts & Path-to-Real drawer, Slice 1 live before mid-sprint check-in, T-10m demo lock + 6-min DEMO_SCRIPT.md, 65:00 Christmas Stage sidecar), plus 2-hour full hackathon mode (dynamic N=2..5 slices, Python ADK / Vite, OKF, E2E video, audited 9-slide pitch deck) and 30-min express sprint mode.",
   "logo": "assets/logo.svg",
   "keywords": [
     "vibe-games",
     "competition",
-    "gemini",
+    "nextjs",
+    "gemini-4-neon",
+    "genai",
     "adk",
     "agents-cli",
+    "run-workflow",
+    "swarm",
+    "generative-ui",
     "e2e",
     "pitch-deck"
   ],
   "suggestedPrompts": [
-    "Bootstrap my Vibe Games toolchain and verify agents-cli, skills, and vibe_browser with /vibe-bootstrap",
-    "Scope a new real-world agentic web app using /grill-me and /vibe-brief",
-    "Run end-to-end CUJ verification with /vibe-e2e and build the GitHub Pages HTML pitch deck with /vibe-deck-html"
+    "Run /vibe-sprint stage65 for the 65-minute live stage challenge: probe Gemini, lock L3->L4->L5 Ambition Ladder arc, build Next.js + @google/genai + framer-motion in 2 slices (Slice 1 live before mid-sprint check-in), and output docs/DEMO_SCRIPT.md",
+    "Run /vibe-sprint 2h for a full 2-hour hackathon with Research-First Top Issues, dynamic N=2..5 slices, Playwright E2E video, and an audited 9-slide HTML pitch deck",
+    "Bootstrap fast stage mode with ./bootstrap.sh --stage (or read STAGE_PLAYBOOK.md for the stock-Antigravity manual fallback)"
   ]
 }

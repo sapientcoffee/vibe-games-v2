@@ -91,7 +91,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 log_step() {
-  echo "  -> $*"
+  echo "  🔹 $*"
 }
 
 prepend_path_if_dir() {
@@ -127,14 +127,14 @@ EOF
 
 abort_missing_confirm() {
   local missing="$1"
-  echo "Error: ${missing} is missing and CONFIRM_INSTALL=1 is not set." >&2
-  echo "Refusing to install system packages without explicit confirmation." >&2
+  echo "❌ Error: ${missing} is missing and CONFIRM_INSTALL=1 is not set." >&2
+  echo "⚠️ Refusing to install system packages without explicit confirmation." >&2
   print_manual_instructions >&2
   exit 2
 }
 
 abort_error() {
-  echo "Error: $1" >&2
+  echo "❌ Error: $1" >&2
   print_manual_instructions >&2
   exit 1
 }
@@ -332,4 +332,4 @@ if ! (PATH="${ORIG_PATH}" command -v "${cli_name}" >/dev/null 2>&1); then
   path_note=" (add \$HOME/.local/bin to PATH in new shells)"
 fi
 
-echo "OK: toolchain ready (skills: ${skills_dir}, cli: ${cli_name}${path_note})"
+echo "✅ OK: toolchain ready (skills: ${skills_dir}, cli: ${cli_name}${path_note})"

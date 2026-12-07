@@ -1,0 +1,382 @@
+/* ==========================================================================
+   Alberta Civic Theme Pack (Flagship GoA-Aligned Digital Service)
+   Grounded in the Government of Alberta Design System (design.alberta.ca,
+   MIT-licensed code/token standards):
+     - Interactive Blue: #0070c4 (hover/active #004f84)
+     - Brand Teal / Sky: #0081a2
+     - Crisp Canvas & Ink: #ffffff / #f1f1f1 / #333333
+     - WCAG 2.2 AA/AAA contrast in Light & Dark modes, zero CDN requests.
+   Note: Never use restricted Government of Alberta crests/logos; pair with
+   an Alpha/Beta civic prototype service banner instead.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* --- Official GoA-Aligned Semantic Tokens (--goa-*) --- */
+  --goa-color-brand-default: #0081a2;
+  --goa-color-brand-dark: #005b73;
+  --goa-color-brand-subtle: #e6f4f8;
+
+  --goa-color-interactive-default: #0070c4;
+  --goa-color-interactive-hover: #004f84;
+  --goa-color-interactive-active: #003b63;
+  --goa-color-interactive-focus: #feba35;
+  --goa-color-interactive-subtle: #e8f3fc;
+
+  --goa-color-greyscale-white: #ffffff;
+  --goa-color-greyscale-50: #f8f9fa;
+  --goa-color-greyscale-100: #f1f1f1;
+  --goa-color-greyscale-200: #dcdcdc;
+  --goa-color-greyscale-400: #949494;
+  --goa-color-greyscale-600: #666666;
+  --goa-color-greyscale-700: #4d4d4d;
+  --goa-color-greyscale-800: #333333;
+  --goa-color-greyscale-black: #1a1a1a;
+
+  --goa-color-info-default: #0070c4;
+  --goa-color-info-background: #e8f3fc;
+  --goa-color-info-text: #003862;
+  --goa-color-success-default: #006b3c;
+  --goa-color-success-background: #e3f5ec;
+  --goa-color-success-text: #003d22;
+  --goa-color-warning-default: #9a5b00;
+  --goa-color-warning-background: #fef5e5;
+  --goa-color-warning-text: #4d2d00;
+  --goa-color-emergency-default: #c51b1b;
+  --goa-color-emergency-background: #fdecec;
+  --goa-color-emergency-text: #6b0d0d;
+
+  /* --- Vibe Civic Surface, Ink & Border Roles --- */
+  --vibe-surface-canvas: #ffffff;
+  --vibe-surface-subtle: #f8f9fa;
+  --vibe-surface-muted: #f1f1f1;
+  --vibe-surface-elevated: #ffffff;
+  --vibe-surface-header: #ffffff;
+  --vibe-ink-primary: #333333;
+  --vibe-ink-secondary: #595959;
+  --vibe-ink-muted: #666666;
+  --vibe-border-hairline: #dcdcdc;
+  --vibe-border-strong: #949494;
+  --vibe-accent-primary: #0070c4;
+  --vibe-accent-primary-hover: #004f84;
+  --vibe-accent-on-primary: #ffffff;
+  --vibe-accent-secondary: #0081a2;
+  --vibe-accent-soft: #e8f3fc;
+  --vibe-accent-soft-ink: #003862;
+  --vibe-focus-ring: #feba35;
+
+  /* --- Data Visualization Palette (WCAG Distinguishable) --- */
+  --vibe-viz-1: #0070c4;
+  --vibe-viz-2: #0081a2;
+  --vibe-viz-3: #006b3c;
+  --vibe-viz-4: #b26a00;
+  --vibe-viz-5: #5b4b8a;
+
+  /* --- Typography (Self-Hosted @fontsource + Zero-CDN Fallbacks) --- */
+  --vibe-font-display: "Public Sans Variable", "Public Sans", "IBM Plex Sans Variable", "IBM Plex Sans", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --vibe-font-body: "IBM Plex Sans Variable", "IBM Plex Sans", "Public Sans Variable", "Public Sans", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --vibe-font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* --- Shape, Hairlines & Motion --- */
+  --vibe-radius-xs: 4px;
+  --vibe-radius-sm: 6px;
+  --vibe-radius-md: 8px;
+  --vibe-radius-lg: 12px;
+  --vibe-radius-full: 9999px;
+  --vibe-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.06);
+  --vibe-shadow-md: 0 4px 12px rgba(17, 24, 39, 0.08);
+  --vibe-shadow-drawer: -8px 0 28px rgba(17, 24, 39, 0.14);
+  --vibe-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Backward-Compatible M3 Token Aliases (--md-sys-*) --- */
+  --md-sys-color-primary: var(--vibe-accent-primary);
+  --md-sys-color-on-primary: var(--vibe-accent-on-primary);
+  --md-sys-color-primary-container: var(--vibe-accent-soft);
+  --md-sys-color-on-primary-container: var(--vibe-accent-soft-ink);
+  --md-sys-color-secondary: var(--vibe-accent-secondary);
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: var(--goa-color-brand-subtle);
+  --md-sys-color-on-secondary-container: #003847;
+  --md-sys-color-tertiary: #4d4d4d;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #f1f1f1;
+  --md-sys-color-on-tertiary-container: #333333;
+  --md-sys-color-error: var(--goa-color-emergency-default);
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: var(--goa-color-emergency-background);
+  --md-sys-color-on-error-container: var(--goa-color-emergency-text);
+  --md-sys-color-surface: var(--vibe-surface-canvas);
+  --md-sys-color-surface-container-lowest: var(--vibe-surface-elevated);
+  --md-sys-color-surface-container-low: var(--vibe-surface-subtle);
+  --md-sys-color-surface-container: var(--vibe-surface-muted);
+  --md-sys-color-surface-container-high: #e8eaed;
+  --md-sys-color-surface-container-highest: #dcdcdc;
+  --md-sys-color-on-surface: var(--vibe-ink-primary);
+  --md-sys-color-on-surface-variant: var(--vibe-ink-secondary);
+  --md-sys-color-outline: var(--vibe-border-strong);
+  --md-sys-color-outline-variant: var(--vibe-border-hairline);
+  --md-sys-color-success: var(--goa-color-success-default);
+  --md-sys-color-success-container: var(--goa-color-success-background);
+  --md-sys-color-on-success-container: var(--goa-color-success-text);
+  --md-sys-color-warning: var(--goa-color-warning-default);
+  --md-sys-color-warning-container: var(--goa-color-warning-background);
+  --md-sys-color-on-warning-container: var(--goa-color-warning-text);
+  --md-sys-shape-corner-small: var(--vibe-radius-xs);
+  --md-sys-shape-corner-medium: var(--vibe-radius-sm);
+  --md-sys-shape-corner-large: var(--vibe-radius-md);
+  --md-sys-shape-corner-full: var(--vibe-radius-full);
+  --md-sys-elevation-1: var(--vibe-shadow-sm);
+  --md-sys-elevation-2: var(--vibe-shadow-md);
+  --md-sys-space-1: 4px;
+  --md-sys-space-2: 8px;
+  --md-sys-space-3: 12px;
+  --md-sys-space-4: 16px;
+  --md-sys-space-5: 20px;
+  --md-sys-space-6: 24px;
+  --md-sys-space-8: 32px;
+  --md-sys-typescale-font-display: var(--vibe-font-display);
+  --md-sys-typescale-font-body: var(--vibe-font-body);
+  --md-sys-typescale-font-mono: var(--vibe-font-mono);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --goa-color-brand-default: #33b5d6;
+  --goa-color-brand-dark: #1f8eaa;
+  --goa-color-brand-subtle: #0d2b35;
+
+  --goa-color-interactive-default: #52a8f2;
+  --goa-color-interactive-hover: #7cc0f7;
+  --goa-color-interactive-active: #a3d3fa;
+  --goa-color-interactive-focus: #feba35;
+  --goa-color-interactive-subtle: #112a40;
+
+  --goa-color-info-default: #52a8f2;
+  --goa-color-info-background: #112a40;
+  --goa-color-info-text: #cde6fc;
+  --goa-color-success-default: #49c487;
+  --goa-color-success-background: #0d2e1f;
+  --goa-color-success-text: #c4f0d8;
+  --goa-color-warning-default: #f3b54a;
+  --goa-color-warning-background: #332208;
+  --goa-color-warning-text: #fde5b8;
+  --goa-color-emergency-default: #f26b6b;
+  --goa-color-emergency-background: #381214;
+  --goa-color-emergency-text: #fcd2d2;
+
+  --vibe-surface-canvas: #0f1419;
+  --vibe-surface-subtle: #151c24;
+  --vibe-surface-muted: #1b242f;
+  --vibe-surface-elevated: #17202a;
+  --vibe-surface-header: #121820;
+  --vibe-ink-primary: #edf2f7;
+  --vibe-ink-secondary: #b6c2cf;
+  --vibe-ink-muted: #93a3b5;
+  --vibe-border-hairline: #283545;
+  --vibe-border-strong: #41546b;
+  --vibe-accent-primary: #52a8f2;
+  --vibe-accent-primary-hover: #7cc0f7;
+  --vibe-accent-on-primary: #071929;
+  --vibe-accent-secondary: #33b5d6;
+  --vibe-accent-soft: #112a40;
+  --vibe-accent-soft-ink: #cde6fc;
+
+  --vibe-viz-1: #52a8f2;
+  --vibe-viz-2: #33b5d6;
+  --vibe-viz-3: #49c487;
+  --vibe-viz-4: #f3b54a;
+  --vibe-viz-5: #a796e8;
+
+  --vibe-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --vibe-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --vibe-shadow-drawer: -10px 0 32px rgba(0, 0, 0, 0.6);
+
+  --md-sys-color-secondary-container: #0d2b35;
+  --md-sys-color-on-secondary-container: #c5edf7;
+  --md-sys-color-surface-container-high: #222d3a;
+  --md-sys-color-surface-container-highest: #2b3848;
+}
+
+/* --- Accessible Base Reset & Tabular Numeric Discipline --- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  margin: 0;
+  padding: 0;
+  background-color: var(--vibe-surface-canvas);
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--vibe-surface-canvas);
+  color: var(--vibe-ink-primary);
+  font-family: var(--vibe-font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--vibe-focus-ring);
+  outline-offset: 2px;
+}
+
+.tabular-nums,
+table td,
+table th,
+[data-numeric="true"] {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* --- GoA-Aligned Civic Primitives (Hairlines, Sentence Case, Anti-Cardocalypse) --- */
+.goa-service-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 20px;
+  background-color: var(--vibe-surface-muted);
+  border-bottom: 1px solid var(--vibe-border-hairline);
+  font-size: 0.75rem;
+  color: var(--vibe-ink-secondary);
+}
+
+.goa-alpha-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background-color: var(--goa-color-brand-default);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.civic-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 54px;
+  max-height: 60px;
+  padding: 0 20px;
+  background-color: var(--vibe-surface-header);
+  border-bottom: 1px solid var(--vibe-border-hairline);
+}
+
+.civic-panel {
+  background-color: var(--vibe-surface-elevated);
+  border: 1px solid var(--vibe-border-hairline);
+  border-radius: var(--vibe-radius-md);
+}
+
+.civic-band {
+  background-color: var(--vibe-surface-subtle);
+  border-top: 1px solid var(--vibe-border-hairline);
+  border-bottom: 1px solid var(--vibe-border-hairline);
+}
+
+.civic-divider {
+  border: 0;
+  border-top: 1px solid var(--vibe-border-hairline);
+  margin: 0;
+}
+
+.civic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--vibe-radius-xs);
+  border: 1px solid transparent;
+  font-family: var(--vibe-font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms var(--vibe-ease-standard), border-color 140ms var(--vibe-ease-standard), color 140ms var(--vibe-ease-standard);
+}
+
+.civic-btn--primary {
+  background-color: var(--vibe-accent-primary);
+  color: var(--vibe-accent-on-primary);
+}
+
+.civic-btn--primary:hover:not(:disabled) {
+  background-color: var(--vibe-accent-primary-hover);
+}
+
+.civic-btn--secondary {
+  background-color: var(--vibe-surface-elevated);
+  color: var(--vibe-accent-primary);
+  border-color: var(--vibe-accent-primary);
+}
+
+.civic-btn--secondary:hover:not(:disabled) {
+  background-color: var(--vibe-accent-soft);
+}
+
+.civic-btn--ghost {
+  background-color: transparent;
+  color: var(--vibe-ink-primary);
+  border-color: var(--vibe-border-hairline);
+}
+
+.civic-btn--ghost:hover:not(:disabled) {
+  background-color: var(--vibe-surface-muted);
+}
+
+.civic-btn--danger {
+  background-color: var(--goa-color-emergency-default);
+  color: #ffffff;
+}
+
+.civic-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.civic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: var(--vibe-radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.45;
+  background-color: var(--goa-color-info-background);
+  color: var(--goa-color-info-text);
+}
+
+.civic-pill--success {
+  background-color: var(--goa-color-success-background);
+  color: var(--goa-color-success-text);
+}
+
+.civic-pill--warning {
+  background-color: var(--goa-color-warning-background);
+  color: var(--goa-color-warning-text);
+}
+
+.civic-pill--error {
+  background-color: var(--goa-color-emergency-background);
+  color: var(--goa-color-emergency-text);
+}

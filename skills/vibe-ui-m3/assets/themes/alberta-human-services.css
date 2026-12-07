@@ -1,0 +1,52 @@
+/* ==========================================================================
+   Alberta Human Services Theme Pack (Citizen Intake, Eligibility & Benefits)
+   Warm, calm WCAG AAA readability surfaces paired with official Government of
+   Alberta interactive blue (#0070c4) primary actions and plain-language forms.
+   ========================================================================== */
+
+@import "./alberta-civic.css";
+
+:root {
+  --vibe-surface-canvas: #faf8f4;
+  --vibe-surface-subtle: #f3efe7;
+  --vibe-surface-muted: #ebe5d9;
+  --vibe-surface-elevated: #ffffff;
+  --vibe-surface-header: #ffffff;
+  --vibe-ink-primary: #222222;
+  --vibe-ink-secondary: #4a4a4a;
+  --vibe-ink-muted: #626262;
+  --vibe-border-hairline: #dad3c6;
+  --vibe-border-strong: #928a7d;
+  --vibe-accent-primary: #0070c4;
+  --vibe-accent-primary-hover: #004f84;
+  --vibe-accent-secondary: #006b3c;
+  --vibe-accent-soft: #e6f2fb;
+  --vibe-accent-soft-ink: #003862;
+
+  --vibe-font-display: "Public Sans Variable", "Public Sans", "IBM Plex Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --vibe-font-body: "Public Sans Variable", "Public Sans", "IBM Plex Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --vibe-font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --vibe-radius-xs: 4px;
+  --vibe-radius-sm: 6px;
+  --vibe-radius-md: 10px;
+  --vibe-radius-lg: 14px;
+}
+
+[data-theme="dark"] {
+  --vibe-surface-canvas: #141311;
+  --vibe-surface-subtle: #1c1a17;
+  --vibe-surface-muted: #25221e;
+  --vibe-surface-elevated: #1e1c19;
+  --vibe-surface-header: #161513;
+  --vibe-ink-primary: #f3f0ea;
+  --vibe-ink-secondary: #c5bfb4;
+  --vibe-ink-muted: #9c9589;
+  --vibe-border-hairline: #34302a;
+  --vibe-border-strong: #554f45;
+  --vibe-accent-primary: #58aef5;
+  --vibe-accent-primary-hover: #82c4f8;
+  --vibe-accent-on-primary: #081b2b;
+  --vibe-accent-soft: #122b40;
+  --vibe-accent-soft-ink: #d1e9fc;
+}

@@ -253,13 +253,13 @@ async function main() {
 
   const htmlPath = path.resolve(inputArg);
   if (!fs.existsSync(htmlPath)) {
-    console.error(`Error: deck HTML file not found: ${htmlPath}`);
+    console.error(`❌ Error: deck HTML file not found: ${htmlPath}`);
     process.exit(2);
   }
 
   const chromeBin = discoverChromeBinary();
   if (!chromeBin) {
-    console.error("Error: no Chrome or Chromium binary found on PATH, macOS Applications, or Playwright cache.");
+    console.error("❌ Error: no Chrome or Chromium binary found on PATH, macOS Applications, or Playwright cache.");
     process.exit(2);
   }
 
@@ -492,6 +492,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
+  console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
 });

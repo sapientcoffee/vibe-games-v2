@@ -1,77 +1,152 @@
 ---
 name: vibe-ui-m3
 description: >-
-  Builds accessible, testable React 19 and TypeScript web applications styled
-  with Material 3 Expressive design tokens, light/dark theming, streaming
-  conversation views, visible agent tool-call trace cards, and KPI readouts.
+  Builds outcome-first, zero-slop React 19 and TypeScript web applications
+  styled with Government of Alberta (GoA) aligned Civic Theme Packs, Tailwind
+  CSS v4, lucide-react icons, offline @fontsource typography, collapsible
+  Audit Inspector drawers, HITL approval bars, and deterministic E2E hooks.
 ---
 
-# Vibe UI M3 (Material 3 Expressive)
+# Vibe UI Craft (Alberta Civic Theme Packs & Outcome-First Architecture)
 
-Use this skill when building or polishing the React 19 + TypeScript frontend of a Vibe Games web application so it ships with cohesive Material 3 Expressive surfaces, instant light/dark theming, visible agent activity traces, and rock-solid E2E testability.
+Use this skill when building or polishing the React 19 + TypeScript frontend of a Vibe Games web application. Every UI must honor the competition standard: **"Don't build a chatbot. Build what comes next."**
 
-## Step 1: Copy and Import the Design Tokens
+Deliver an interface that feels like a real, trustworthy Alberta public-sector or enterprise product within 3 seconds at `1280x720`, with zero AI-slop clichés, crisp typography, light/dark parity, plain-language auditability, and rock-solid E2E testability.
 
-Copy the bundled, zero-CDN stylesheet into your app's `src/styles/m3-tokens.css`. Resolve the asset path in priority order:
+## Step 1: Select and Copy Your Alberta Civic Theme Pack
 
-1. `${PLUGIN_ROOT}/skills/vibe-ui-m3/assets/m3-tokens.css`
-2. `~/.gemini/config/plugins/vibe-games-v2/skills/vibe-ui-m3/assets/m3-tokens.css`
-3. Relative to this skill directory: `assets/m3-tokens.css`
+Read `docs/03B_DESIGN.md` first to confirm the chosen **Outcome-First UX Archetype** and **Alberta Civic Theme Pack** (`alberta-civic`, `alberta-editorial`, `alberta-operations`, or `alberta-human-services`). All four packs are calibrated to the official MIT-licensed Government of Alberta Design System (`design.alberta.ca`: `#0070c4` interactive blue, `#004f84` hover, `#0081a2` brand teal, `#333333` ink, `#ffffff`/`#f1f1f1` surfaces, WCAG 2.2 status accents, strict sentence case, and Light + Dark modes):
+
+| Theme Pack File | Best Domain Fit | Aesthetic & Typography Feel |
+| :--- | :--- | :--- |
+| `alberta-civic.css` *(Default)* | General Alberta digital services, licensing, permits, citizen portals | Crisp `#ffffff` / `#f1f1f1` GoA surfaces, `#0070c4` interactive blue, `#0081a2` brand teal, `Public Sans` + `IBM Plex Sans` + `JetBrains Mono` |
+| `alberta-editorial.css` | Bylaw lookup, legislative analysis, policy/RFP/contract auditing | Warm alabaster `#fafaf7` paper surfaces, deep GoA teal `#005b73`, `Newsreader` editorial display serif + `IBM Plex Sans` + `JetBrains Mono` |
+| `alberta-operations.css` | Emergency dispatch, transit/infrastructure ops, budget & data command boards | High-density `#f7f9fb` / `#0b0f14` Linear-grade hairlines, GoA `#0070c4` accents, 5-color WCAG data-viz tokens, `tabular-nums` |
+| `alberta-human-services.css` | Citizen benefits intake, social services, health & eligibility navigators | Warm stone `#faf8f4` WCAG AAA readability canvas, GoA `#0070c4` CTA + `#006b3c` progress cues, generous calm forms |
+
+Copy the entire bundled `themes/` directory (and optional `m3-tokens.css` fallback) into `frontend/src/styles/themes/` so variant `@import "./alberta-civic.css"` always resolves cleanly:
 
 ```bash
-mkdir -p src/styles
-cp "${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/skills/vibe-ui-m3/assets/m3-tokens.css" src/styles/m3-tokens.css
+cp -R "${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/skills/vibe-ui-m3/assets/themes" frontend/src/styles/themes
 ```
 
-Import it first in `src/main.tsx` before any component or page styles:
+> **Alberta Visual Identity Compliance:** The Government of Alberta Design System code and CSS tokens (`@abgov/design-tokens`, `@abgov/web-components`) are MIT-licensed and free to use. Official Government of Alberta crests, shields, and government wordmarks are restricted. Use a clean prototype service header (`ALPHA` badge + plain-language service title, such as `Alberta Digital Service Prototype`) rather than official government crests.
+
+## Step 2: Stack Setup (Pre-Installed Next.js Stage Stack OR Pre-Warmed Vite Stack)
+
+- **Next.js App Router Stage Track (`nextjs_genai`, `stage65` default):**
+  - Use the pre-warmed / pre-installed clean-laptop stack directly with zero extra installs: `next`, `react`, `react-dom`, `typescript`, `tailwindcss`, `@tailwindcss/postcss`, `lucide-react`, `framer-motion`, `clsx`, `tailwind-merge`, `@google/genai`, and `zod`.
+  - Always configure `postcss.config.mjs` with `{ plugins: { "@tailwindcss/postcss": {} } }` so Tailwind CSS v4 utilities (`grid-cols-*`, `flex`, spacing) compile into `.next/static/css/*.css`.
+  - Copy `skills/vibe-ui-m3/assets/themes/` into `src/styles/themes/` and import `@import "tailwindcss";` + `@import "../styles/themes/alberta-civic.css";` in `src/app/globals.css`. Keep `html { font-size: 16px }` with `body { font-size: 15px }` (so Tailwind `rem` scales never shrink) and strictly disallow sub-`12px` badge classes (`text-[11px]`, `text-[10px]`; use `text-xs` minimum). **Do NOT import `@fontsource-variable/*`** unless explicitly installed; the bundled theme CSS already defines crisp zero-CDN system typography fallbacks!
+  - Use `framer-motion` purposefully for live stage showmanship: smooth cross-ministry wall dissolution, animated Level 4 proactive notification cards, Level 5 citizen-agent <-> government-agent protocol handshakes, and stamped receipt confirmations (respecting `prefers-reduced-motion`, zero cheesy bounce slop).
+  - Use `clsx` + `tailwind-merge` via a lean `src/lib/cn.ts` helper for clean state classes.
+- **Vite React Track (`adk_agent` / `gemini_direct` / `fullstack_web` in `2h` mode):**
+  - `bootstrap.sh` pre-warms npm's cache; install via `npm --prefix frontend install --prefer-offline` (`tailwindcss`, `@tailwindcss/vite`, `lucide-react`, `@fontsource-variable/*`, optional `recharts`, optional `@abgov/design-tokens`). Never load `ionicons` from external jsDelivr CDN.
+
+Import fonts and your selected Alberta theme pack first in `frontend/src/main.tsx`:
 
 ```tsx
-import "./styles/m3-tokens.css";
+import "@fontsource-variable/public-sans";
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource-variable/jetbrains-mono";
+// For alberta-editorial, also import: import "@fontsource-variable/newsreader";
+import "./styles/themes/alberta-civic.css";
 import "./index.css";
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./App";
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
 ```
 
-### Mandatory Inline SVG Favicon in `index.html`
+### Mandatory Inline SVG Favicon & Env-Aware Vite Proxy
 
-Always include an inline data-URI SVG favicon in `frontend/index.html` so headless browsers never log a 404 console error for `/favicon.ico` during E2E runs:
+Always include an inline data-URI SVG favicon (using Alberta brand teal `#0081a2` and interactive blue `#0070c4`) in `frontend/index.html` so headless Chromium never logs a `/favicon.ico` 404 console error:
 
 ```html
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2322d3ee'/%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230070c4'/%3E%3Cpath d='M8 22L16 9l8 13H8z' fill='%23ffffff'/%3E%3C/svg%3E" />
 ```
 
-## Step 2: Component Architecture Patterns (React 19 + TypeScript)
+Always read `process.env.BACKEND_URL` / `process.env.BACKEND_PORT` on **both** `server.proxy` and `preview.proxy` in `frontend/vite.config.ts` so `live_preview.py` (`vite preview` snapshot serving) and `run_local_tests.py` (isolated port `18000`/`15173` fallback) work without hotfixes:
 
-Organize UI primitives under `src/components/` using M3 semantic tokens (`--md-sys-color-*`, `--md-sys-shape-*`, `--md-sys-space-*`) rather than raw hex values.
+```ts
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
-### 1. `AppShell` (Top App Bar, Mode Pill, Theme Toggle, Split Workspace)
+const backendTarget =
+  process.env.BACKEND_URL ||
+  `http://127.0.0.1:${process.env.BACKEND_PORT || "8000"}`;
 
-Persists `[data-theme="light" | "dark"]` on `document.documentElement`, displays the active `APP_MODE` (`live` vs `fixture`), and pairs the primary workspace with a visible Agent Activity rail.
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  server: { proxy: { "/api": { target: backendTarget, changeOrigin: true } } },
+  preview: { proxy: { "/api": { target: backendTarget, changeOrigin: true } } },
+});
+```
+
+## Step 3: Build Around Outcome-First & "Remove the Walls" UX Archetypes (Never a Chatbot)
+
+Never default to a blank text box on the left and a permanent `380px` JSON developer trace rail on the right, and never settle for a prettier government menu portal ("a better door") when you can **remove the walls** and visibly climb the **5-Level Ambition Ladder (L1 -> L5)**:
+
+### Agentic Government Level 3-5 Archetypes (Preferred for `stage65`)
+1. **Proactive Life-Event Hub (`proactive_life_event_hub`, Level 3-4: "Tell Us Once" / Government Comes to You First)**: Starts from the citizen's life event (not a government homepage). One verified identity trigger cascades in parallel across multiple ministries and jurisdictional seams (`framer-motion` live wall-dissolution pipeline), requests one plain-language HITL consent approval, completes all downstream transactions, stamps verifiable confirmation receipts, and highlights **"Honest Boundaries"** (what provincial government can do vs. federal/municipal/private actors).
+2. **Dual-Agent Protocol Handshake (`dual_agent_handshake`, Level 5: "Your Agent Talks to Theirs")**: Split-stage live choreography built for projector demos. Left pane: **Citizen's Personal Agent** (visible consent scope, authority/dollar limits, 1-click Approve or Revoke); Center bridge: **Animated Agent Protocol Exchange** (`framer-motion` packets showing verified identity token, shared Zod schema payload, and statutory authority check); Right pane: **Government Ministry Agents** completing transactions and returning cryptographically verifiable receipts.
+3. **Constraint-Adaptive Concierge (`constraint_adaptive_concierge`, Real-Constraint Empathy Mode)**: Built around real human constraints with instant stage-demoable mode switches in the sub-bar:
+   - *Low-Battery / Weak-Signal Mode* (minimal payload, ultra-high-contrast streamlined flow with live `< 3:00` timer)
+   - *Voice / Phone Empathy Path* (calm, patient large-typography voice workflow via Gemini Live or Web Speech with zero dense form walls)
+   - *In-Language Grounded Split View* (citizen's preferred language paired side-by-side with clickable official public citations)
+
+### Structured Enterprise / Civic Workbench Archetypes (`2h` & Utility Builds)
+4. **Triage & Decision Desk (`triage_decision_desk`)**: Compact left case queue (`260px-280px`, `1px` right hairline) + primary **Decision Packet Canvas** (`1fr`) showing verdict banner, structured eligibility checks, inline clickable citations, and sticky HITL action bar.
+5. **Guided Intake -> Live Packet Builder (`guided_intake_packet`)**: Left plain-language structured steps (`44%`) + right **Live-Assembling Official Readiness Packet** (`56%`) with completeness gauge and 1-click preview-and-submit.
+6. **Document / Policy Audit Studio (`document_policy_audit`)**: Left annotated source document with interactive highlight spans + right **Structured Risk & Clause Scorecard**.
+7. **Operations & Spatial Command Board (`operations_command_board`)**: Compact top KPI strip (`tabular-nums`) + interactive timeline/map/board canvas + slide-over dispatch action sheet.
+8. **Scenario & Impact Simulator (`scenario_impact_simulator`)**: Direct-manipulation sliders/toggles/constraint pills + side-by-side comparison charts and trade-off ledger.
+
+### Critical 3-Second Above-the-Fold & Live Projector Rules (`1280x720`)
+- Land immediately on **Scenario / Persona #1 pre-loaded** with real domain data visible above `y = 720px`.
+- Provide a **1-click Persona / Scenario Switcher** right in the workspace sub-bar, an unmistakable **Ambition Ladder Pill (`L3 Done -> L4 Proactive -> L5 Agent-to-Agent`)**, and an unobtrusive **`Reset Demo` button (`data-testid="demo-reset-btn"`, shortcut `Alt+R`)** so stage presenters can reset cleanly in one second.
+- **Live Projector Legibility (`stage65`)**: Keep base body text `>= 15px` (never microscopic `11-12px` copy in main workflows), KPI numbers `28-36px` (`tabular-nums`), primary action buttons `>= 44px` tall in high-contrast `#0070c4`, and keep any optional follow-up prompt secondary below the structured artifact.
+
+## Step 4: Core High-Craft React 19 Component Patterns
+
+### 1. `CivicWorkspaceShell` (Full-Width Outcome Canvas + Collapsible Audit Drawer Trigger)
+
+Reclaims 100% of the viewport for the domain outcome. Keeps header height `<= 58px` on a single row at `1280px` with zero wrapping, using crisp `lucide-react` icons instead of emojis.
 
 ```tsx
 import { type ReactNode, useEffect, useState } from "react";
+import { Activity, Moon, ShieldCheck, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
 
-interface AppShellProps {
-  title: string;
-  appMode: "live" | "fixture";
-  main: ReactNode;
-  activityRail: ReactNode;
+interface CivicWorkspaceShellProps {
+  serviceTitle: string;
+  serviceTagline?: string;
+  appMode?: "live" | "fixture";
+  onToggleAppMode?: (mode: "live" | "fixture") => void;
+  auditCount?: number;
+  auditOpen?: boolean;
+  onToggleAudit?: () => void;
+  showAiControls?: boolean;
+  scenarioBar?: ReactNode;
+  children: ReactNode;
+  auditDrawer?: ReactNode;
 }
 
-export function AppShell({ title, appMode, main, activityRail }: AppShellProps) {
+export function CivicWorkspaceShell({
+  serviceTitle,
+  serviceTagline = "Alberta digital service prototype",
+  appMode = "fixture",
+  onToggleAppMode,
+  auditCount = 0,
+  auditOpen = false,
+  onToggleAudit,
+  showAiControls = true,
+  scenarioBar,
+  children,
+  auditDrawer,
+}: CivicWorkspaceShellProps) {
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem("vibe-theme");
     if (saved === "light" || saved === "dark") return saved;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return "light";
   });
 
   useEffect(() => {
@@ -82,373 +157,150 @@ export function AppShell({ title, appMode, main, activityRail }: AppShellProps) 
   return (
     <div
       data-testid="app-shell"
-      style={{
-        minHeight: "100vh",
-        display: "grid",
-        gridTemplateRows: "auto 1fr",
-        backgroundColor: "var(--md-sys-color-surface)",
-      }}
+      className="min-h-screen flex flex-col"
+      style={{ backgroundColor: "var(--vibe-surface-canvas)", color: "var(--vibe-ink-primary)" }}
     >
-      <header
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--md-sys-space-4)",
-          padding: "var(--md-sys-space-3) var(--md-sys-space-6)",
-          backgroundColor: "var(--md-sys-color-surface-container-low)",
-          borderBottom: "1px solid var(--md-sys-color-outline-variant)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--md-sys-space-3)" }}>
-          <h1 className="m3-title" data-testid="app-title">{title}</h1>
+      <div className="goa-service-strip">
+        <div className="flex items-center gap-2">
+          <span className="goa-alpha-tag">Alpha</span>
+          <span>{serviceTagline}</span>
+        </div>
+        <span className="hidden sm:inline">WCAG 2.2 civic interface standard</span>
+      </div>
+
+      <header className="civic-topbar">
+        <div className="flex items-center gap-2.5 min-w-0">
           <span
-            data-testid="app-mode-pill"
-            className={`m3-badge ${appMode === "live" ? "m3-badge--success" : "m3-badge--warning"}`}
+            aria-hidden="true"
+            className="w-7 h-7 rounded flex items-center justify-center shrink-0"
+            style={{ backgroundColor: "var(--vibe-accent-primary)", color: "var(--vibe-accent-on-primary)" }}
           >
-            {appMode === "live" ? "LIVE" : "FIXTURE"}
+            <ShieldCheck size={16} strokeWidth={2} />
           </span>
+          <h1
+            data-testid="app-title"
+            className="text-base font-semibold tracking-tight truncate m-0"
+            style={{ fontFamily: "var(--vibe-font-display)" }}
+          >
+            {serviceTitle}
+          </h1>
         </div>
 
-        <button
-          type="button"
-          className="m3-button m3-button--tonal"
-          data-testid="theme-toggle"
-          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-          onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-        >
-          {theme === "light" ? "Dark Mode" : "Light Mode"}
-        </button>
-      </header>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 380px)",
-          gap: "var(--md-sys-space-5)",
-          padding: "var(--md-sys-space-5) var(--md-sys-space-6)",
-        }}
-      >
-        <main aria-label="Primary workspace" data-testid="workspace-main">
-          {main}
-        </main>
-        <aside aria-label="Agent Activity and Tool Trace" data-testid="agent-activity-rail">
-          {activityRail}
-        </aside>
-      </div>
-    </div>
-  );
-}
-```
-
-### 2. `ConversationView` (Streaming Turns, Citations, Explicit Completion State)
-
-Exposes `data-status="idle" | "streaming" | "complete" | "error"` on each assistant turn so `vibe_browser` E2E tests assert completion directly without relying on brittle `networkidle` waits.
-
-```tsx
-export interface Citation {
-  id: string;
-  label: string;
-  href?: string;
-}
-
-export interface ChatTurn {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  status: "streaming" | "complete" | "error";
-  citations?: Citation[];
-}
-
-export function ConversationView({ turns }: { turns: ChatTurn[] }) {
-  return (
-    <section
-      role="log"
-      aria-live="polite"
-      aria-label="Agent conversation"
-      data-testid="conversation-view"
-      style={{ display: "flex", flexDirection: "column", gap: "var(--md-sys-space-3)" }}
-    >
-      {turns.map((turn) => (
-        <article
-          key={turn.id}
-          className="m3-card"
-          data-testid={`turn-${turn.role}`}
-          data-turn-id={turn.id}
-          data-status={turn.status}
-          style={{
-            backgroundColor:
-              turn.role === "user"
-                ? "var(--md-sys-color-primary-container)"
-                : "var(--md-sys-color-surface-container-lowest)",
-            color:
-              turn.role === "user"
-                ? "var(--md-sys-color-on-primary-container)"
-                : "var(--md-sys-color-on-surface)",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "var(--md-sys-space-2)" }}>
-            <span className="m3-label">{turn.role === "user" ? "You" : "Agent"}</span>
-            {turn.role === "assistant" && (
-              <span
-                role="status"
-                data-testid={`turn-status-${turn.id}`}
-                className={`m3-badge ${turn.status === "error" ? "m3-badge--error" : turn.status === "complete" ? "m3-badge--success" : ""}`}
-              >
-                {turn.status}
-              </span>
-            )}
-          </div>
-
-          <p className="m3-body" style={{ whiteSpace: "pre-wrap" }}>{turn.content}</p>
-
-          {turn.citations && turn.citations.length > 0 && (
+        <div className="flex items-center gap-2 shrink-0">
+          {showAiControls && onToggleAppMode && (
             <div
-              data-testid={`turn-citations-${turn.id}`}
-              style={{ display: "flex", flexWrap: "wrap", gap: "var(--md-sys-space-2)", marginTop: "var(--md-sys-space-3)" }}
+              role="group"
+              aria-label="Execution mode"
+              data-testid="app-mode-toggle"
+              className="inline-flex rounded p-0.5"
+              style={{
+                backgroundColor: "var(--vibe-surface-muted)",
+                border: "1px solid var(--vibe-border-hairline)",
+              }}
             >
-              {turn.citations.map((c) => (
-                <span key={c.id} className="m3-chip" data-testid="citation-chip">
-                  {c.href ? (
-                    <a href={c.href} target="_blank" rel="noreferrer" style={{ color: "inherit" }}>
-                      {c.label}
-                    </a>
-                  ) : (
-                    c.label
-                  )}
-                </span>
+              {(["live", "fixture"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  data-testid={`mode-${m}-button`}
+                  aria-pressed={appMode === m}
+                  onClick={() => onToggleAppMode(m)}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-sm cursor-pointer border-0"
+                  style={{
+                    backgroundColor: appMode === m ? "var(--vibe-surface-elevated)" : "transparent",
+                    color: appMode === m ? "var(--vibe-accent-primary)" : "var(--vibe-ink-secondary)",
+                  }}
+                >
+                  {m === "live" ? "Live" : "Fixture"}
+                </button>
               ))}
             </div>
           )}
-        </article>
-      ))}
-    </section>
-  );
-}
-```
 
-### 3. `PromptInput` (Accessible Form, Multiline `Shift+Enter`, Send + Stop)
-
-```tsx
-import { type FormEvent, type KeyboardEvent, useState } from "react";
-
-interface PromptInputProps {
-  isStreaming: boolean;
-  onSubmit: (prompt: string) => void;
-  onStop: () => void;
-  placeholder?: string;
-}
-
-export function PromptInput({
-  isStreaming,
-  onSubmit,
-  onStop,
-  placeholder = "Ask the agent to analyze, plan, or run a tool...",
-}: PromptInputProps) {
-  const [value, setValue] = useState("");
-
-  const send = () => {
-    const trimmed = value.trim();
-    if (!trimmed || isStreaming) return;
-    onSubmit(trimmed);
-    setValue("");
-  };
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    send();
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      send();
-    }
-  };
-
-  return (
-    <form
-      onSubmit={handleSubmit}
-      aria-label="Send a prompt to the agent"
-      data-testid="prompt-form"
-      className="m3-card m3-card--elevated"
-      style={{ display: "flex", gap: "var(--md-sys-space-3)", alignItems: "flex-end" }}
-    >
-      <textarea
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        rows={2}
-        placeholder={placeholder}
-        aria-label="Prompt input"
-        data-testid="prompt-textarea"
-        style={{
-          flex: 1,
-          resize: "vertical",
-          border: "1px solid var(--md-sys-color-outline-variant)",
-          borderRadius: "var(--md-sys-shape-corner-medium)",
-          padding: "var(--md-sys-space-3)",
-          backgroundColor: "var(--md-sys-color-surface)",
-          color: "var(--md-sys-color-on-surface)",
-          fontFamily: "var(--md-sys-typescale-font-body)",
-          fontSize: "0.9375rem",
-        }}
-      />
-
-      {isStreaming ? (
-        <button
-          type="button"
-          className="m3-button m3-button--danger"
-          onClick={onStop}
-          aria-label="Stop agent response"
-          data-testid="prompt-stop-button"
-        >
-          Stop
-        </button>
-      ) : (
-        <button
-          type="submit"
-          className="m3-button"
-          disabled={!value.trim()}
-          aria-label="Send prompt"
-          data-testid="prompt-send-button"
-        >
-          Send
-        </button>
-      )}
-    </form>
-  );
-}
-```
-
-### 4. `ToolTraceCard` (Expandable Agent Activity / Tool-Call Trace)
-
-Makes every ADK tool invocation inspectable in the UI so judges and operators can verify live agent reasoning, latency, arguments, and structured results.
-
-```tsx
-import { useState } from "react";
-
-export interface ToolTrace {
-  id: string;
-  toolName: string;
-  status: "running" | "ok" | "error";
-  latencyMs?: number;
-  args: Record<string, unknown>;
-  result?: unknown;
-}
-
-export function ToolTraceCard({ trace }: { trace: ToolTrace }) {
-  const [expanded, setExpanded] = useState(false);
-
-  const badgeClass =
-    trace.status === "ok"
-      ? "m3-badge--success"
-      : trace.status === "error"
-      ? "m3-badge--error"
-      : "m3-badge--warning";
-
-  return (
-    <article
-      className="m3-card"
-      data-testid="tool-trace-card"
-      data-tool-name={trace.toolName}
-      data-tool-status={trace.status}
-    >
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-label={`Toggle trace details for ${trace.toolName}`}
-        data-testid={`tool-trace-toggle-${trace.id}`}
-        onClick={() => setExpanded((prev) => !prev)}
-        style={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--md-sys-space-2)",
-          background: "transparent",
-          border: "none",
-          padding: 0,
-          color: "inherit",
-          cursor: "pointer",
-          textAlign: "left",
-        }}
-      >
-        <span style={{ fontFamily: "var(--md-sys-typescale-font-mono)", fontWeight: 600, fontSize: "0.875rem" }}>
-          {trace.toolName}
-        </span>
-        <span style={{ display: "flex", alignItems: "center", gap: "var(--md-sys-space-2)" }}>
-          {typeof trace.latencyMs === "number" && (
-            <span className="m3-label" data-testid={`tool-latency-${trace.id}`}>
-              {trace.latencyMs}ms
-            </span>
+          {showAiControls && onToggleAudit && (
+            <button
+              type="button"
+              className="civic-btn civic-btn--ghost"
+              data-testid="audit-drawer-toggle"
+              aria-expanded={auditOpen}
+              aria-label="Toggle audit trail and tool trace inspector"
+              onClick={onToggleAudit}
+            >
+              <Activity size={15} />
+              <span>Audit trail</span>
+              <span className="civic-pill tabular-nums" data-testid="audit-count-badge">
+                {auditCount}
+              </span>
+            </button>
           )}
-          <span className={`m3-badge ${badgeClass}`}>{trace.status}</span>
-        </span>
-      </button>
 
-      {expanded && (
+          <button
+            type="button"
+            className="civic-btn civic-btn--ghost px-2.5"
+            data-testid="theme-toggle"
+            aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+          >
+            {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
+          </button>
+        </div>
+      </header>
+
+      {scenarioBar && (
         <div
-          data-testid={`tool-trace-body-${trace.id}`}
+          className="px-5 py-2 flex items-center justify-between gap-3 flex-wrap"
           style={{
-            marginTop: "var(--md-sys-space-3)",
-            display: "grid",
-            gap: "var(--md-sys-space-2)",
-            fontFamily: "var(--md-sys-typescale-font-mono)",
-            fontSize: "0.75rem",
+            backgroundColor: "var(--vibe-surface-subtle)",
+            borderBottom: "1px solid var(--vibe-border-hairline)",
           }}
         >
-          <div>
-            <div className="m3-label">Arguments</div>
-            <pre style={{ margin: "4px 0 0", overflowX: "auto" }}>
-              {JSON.stringify(trace.args, null, 2)}
-            </pre>
-          </div>
-          {trace.result !== undefined && (
-            <div>
-              <div className="m3-label">Result</div>
-              <pre style={{ margin: "4px 0 0", overflowX: "auto" }}>
-                {JSON.stringify(trace.result, null, 2)}
-              </pre>
-            </div>
-          )}
+          {scenarioBar}
         </div>
       )}
-    </article>
-  );
-}
-```
 
-### 5. `MetricCard` (High-Contrast KPI Readout)
+      <main aria-label="Primary workspace" data-testid="workspace-main" className="flex-1 min-w-0">
+        {children}
+      </main>
 
-```tsx
-interface MetricCardProps {
-  label: string;
-  value: string | number;
-  delta?: string;
-  testId?: string;
-}
-
-export function MetricCard({ label, value, delta, testId = "metric-card" }: MetricCardProps) {
-  return (
-    <div className="m3-card m3-card--elevated" data-testid={testId}>
-      <div className="m3-label">{label}</div>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: "var(--md-sys-space-2)" }}>
-        <span className="m3-headline" data-testid={`${testId}-value`}>{value}</span>
-        {delta && <span className="m3-badge m3-badge--success">{delta}</span>}
-      </div>
+      {auditDrawer}
     </div>
   );
 }
 ```
 
-## Step 3: Accessibility and E2E Testability Checklist
+### 2. `PipelineStatusStrip` (Plain-Language Live Streaming Progress)
 
-Before handing the UI to `/vibe-e2e`, verify every item:
+Never freeze the screen during Gemini execution. Render a slim, accessible `role="status"` verification strip (`data-testid="pipeline-status-strip"`, `data-status="idle|streaming|complete|error"`) above the active artifact showing each step (`pending | running | done | error`), `lucide-react` status icon (`Loader2`, `CheckCircle2`, `AlertCircle`), optional `tabular-nums` `latencyMs`, and a clickable `Inspect sources` link opening the Receipts/Audit drawer.
 
-- **Semantic landmarks**: `<header>`, `<main>`, `<aside>`, `role="log"`, `role="status"`, and `<article>` are used consistently.
-- **Live regions**: Streaming responses and status banners use `aria-live="polite"`.
-- **Interactive labels**: Every icon button, toggle, and form control includes an explicit `aria-label`.
-- **Stable selectors**: Every primary CUJ control and agent output container exposes a deterministic `data-testid="..."` attribute (for example `prompt-textarea`, `prompt-send-button`, `turn-assistant`, `tool-trace-card`).
-- **Explicit readiness state**: Agent output containers publish `data-status="streaming|complete|error"` so `vibe_browser` automation waits on deterministic DOM state instead of `networkidle`.
-- **Responsive + dark mode check**: Confirm both light and dark modes maintain high contrast (`--md-sys-color-on-surface` on `--md-sys-color-surface*`) and clean layout on desktop (`1440x900`) and narrow viewports.
+### 3. `ReceiptsAndAuditDrawer` (3-Tab Show Your Receipts, Real vs. Mocked & Path to Real)
+
+Replaces the permanent `380px` developer JSON rail. Opens smoothly over the right edge (`role="dialog"`, `data-testid="agent-activity-rail"`, closed by default, toggled via `data-testid="audit-drawer-toggle"` / `data-testid="receipts-drawer-toggle"`, close button `data-testid="audit-drawer-close"`), engineered for Minute 4:30-5:30 ("Show your receipts") of a live stage demo while preserving `data-testid="tool-trace-card"` (`data-tool-name`, `data-tool-status`) for E2E checks:
+- **Tab 1: Official Receipts & Sources (`data-testid="audit-tab-civic"`)** - Verifiable confirmation IDs, citizen consent grant & scope, clickable public-data citations, plain-language tool trace cards (`tool-trace-card`), and an explicit **"What This Cannot Do Yet (Honest Boundaries)"** callout.
+- **Tab 2: Real vs. Mocked Ledger (`data-testid="audit-tab-boundaries"`)** - Crisp side-by-side green (`REAL`: live Gemini reasoning, Zod schema enforcement, agent orchestration, public rules) vs. amber (`MOCKED`: SSO identity token, simulated ministry write APIs) transparency table.
+- **Tab 3: Path to Real Blueprint (`data-testid="audit-tab-technical"`)** - Renders the 4 hard architectural requirements for production government adoption: **(1) Shared Zod Data Schema**, **(2) Cross-Ministry / Jurisdictional Event Flow**, **(3) Legal Authority & Consent Audit**, and **(4) Open Agent API / MCP Manifest**, plus expandable raw JSON tool traces (`{ tool, args, result }` in `var(--vibe-font-mono)`).
+
+```tsx
+export interface ToolTrace {
+  id: string;
+  toolName: string;
+  humanLabel: string;
+  status: "running" | "ok" | "error";
+  latencyMs?: number;
+  summary?: string;
+  args: Record<string, unknown>;
+  result?: unknown;
+}
+```
+
+## Step 5: Anti-Slop Craft Checklist (Enforced by `ui-auditor`)
+
+Before finishing any frontend slice or handing off to `/vibe-e2e`, verify EVERY rule:
+
+- **3-Second Squint Test (`1280x720`)**: The user outcome, active case status, and primary action button are immediately visible above the fold with zero blank prompt boxes or marketing filler.
+- **Zero Chatbot Default**: Unless the mystery prompt explicitly requires conversational dialogue, present a structured domain workbench (queue, live packet, annotated document, command board, or impact simulator).
+- **Zero Emoji Chrome**: Use `lucide-react` icons (`14-20px`, `strokeWidth={1.75}` or `2`) in headers, tabs, buttons, and status rows. Never place raw emojis inside navigation chrome or headings.
+- **Anti-Cardocalypse**: Do not nest bordered cards inside bordered cards. Use `1px` hairline dividers (`border-t`, `border-b`, `divide-y`), subtle surface background bands (`--vibe-surface-subtle`), and typographic hierarchy instead of repetitive rounded boxes with drop shadows.
+- **Strict Sentence Case & Plain Language**: Follow Alberta GoA content design: sentence case on all headings, labels, and buttons (`Submit review packet`, not `SUBMIT REVIEW PACKET` or `Next-Gen AI Suite`).
+- **Tabular Numerals & Structured Outputs**: Apply `tabular-nums` on every KPI, dollar figure, percentage, latency, and table column. Never render backend AI payloads as raw unformatted `white-space: pre-wrap` markdown dumps.
+- **Inline Provenance & HITL Safety**: Place clickable source/bylaw citations inline right beside the claim they justify, and place state-mutating actions behind a crisp preview-and-confirm modal with an explicit impact summary and locked audit receipt.
+- **Deterministic Testability**: Preserve semantic landmarks (`<header>`, `<main>`, `<aside>`, `role="status"`, `role="dialog"`), `aria-label` on icon buttons, `data-status="idle|streaming|complete|error"`, and all `data-testid` attributes locked in `docs/03_SPEC.md`.

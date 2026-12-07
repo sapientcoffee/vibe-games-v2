@@ -2,7 +2,15 @@
   'use strict';
 
   // ---------- Constants & Stage Metadata ----------
-  const STAGES = [
+  const STAGES_STAGE65 = [
+    { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
+    { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
+    { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
+    { id: 'e2e', label: 'Polish', deskLabel: '4. Polish & QA', index: 4 },
+    { id: 'deck', label: 'Demo', deskLabel: '5. Demo & Ship', index: 5 },
+  ];
+
+  const STAGES_DECK = [
     { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
     { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
     { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
@@ -10,7 +18,48 @@
     { id: 'deck', label: 'Deck', deskLabel: '5. Deck & Ship', index: 5 },
   ];
 
+  const STAGES = STAGES_STAGE65;
   const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.id, s]));
+  const STAGE_DECK_MAP = Object.fromEntries(STAGES_DECK.map((s) => [s.id, s]));
+
+  function isDeckPresentationMode(state) {
+    if (!state || typeof state !== 'object') return false;
+    if (state.stageVariant === 'deck') return true;
+    if (state.stageVariant === 'stage65') return false;
+    const deckArtifacts = Array.isArray(state.stageStatus?.deck?.artifacts)
+      ? state.stageStatus.deck.artifacts
+      : [];
+    if (deckArtifacts.some((art) => typeof art === 'string' && /docs\/deck\b/i.test(art))) {
+      return true;
+    }
+    if (Array.isArray(state.agents)) {
+      for (const a of state.agents) {
+        if (!a || a.isStandby) continue;
+        const key = String(a.name || a.displayName || '').toLowerCase().replace(/^@+/, '');
+        if (key === 'deck-auditor' || key === 'deck-builder' || key.includes('deck-')) {
+          return true;
+        }
+      }
+    }
+    const compMode = typeof state.competition?.mode === 'string'
+      ? state.competition.mode.toLowerCase()
+      : '';
+    if (compMode === '2h' || compMode === 'sprint') return true;
+    if (compMode === 'stage65') return false;
+    return false;
+  }
+
+  function getStageMeta(state, stageId) {
+    const id = STAGE_MAP[stageId] ? stageId : 'ideate';
+    const useDeck = isDeckPresentationMode(state);
+    if (Array.isArray(state?.stages)) {
+      const custom = state.stages.find((s) => s && s.id === id);
+      if (custom && custom.label && custom.deskLabel) {
+        return custom;
+      }
+    }
+    return useDeck ? STAGE_DECK_MAP[id] : STAGE_MAP[id];
+  }
 
   function isOnStageStatus(status) {
     return status === 'working' || status === 'grilling';
@@ -40,7 +89,7 @@
       model: 'antigravity',
       stage: 'ideate',
       status: 'idle',
-      activity: 'Warming hands by the open fire',
+      activity: 'Checking alberta.ca citations by the fire',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -54,7 +103,21 @@
       model: 'antigravity',
       stage: 'plan',
       status: 'idle',
-      activity: 'Sketching ADK napkins over hot cocoa',
+      activity: 'Sketching Zod schemas over hot cocoa',
+      toolName: '',
+      isStandby: true,
+      lastSeenMs: 0,
+    },
+    {
+      id: 'standby-ui-auditor',
+      conversationId: null,
+      name: 'ui-auditor',
+      displayName: 'ui-auditor',
+      role: 'subagent',
+      model: 'antigravity',
+      stage: 'e2e',
+      status: 'idle',
+      activity: 'Calibrating Alberta blue contrast',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -66,23 +129,9 @@
       displayName: 'e2e-verifier',
       role: 'subagent',
       model: 'antigravity',
-      stage: 'e2e',
-      status: 'idle',
-      activity: 'Checking hot cocoa temperature',
-      toolName: '',
-      isStandby: true,
-      lastSeenMs: 0,
-    },
-    {
-      id: 'standby-deck-auditor',
-      conversationId: null,
-      name: 'deck-auditor',
-      displayName: 'deck-auditor',
-      role: 'subagent',
-      model: 'antigravity',
       stage: 'deck',
       status: 'idle',
-      activity: 'Polishing slide notes by the fire',
+      activity: 'Rehearsing 6-min stage demo by the fire',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -95,25 +144,53 @@
   const ctx = canvas.getContext('2d');
 
   const modeBadgeEl = document.getElementById('mode-badge');
-  const projectSelectEl = document.getElementById('project-select');
-  const btnPinCustom = document.getElementById('btn-pin-custom');
+  const projectPinWrapEl = document.getElementById('project-pin-wrap');
+  const btnProjectFilter = document.getElementById('btn-project-filter');
+  const projectFilterLabelEl = document.getElementById('project-filter-label');
+  const projectFilterPopoverEl = document.getElementById('project-filter-popover');
+  const btnFilterAll = document.getElementById('btn-filter-all');
+  const filterScopeSummaryEl = document.getElementById('filter-scope-summary');
+  const projectFilterListEl = document.getElementById('project-filter-list');
   const pinPathBarEl = document.getElementById('pin-path-bar');
   const pinPathInputEl = document.getElementById('pin-path-input');
-  const btnPinCancel = document.getElementById('btn-pin-cancel');
+  const btnFilterAdd = document.getElementById('btn-filter-add');
   const pinPathErrorEl = document.getElementById('pin-path-error');
   const swarmTagEl = document.getElementById('swarm-tag');
   const counterEl = document.getElementById('stage-counter');
   const stagePillsEl = document.getElementById('stage-pills');
+  const localServersStripEl = document.getElementById('local-servers-strip');
+  const ambitionPillEl = document.getElementById('ambition-pill');
+  const sliceProgressPillEl = document.getElementById('slice-progress-pill');
+  const competitionTimerPillEl = document.getElementById('competition-timer-pill');
+  const stageProgressEl = document.getElementById('stage-progress');
   const btnDemo = document.getElementById('btn-demo');
   const btnStandby = document.getElementById('btn-standby');
   const btnSnow = document.getElementById('btn-snow');
   const btnSketch = document.getElementById('btn-sketch');
+  const btnCloseChatTop = document.getElementById('btn-close-chat-top');
   const sketchBoilEl = document.getElementById('sketch-boil-turbulence');
 
   const tickerStageEl = document.getElementById('ticker-stage');
   const tickerAgentEl = document.getElementById('ticker-agent');
   const tickerTextEl = document.getElementById('ticker-text');
   const tickerTimeEl = document.getElementById('ticker-time');
+
+  const appShellEl = document.querySelector('.app-shell');
+  const topBarEl = document.querySelector('.top-bar');
+  const activityDockEl = document.getElementById('activity-dock');
+  const dockResizeHandleEl = document.getElementById('dock-resize-handle');
+  const activityLogDrawerEl = document.getElementById('activity-log-drawer');
+  const liveTickerBarEl = document.getElementById('live-ticker-bar');
+  const btnLogToggle = document.getElementById('btn-log-toggle');
+  const logToggleCountEl = document.getElementById('log-toggle-count');
+  const logSummaryMetaEl = document.getElementById('log-summary-meta');
+  const btnLogSize = document.getElementById('btn-log-size');
+  const logTabEls = Array.from(document.querySelectorAll('.log-tab'));
+  const logCountAllEl = document.getElementById('log-count-all');
+  const logCountLiveEl = document.getElementById('log-count-live');
+  const logCountDoneEl = document.getElementById('log-count-done');
+  const logHighlightsEl = document.getElementById('log-highlights');
+  const logEntriesListEl = document.getElementById('log-entries-list');
 
   const drawerEl = document.getElementById('inspect-drawer');
   const drawerCloseEl = document.getElementById('drawer-close');
@@ -124,21 +201,45 @@
   const drawerStatusEl = document.getElementById('drawer-status');
   const drawerStageEl = document.getElementById('drawer-stage');
   const drawerProjectEl = document.getElementById('drawer-project');
+  const drawerConvEl = document.getElementById('drawer-conv');
+  const drawerActivityLabelEl = document.getElementById('drawer-activity-label');
   const drawerActivityEl = document.getElementById('drawer-activity');
   const drawerToolEl = document.getElementById('drawer-tool');
   const drawerStepsEl = document.getElementById('drawer-steps');
+  const drawerOutputBoxEl = document.getElementById('drawer-output-box');
+  const drawerOutputListEl = document.getElementById('drawer-output-list');
   const btnOpenConv = document.getElementById('btn-open-conv');
+  const btnCloseConv = document.getElementById('btn-close-conv');
+  const btnOpenServer = document.getElementById('btn-open-server');
+  const btnCopyServer = document.getElementById('btn-copy-server');
 
   // ---------- URL Params & App State ----------
-  const params = new URLSearchParams(window.location.search);
+  const conversationBridge = window.VibeStageConversationBridge || null;
+  const params = conversationBridge
+    ? conversationBridge.getSidecarSearchParams(window)
+    : new URLSearchParams(window.__ANTIGRAVITY_SIDECAR_SEARCH__ || window.location.search);
   const urlConv = params.get('conv') || '';
   const urlProject = (params.get('project') || '').trim();
-  const isProjector = params.get('mode') === 'projector';
+  const urlProjects = (params.get('projects') || '').trim();
+  const urlFilter = (params.get('filter') || '').trim().toLowerCase();
+  const viewMode = conversationBridge
+    ? conversationBridge.detectViewMode(window)
+    : params.get('mode') === 'projector'
+      ? 'sidebar'
+      : 'aux_pane';
+  const isProjector = viewMode === 'sidebar';
   if (isProjector) {
     document.body.classList.add('projector-mode');
   }
 
   const SKETCH_STORAGE_KEY = 'vibe-christmas-stage-sketch';
+  const LOGS_OPEN_STORAGE_KEY = 'vibe-christmas-stage-logs-open';
+  const LOGS_TALL_STORAGE_KEY = 'vibe-christmas-stage-logs-tall';
+  const LOGS_HEIGHT_STORAGE_KEY = 'vibe-christmas-stage-logs-height';
+  const LOG_DRAWER_MIN_HEIGHT = 68;
+  const LOG_DRAWER_COLLAPSE_THRESHOLD = 36;
+  const LOG_DRAWER_EXPAND_THRESHOLD = 24;
+  const LOG_DRAWER_TALL_THRESHOLD = 210;
   const urlStyle = (params.get('style') || '').toLowerCase();
   let initialSketchMode = urlStyle === 'sketch';
   if (!urlStyle) {
@@ -149,12 +250,58 @@
     }
   }
 
+  const urlLogs = (params.get('logs') || '').toLowerCase();
+  let initialLogsOpen = !isProjector;
+  if (urlLogs === '1' || urlLogs === 'true' || urlLogs === 'open') {
+    initialLogsOpen = true;
+  } else if (urlLogs === '0' || urlLogs === 'false' || urlLogs === 'closed') {
+    initialLogsOpen = false;
+  } else {
+    try {
+      const storedOpen = window.localStorage.getItem(LOGS_OPEN_STORAGE_KEY);
+      if (storedOpen === '1') initialLogsOpen = true;
+      else if (storedOpen === '0') initialLogsOpen = false;
+    } catch (_) {
+      // Keep default
+    }
+  }
+
+  let initialLogsTall = false;
+  try {
+    initialLogsTall = window.localStorage.getItem(LOGS_TALL_STORAGE_KEY) === '1';
+  } catch (_) {
+    initialLogsTall = false;
+  }
+
+  let initialLogsHeight = null;
+  try {
+    const rawLogsHeight = window.localStorage.getItem(LOGS_HEIGHT_STORAGE_KEY);
+    if (rawLogsHeight !== null && rawLogsHeight !== '') {
+      const parsedHeight = Number.parseInt(rawLogsHeight, 10);
+      if (Number.isFinite(parsedHeight) && parsedHeight >= LOG_DRAWER_MIN_HEIGHT) {
+        initialLogsHeight = parsedHeight;
+        initialLogsTall = parsedHeight >= LOG_DRAWER_TALL_THRESHOLD;
+      }
+    }
+  } catch (_) {
+    initialLogsHeight = null;
+  }
+
   const appState = {
     demoMode: params.get('demo') === '1',
     showStandby: true,
     snowEnabled: true,
     sketchMode: initialSketchMode,
+    logsOpen: initialLogsOpen,
+    logsTall: initialLogsTall,
+    logsHeight: initialLogsHeight,
+    isResizingDock: false,
+    logTab: 'all',
+    lastLogRenderKey: '',
+    lastServersRenderKey: '',
     projectOverride: urlProject,
+    projectsOverride: urlProjects,
+    filterOverride: urlFilter,
     lastProjectListKey: '',
     lastBoilSeed: 1,
     demoElapsed: 0,
@@ -163,6 +310,8 @@
     liveData: {
       mode: 'standby',
       updatedAt: new Date().toISOString(),
+      filterMode: 'all',
+      selectedProjects: [],
       projectRoot: null,
       projectName: '',
       pinSource: 'all',
@@ -173,13 +322,26 @@
       completedStages: [],
       activeStages: [],
       stageStatus: null,
+      competition: null,
+      localServers: [],
       stages: STAGES,
+      stageVariant: 'stage65',
       agents: DEFAULT_STANDBY_CREW,
       ticker: [],
+      logSummary: {
+        activeNow: [],
+        doneStages: [],
+        doneSteps: [],
+        inProgressSteps: [],
+      },
     },
     activeState: null,
     selectedAgentId: null,
     hoveredAgentId: null,
+    selectedServerId: null,
+    hoveredServerId: null,
+    openConversationId: null,
+    openConversationAgentId: null,
     width: 1280,
     height: 600,
     dpr: 1,
@@ -203,16 +365,34 @@
   const HAIR_COLORS = ['#1e1b18', '#3b2417', '#6b4226', '#9a6b39', '#c98a3f', '#4a3548', '#2a2f3d'];
   const HAIR_STYLES = ['swept', 'bob', 'curly', 'bun', 'parted'];
 
+  function isElfAgent(agent) {
+    if (!agent) return false;
+    const key = String(agent.name || agent.displayName || agent.id || '')
+      .toLowerCase()
+      .replace(/^@+/, '');
+    if (agent.role === 'coordinator' || key === 'coordinator' || key.startsWith('coordinator-')) {
+      return false;
+    }
+    return true;
+  }
+
   function getCharacterTraits(agent) {
     const key = (agent.name || agent.displayName || agent.id || 'agent').toLowerCase();
     const h = hashString(key);
+    const isElf = isElfAgent(agent);
 
     let sweater = '#3b82f6';
     let sweaterTrim = '#bfdbfe';
     let scarf = '#ef4444';
     let hat = 'beanie';
+    let hatColor = '#15803d';
+    let hatTrim = '#fef3c7';
+    let tightsA = '#f8fafc';
+    let tightsB = '#dc2626';
+    let shoeColor = '#15803d';
 
-    if (agent.role === 'coordinator' || key.includes('coordinator')) {
+    if (!isElf) {
+      // Coordinator stays a full-size person wearing the iconic Calgary White Cowboy Hat
       sweater = '#b91c1c';
       sweaterTrim = '#fbbf24';
       scarf = '#f59e0b';
@@ -223,11 +403,17 @@
       key.includes('arch') ||
       key.includes('plan')
     ) {
+      // Research & Architecture Elves
       const cyanVariant = h % 2 === 0;
       sweater = cyanVariant ? '#0f766e' : '#0284c7';
-      sweaterTrim = '#99f6e4';
+      sweaterTrim = '#fef3c7';
       scarf = cyanVariant ? '#f59e0b' : '#f43f5e';
-      hat = cyanVariant ? 'beanie' : 'earmuffs';
+      hat = cyanVariant ? 'elf-holly' : 'elf-cap';
+      hatColor = cyanVariant ? '#0f766e' : '#0369a1';
+      hatTrim = '#fef3c7';
+      tightsA = '#f8fafc';
+      tightsB = cyanVariant ? '#0f766e' : '#0284c7';
+      shoeColor = cyanVariant ? '#115e59' : '#075985';
     } else if (
       key.includes('verif') ||
       key.includes('e2e') ||
@@ -235,27 +421,40 @@
       key.includes('deck') ||
       key.includes('test')
     ) {
+      // QA, E2E & Deck Audit Elves
       const violetVariant = h % 2 === 0;
-      sweater = violetVariant ? '#7c3aed' : '#d97706';
+      sweater = violetVariant ? '#7c3aed' : '#b45309';
       sweaterTrim = '#fde68a';
       scarf = violetVariant ? '#fbbf24' : '#38bdf8';
-      hat = violetVariant ? 'antlers' : 'beanie';
+      hat = violetVariant ? 'elf-striped' : 'elf-holly';
+      hatColor = violetVariant ? '#6d28d9' : '#b45309';
+      hatTrim = '#fde68a';
+      tightsA = '#fffbeb';
+      tightsB = violetVariant ? '#7c3aed' : '#d97706';
+      shoeColor = violetVariant ? '#5b21b6' : '#92400e';
     } else {
-      // Builders / workers
-      const builderPalette = [
-        { sweater: '#4338ca', trim: '#a5b4fc', scarf: '#ef4444', hat: 'santa' },
-        { sweater: '#15803d', trim: '#bbf7d0', scarf: '#f59e0b', hat: 'antlers' },
-        { sweater: '#1d4ed8', trim: '#bae6fd', scarf: '#facc15', hat: 'beanie' },
-        { sweater: '#047857', trim: '#fde68a', scarf: '#dc2626', hat: 'santa' },
+      // Builder & Swarm Helper Elves
+      const elfPalette = [
+        { sweater: '#15803d', trim: '#fef3c7', scarf: '#dc2626', hat: 'elf-cap', hatColor: '#15803d', tightsB: '#dc2626', shoe: '#166534' },
+        { sweater: '#be123c', trim: '#fde68a', scarf: '#15803d', hat: 'elf-striped', hatColor: '#be123c', tightsB: '#15803d', shoe: '#9f1239' },
+        { sweater: '#047857', trim: '#fde68a', scarf: '#ef4444', hat: 'elf-holly', hatColor: '#047857', tightsB: '#dc2626', shoe: '#065f46' },
+        { sweater: '#1d4ed8', trim: '#e0f2fe', scarf: '#f59e0b', hat: 'elf-cap', hatColor: '#1d4ed8', tightsB: '#1d4ed8', shoe: '#1e40af' },
       ];
-      const pick = builderPalette[h % builderPalette.length];
+      const pick = elfPalette[h % elfPalette.length];
       sweater = pick.sweater;
       sweaterTrim = pick.trim;
       scarf = pick.scarf;
       hat = pick.hat;
+      hatColor = pick.hatColor;
+      hatTrim = pick.trim;
+      tightsA = '#f8fafc';
+      tightsB = pick.tightsB;
+      shoeColor = pick.shoe;
     }
 
     return {
+      isElf,
+      bodyScale: isElf ? 0.78 : 1.0,
       skin: SKIN_TONES[h % SKIN_TONES.length],
       hairColor: HAIR_COLORS[(h >>> 4) % HAIR_COLORS.length],
       hairStyle: HAIR_STYLES[(h >>> 8) % HAIR_STYLES.length],
@@ -263,6 +462,11 @@
       sweaterTrim,
       scarf,
       hat,
+      hatColor,
+      hatTrim,
+      tightsA,
+      tightsB,
+      shoeColor,
       blinkOffset: ((h >>> 12) % 400) / 100,
     };
   }
@@ -364,7 +568,8 @@
   // ---------- Dual Adaptive Layout Geometry ----------
   function computeLayout(w, h) {
     const isVertical = w < 700;
-    const scale = Math.max(0.68, Math.min(1.16, Math.min(w, h) / 560));
+    const minScale = h < 280 ? 0.52 : 0.68;
+    const scale = Math.max(minScale, Math.min(1.16, Math.min(w, h) / 560));
 
     if (!isVertical) {
       // Widescreen 64% Workshop Stage (left) | 36% Cocoa & Code Coffee Shop (right)
@@ -376,8 +581,8 @@
       const coffeeFloorH = h - wallY;
 
       const doorY = Math.round(h * 0.67);
-      const doorW = Math.round(Math.max(26, Math.min(44, h * 0.07)));
-      const doorH = Math.round(Math.max(76, Math.min(120, h * 0.21)));
+      const doorW = Math.round(Math.max(22, Math.min(44, h * 0.07)));
+      const doorH = Math.round(Math.max(44, Math.min(120, h * 0.21)));
 
       const desks = {
         ideate: { x: stageW * 0.24, y: h * 0.555, w: Math.min(124, stageW * 0.16) },
@@ -390,8 +595,8 @@
       const fireplace = {
         cx: coffeeX + coffeeW * 0.35,
         baseY: wallY + 4,
-        w: Math.max(104, Math.min(168, coffeeW * 0.38)),
-        h: Math.max(106, Math.min(172, wallY * 0.80)),
+        w: Math.max(88, Math.min(168, coffeeW * 0.38)),
+        h: Math.min(172, Math.max(44, Math.min(wallY - 4, Math.max(106, wallY * 0.80)))),
       };
 
       const rug = {
@@ -449,6 +654,15 @@
         { id: 'hearth-stand', kind: 'stand', x: coffeeX + coffeeW * 0.54, y: wallY + coffeeFloorH * 0.62, facing: -1, nearFire: true },
       ];
 
+      const rackW = Math.max(100, Math.min(126, stageW * 0.142));
+      const rackH = Math.max(102, Math.min(144, wallY * 0.63));
+      const serverRack = {
+        x: stageW * 0.788,
+        y: Math.max(36, wallY - rackH - 6),
+        w: rackW,
+        h: rackH,
+      };
+
       return {
         isVertical: false,
         w,
@@ -469,6 +683,7 @@
           { x: stageW * 0.22, y: wallY * 0.14, w: stageW * 0.17, h: wallY * 0.62 },
           { x: stageW * 0.60, y: wallY * 0.14, w: stageW * 0.17, h: wallY * 0.62 },
         ],
+        serverRack,
         desks,
         fireplace,
         rug,
@@ -555,6 +770,15 @@
       { id: 'hearth-stand-2', kind: 'stand', x: w * 0.38, y: coffeeWallY + coffeeFloorH * 0.79, facing: -1, nearFire: true },
     ];
 
+    const vRackW = Math.max(82, Math.min(110, w * 0.245));
+    const vRackH = Math.max(68, Math.min(94, stageWallY * 0.64));
+    const serverRack = {
+      x: w * 0.71,
+      y: Math.max(38, stageWallY - vRackH - 4),
+      w: vRackW,
+      h: vRackH,
+    };
+
     return {
       isVertical: true,
       w,
@@ -572,6 +796,7 @@
       },
       tree: { x: w * 0.08, y: stageWallY + 24, scale: Math.min(0.78, stageH / 430) },
       windows: [{ x: w * 0.33, y: stageWallY * 0.14, w: w * 0.34, h: stageWallY * 0.66 }],
+      serverRack,
       desks,
       fireplace,
       rug,
@@ -584,6 +809,7 @@
   // ---------- Character Actor State Machine ----------
   const actors = new Map();
   let lastRenderedHitboxes = [];
+  let lastServerHitboxes = [];
 
   function isPointInStage(x, y, layout) {
     if (!layout.isVertical) {
@@ -711,8 +937,8 @@
         const minX = layout.stage.x + 34;
         const maxX = layout.stage.x + layout.stage.w - 34;
         targetX = Math.max(minX, Math.min(maxX, rawX));
-        // Stand neatly behind the workstation so head/torso/arms appear above desk and never cover desk label
-        targetY = desk.y - 2 * layout.scale;
+        // Stand neatly behind the workstation (elves get a subtle step-stool lift so they peek clearly over monitors)
+        targetY = desk.y - (isElfAgent(agent) ? 6 : 2) * layout.scale;
         targetFacing = offsetX >= 0 ? -1 : 1;
       } else {
         seatIndex = seatAssignments.get(agent.id) ?? 0;
@@ -772,6 +998,9 @@
           }
         }
 
+        if (actor.agent.role !== agent.role || actor.agent.name !== agent.name) {
+          actor.traits = getCharacterTraits(agent);
+        }
         actor.agent = agent;
         actor.prevStatus = agent.status;
         actor.prevStage = stageId;
@@ -819,6 +1048,8 @@
       if (actor.celebrateTimer > 0) {
         actor.celebrateTimer = Math.max(0, actor.celebrateTimer - dt);
       }
+      const isElf = Boolean(actor.traits && actor.traits.isElf);
+      const actorSpeed = speed * (isElf ? 1.12 : 1.0);
 
       if (actor.waypoints.length > 0) {
         const next = actor.waypoints[0];
@@ -826,7 +1057,7 @@
         const dy = next.y - actor.y;
         const dist = Math.hypot(dx, dy);
 
-        if (dist <= speed * dt + 1.5) {
+        if (dist <= actorSpeed * dt + 1.5) {
           actor.x = next.x;
           actor.y = next.y;
           actor.waypoints.shift();
@@ -836,17 +1067,17 @@
           }
         } else {
           actor.isWalking = true;
-          actor.x += (dx / dist) * speed * dt;
-          actor.y += (dy / dist) * speed * dt;
+          actor.x += (dx / dist) * actorSpeed * dt;
+          actor.y += (dy / dist) * actorSpeed * dt;
           if (Math.abs(dx) > 1) {
             actor.facing = dx >= 0 ? 1 : -1;
           }
-          actor.walkPhase += dt * 11.5;
+          actor.walkPhase += dt * (isElf ? 14.5 : 11.5);
         }
       } else {
         actor.isWalking = false;
         actor.facing = actor.targetFacing;
-        actor.workPhase += dt * 6.2;
+        actor.workPhase += dt * (isElf ? 7.6 : 6.2);
       }
     }
   }
@@ -871,7 +1102,7 @@
         name: 'coordinator',
         displayName: '@coordinator',
         role: 'coordinator',
-        model: 'gemini-3-pro',
+        model: 'gemini-4-neon',
         stage: 'ideate',
         status: 'idle',
         activity: 'Sipping peppermint mocha',
@@ -885,7 +1116,7 @@
         name: 'cuj-researcher',
         displayName: 'cuj-researcher',
         role: 'subagent',
-        model: 'gemini-3-flash',
+        model: 'gemini-4-hydrogen',
         stage: 'ideate',
         status: 'idle',
         activity: 'Warming hands by the fire',
@@ -899,7 +1130,7 @@
         name: 'agent-architect',
         displayName: 'agent-architect',
         role: 'subagent',
-        model: 'gemini-3-pro',
+        model: 'gemini-4-neon',
         stage: 'plan',
         status: 'idle',
         activity: 'By the fire with hot cocoa',
@@ -913,7 +1144,7 @@
         name: 'agent-backend',
         displayName: '@agent-backend',
         role: 'worker',
-        model: 'gemini-3-pro',
+        model: 'gemini-4-neon',
         stage: 'build',
         status: 'idle',
         activity: 'Refilling espresso cup',
@@ -927,10 +1158,24 @@
         name: 'frontend-ui',
         displayName: '@frontend-ui',
         role: 'worker',
-        model: 'gemini-3-pro',
+        model: 'gemini-4-neon',
         stage: 'build',
         status: 'idle',
         activity: 'Warming up by the hearth',
+        toolName: '',
+        isStandby: false,
+        lastSeenMs: Date.now(),
+      },
+      uiAuditor: {
+        id: 'demo-ui-auditor',
+        conversationId: null,
+        name: 'ui-auditor',
+        displayName: 'ui-auditor',
+        role: 'subagent',
+        model: 'gemini-4-neon',
+        stage: 'e2e',
+        status: 'idle',
+        activity: 'Calibrating Alberta blue contrast',
         toolName: '',
         isStandby: false,
         lastSeenMs: Date.now(),
@@ -941,7 +1186,7 @@
         name: 'verifier',
         displayName: '@verifier',
         role: 'worker',
-        model: 'gemini-3-flash',
+        model: 'gemini-4-hydrogen',
         stage: 'e2e',
         status: 'idle',
         activity: 'Enjoying spiced cocoa',
@@ -949,30 +1194,16 @@
         isStandby: false,
         lastSeenMs: Date.now(),
       },
-      e2eVerifier: {
-        id: 'demo-e2e-verifier',
+      stageDemo: {
+        id: 'demo-stage-demo-verifier',
         conversationId: null,
-        name: 'e2e-verifier',
+        name: 'stage-demo-verifier',
         displayName: 'e2e-verifier',
         role: 'subagent',
-        model: 'gemini-3-flash',
-        stage: 'e2e',
-        status: 'idle',
-        activity: 'By the fire watching snowflakes',
-        toolName: '',
-        isStandby: false,
-        lastSeenMs: Date.now(),
-      },
-      deckAuditor: {
-        id: 'demo-deck-auditor',
-        conversationId: null,
-        name: 'deck-auditor',
-        displayName: 'deck-auditor',
-        role: 'subagent',
-        model: 'gemini-3-pro',
+        model: 'gemini-4-neon',
         stage: 'deck',
         status: 'idle',
-        activity: 'Sketching slide layout by the fire',
+        activity: 'Rehearsing 6-min cue card by the fire',
         toolName: '',
         isStandby: false,
         lastSeenMs: Date.now(),
@@ -980,50 +1211,50 @@
     };
 
     if (t < 8) {
-      // 0-8s: Ideate (0-3.6s /grill-me chestnuts roasting Q&A, then CUJ researcher rushes up!)
+      // 0-8s: Ideate (public alberta.ca citations + 2 fast scoping clicks!)
       phase = 0;
       currentStage = 'ideate';
       crew.coordinator.stage = 'ideate';
 
       if (t < 3.6) {
         crew.coordinator.status = 'grilling';
-        crew.coordinator.activity = 'Grilling scope (your turn!)';
+        crew.coordinator.activity = 'Locking L3->L5 arc (your turn!)';
         crew.coordinator.toolName = 'ask_question';
         tickerAgent = '@coordinator';
-        tickerText = 'Roasting chestnuts at Ideate: /grill-me Q&A (your turn!)';
+        tickerText = 'Roasting chestnuts at Ideate: 2 fast stage scoping clicks (your turn!)';
       } else {
         crew.coordinator.status = 'working';
-        crew.coordinator.activity = 'Synthesizing 01_BRIEF.md';
+        crew.coordinator.activity = 'Locking Ambition Ladder arc';
         crew.coordinator.toolName = 'write_file';
 
         crew.cuj.status = 'working';
         crew.cuj.stage = 'ideate';
-        crew.cuj.activity = 'Mapping real-world CUJs';
-        crew.cuj.toolName = 'write_file';
+        crew.cuj.activity = 'Fetching alberta.ca citations';
+        crew.cuj.toolName = 'search_web';
         tickerAgent = 'cuj-researcher';
-        tickerText = 'Answers locked! Mapping real-world CUJs in 02_CUJ.md';
+        tickerText = 'Citations grounded! Locking real public program rules for personas';
       }
     } else if (t < 16) {
-      // 8-16s: Plan
+      // 8-16s: Plan (Lean SPEC.md + DESIGN.md + Zod schemas)
       phase = 1;
       currentStage = 'plan';
       crew.cuj.status = 'done';
-      crew.cuj.activity = 'Hot cocoa break after CUJs!';
+      crew.cuj.activity = 'Hot cocoa break after citations!';
 
       crew.coordinator.status = 'working';
       crew.coordinator.stage = 'plan';
-      crew.coordinator.activity = 'Preparing /swarm slices';
-      crew.coordinator.toolName = 'swarm';
+      crew.coordinator.activity = 'Dispatching 2 parallel tracks';
+      crew.coordinator.toolName = 'run_workflow';
 
       crew.architect.status = 'working';
       crew.architect.stage = 'plan';
-      crew.architect.activity = 'ADK tools + 03_SPEC.md';
+      crew.architect.activity = 'Zod schemas + SPEC.md + DESIGN.md';
       crew.architect.toolName = 'write_file';
 
       tickerAgent = 'agent-architect';
-      tickerText = 'Drafting ADK tools + 03_SPEC.md at Plan desk';
+      tickerText = 'Drafting lean docs/SPEC.md + docs/DESIGN.md & Zod contract at Plan desk';
     } else if (t < 28) {
-      // 16-28s: Build (Swarm Wave!)
+      // 16-28s: Build (Track A Mock-First UI + Track B Live Gemini Agent -> Slice 2 L4/L5!)
       phase = 2;
       currentStage = 'build';
       crew.architect.status = 'done';
@@ -1031,28 +1262,28 @@
 
       crew.backend.status = 'working';
       crew.backend.stage = 'build';
-      crew.backend.activity = 'Building ADK tool API';
+      crew.backend.activity = 'Wiring @google/genai + /api/agent';
       crew.backend.toolName = 'edit_file';
 
       crew.frontend.status = 'working';
       crew.frontend.stage = 'build';
-      crew.frontend.activity = 'Wiring M3 Expressive UI';
+      crew.frontend.activity = 'Building L4-L5 Handshake UI';
       crew.frontend.toolName = 'write_file';
 
       crew.coordinator.status = 'working';
       crew.coordinator.stage = 'build';
-      crew.coordinator.activity = 'Coordinating Slice 2';
-      crew.coordinator.toolName = 'post_message';
+      crew.coordinator.activity = 'Booting localhost:3000 preview';
+      crew.coordinator.toolName = 'run_command';
 
       if (t < 22) {
-        tickerAgent = '@agent-backend';
-        tickerText = 'Swarm wave: Building ADK tool API + Wiring M3 Expressive UI';
+        tickerAgent = '@frontend-ui';
+        tickerText = 'Slice 1 live on localhost:3000! Hero L3-L4 ready before check-in';
       } else {
         tickerAgent = '@coordinator';
-        tickerText = '@frontend-ui @agent-backend Coordinating Slice 2 merge';
+        tickerText = 'Slice 2 merge: L4 Proactive + L5 Agent Protocol + 3-Tab Receipts Drawer';
       }
     } else if (t < 37) {
-      // 28-37s: E2E QA
+      // 28-37s: Polish & QA (Projector contrast >=15px, anti-slop audit, 0 console errors)
       phase = 3;
       currentStage = 'e2e';
       crew.backend.status = 'done';
@@ -1060,43 +1291,43 @@
       crew.frontend.status = 'done';
       crew.frontend.activity = 'By the fire after Slice 2';
       crew.coordinator.status = 'idle';
-      crew.coordinator.activity = 'Reviewing E2E telemetry by the fire';
+      crew.coordinator.activity = 'Reviewing projector audit by the fire';
+
+      crew.uiAuditor.status = 'working';
+      crew.uiAuditor.stage = 'e2e';
+      crew.uiAuditor.activity = 'Auditing projector >=15px & contrast';
+      crew.uiAuditor.toolName = 'read_file';
 
       crew.verifier.status = 'working';
       crew.verifier.stage = 'e2e';
-      crew.verifier.activity = 'Running vibe_browser CUJs';
-      crew.verifier.toolName = 'vibe_browser';
+      crew.verifier.activity = 'Checking 0 console errors & build';
+      crew.verifier.toolName = 'run_command';
 
-      crew.e2eVerifier.status = 'working';
-      crew.e2eVerifier.stage = 'e2e';
-      crew.e2eVerifier.activity = 'Checking 0 console errors';
-      crew.e2eVerifier.toolName = 'run_command';
-
-      tickerAgent = '@verifier';
-      tickerText = t > 34 ? 'All CUJs green! 0 console errors verified' : 'Running vibe_browser CUJs & checking 0 console errors';
+      tickerAgent = 'ui-auditor';
+      tickerText = t > 34 ? 'Projector Polish PASS! Zero slop flags & clean Next.js build' : 'Auditing projector legibility (>=15px), Light/Dark contrast & Receipts drawer';
     } else {
-      // 37-45s: Deck & Ship
+      // 37-45s: Demo & Ship (T-10m Demo Path Lock + docs/DEMO_SCRIPT.md 6-min cue card)
       phase = 4;
       currentStage = 'deck';
+      crew.uiAuditor.status = 'done';
+      crew.uiAuditor.activity = 'Toasting hot cocoa by the hearth!';
       crew.verifier.status = 'done';
-      crew.verifier.activity = 'Toasting hot cocoa by the hearth!';
-      crew.e2eVerifier.status = 'done';
-      crew.e2eVerifier.activity = 'Celebrating green E2E by the fire';
+      crew.verifier.activity = 'Celebrating green build by the fire';
       crew.backend.activity = 'Celebrating Slice 2 with cocoa';
       crew.frontend.activity = 'Warming hands by the crackling hearth';
 
-      crew.deckAuditor.status = 'working';
-      crew.deckAuditor.stage = 'deck';
-      crew.deckAuditor.activity = 'Auditing 9 slides 1280x720';
-      crew.deckAuditor.toolName = 'vibe_browser';
+      crew.stageDemo.status = 'working';
+      crew.stageDemo.stage = 'deck';
+      crew.stageDemo.activity = 'Locking DEMO_SCRIPT.md & Alt+R';
+      crew.stageDemo.toolName = 'write_file';
 
       crew.coordinator.status = 'working';
       crew.coordinator.stage = 'deck';
-      crew.coordinator.activity = 'Publishing GitHub Pages';
+      crew.coordinator.activity = 'Live + Replay check on :3000';
       crew.coordinator.toolName = 'run_command';
 
       tickerAgent = '@coordinator';
-      tickerText = t > 41.5 ? 'Shipped to GitHub Pages! Happy Vibe Games!' : 'Auditing 9 slides 1280x720 & Publishing GitHub Pages';
+      tickerText = t > 41.5 ? 'Stage demo locked on localhost:3000 + DEMO_SCRIPT.md ready!' : 'Hardening 6-min live demo path, Alt+R reset & docs/DEMO_SCRIPT.md';
     }
 
     // Trigger extra festive celebration bursts on key demo beats
@@ -1116,22 +1347,298 @@
       spawnCelebration(appState.layout.desks.deck.x, appState.layout.desks.deck.y - 22, 1.5);
     }
 
+    const demoNowMs = Date.now();
+    const demoTimeline = [
+      {
+        at: 0,
+        agent: '@coordinator',
+        stage: 'ideate',
+        text: 'Roasting chestnuts at Ideate: 2 fast stage scoping clicks (your turn!)',
+        kind: 'grill',
+        status: 'grilling',
+        toolName: 'ask_question',
+      },
+      {
+        at: 3.6,
+        agent: '@coordinator',
+        stage: 'ideate',
+        text: 'Completed: Hero persona & L3->L4->L5 Ambition Ladder arc locked',
+        kind: 'done',
+        status: 'done',
+        toolName: 'write_file',
+      },
+      {
+        at: 3.8,
+        agent: 'cuj-researcher',
+        stage: 'ideate',
+        text: 'Fetching real alberta.ca / canada.ca public program rules & URLs',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'search_web',
+      },
+      {
+        at: 8,
+        agent: 'cuj-researcher',
+        stage: 'ideate',
+        text: 'Grounded public citations ready for all 3 fictional personas',
+        kind: 'done',
+        status: 'done',
+        toolName: 'search_web',
+      },
+      {
+        at: 8.2,
+        agent: 'agent-architect',
+        stage: 'plan',
+        text: 'Drafting lean docs/SPEC.md, docs/DESIGN.md & shared Zod schemas',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 16,
+        agent: 'agent-architect',
+        stage: 'plan',
+        text: 'Locked docs/SPEC.md & docs/DESIGN.md (Alberta Civic theme)',
+        kind: 'done',
+        status: 'done',
+        toolName: 'write_file',
+      },
+      {
+        at: 16.2,
+        agent: '@agent-backend',
+        stage: 'build',
+        text: 'Track B: Wiring @google/genai tool orchestration & /api/agent',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'edit_file',
+      },
+      {
+        at: 16.5,
+        agent: '@frontend-ui',
+        stage: 'build',
+        text: 'Track A: Building Hero L3-L4 UI + 3-Tab Show Your Receipts Drawer',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 22,
+        agent: '@coordinator',
+        stage: 'build',
+        text: 'Slice 1 live on localhost:3000! Launching Slice 2 L4-L5 Handshake',
+        kind: 'board',
+        status: 'working',
+        toolName: 'run_command',
+      },
+      {
+        at: 28,
+        agent: '@frontend-ui',
+        stage: 'build',
+        text: 'Completed Slice 2: L4 Proactive + L5 Agent Protocol + Real Constraints',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+      {
+        at: 28.2,
+        agent: 'ui-auditor',
+        stage: 'e2e',
+        text: 'Auditing projector legibility (>=15px), Light/Dark contrast & 0 slop',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'read_file',
+      },
+      {
+        at: 34,
+        agent: '@verifier',
+        stage: 'e2e',
+        text: 'Projector Polish & QA green! Clean Next.js build & 0 console errors',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+      {
+        at: 37,
+        agent: 'e2e-verifier',
+        stage: 'deck',
+        text: 'Hardening 6-min Live + Replay demo path, Alt+R reset & DEMO_SCRIPT.md',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 41.5,
+        agent: '@coordinator',
+        stage: 'deck',
+        text: 'Stage demo locked on localhost:3000 + docs/DEMO_SCRIPT.md ready!',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+    ];
+
+    const demoTicker = demoTimeline
+      .filter((ev) => t >= ev.at)
+      .reverse()
+      .map((ev) => ({
+        ts: new Date(demoNowMs - Math.max(0, Math.round((t - ev.at) * 1000))).toISOString(),
+        agent: ev.agent,
+        stage: ev.stage,
+        text: ev.text,
+        shortText: ev.text,
+        kind: ev.kind,
+        status: ev.status,
+        toolName: ev.toolName,
+        projectName: 'vibe-demo',
+        convId: '',
+      }));
+
+    const demoDoneStages = [];
+    if (phase >= 1) demoDoneStages.push({ id: 'ideate', label: 'Ideate', artifacts: ['alberta.ca citations'] });
+    if (phase >= 2) demoDoneStages.push({ id: 'plan', label: 'Plan', artifacts: ['docs/SPEC.md', 'docs/DESIGN.md'] });
+    if (phase >= 3) demoDoneStages.push({ id: 'build', label: 'Build', artifacts: ['src/', '.next/'] });
+    if (phase >= 4) demoDoneStages.push({ id: 'e2e', label: 'Polish', artifacts: ['Projector QA PASS'] });
+    if (t >= 41.5) demoDoneStages.push({ id: 'deck', label: 'Demo', artifacts: ['docs/DEMO_SCRIPT.md'] });
+
+    const demoAgents = Object.values(crew);
+    const demoActiveNow = demoAgents
+      .filter((a) => isOnStageStatus(a.status))
+      .map((a) => ({
+        id: a.id,
+        agent: a.displayName,
+        stage: a.stage,
+        status: a.status,
+        activity: a.activity,
+        focus: '',
+        toolName: a.toolName,
+        projectName: 'vibe-demo',
+      }));
+
+    const demoElapsedSimMinutes = (t / DEMO_DURATION) * 60;
+    const demoStartedIso = new Date(demoNowMs - demoElapsedSimMinutes * 60000).toISOString();
+    const demoCurrentSlice = t < 16 ? 0 : t < 26 ? 1 : 2;
+    const demoCompletedSlices = t < 24 ? 0 : t < 35 ? 1 : 2;
+
+    const demoLocalServers = [];
+    if (t >= 22) {
+      demoLocalServers.push({
+        id: 'demo-srv-3000',
+        port: 3000,
+        url: 'http://127.0.0.1:3000',
+        host: '127.0.0.1',
+        pid: 41204,
+        kind: 'web',
+        shortKind: 'WEB',
+        label: 'Next.js Dev',
+        framework: 'Next.js',
+        status: 'healthy',
+        projectRoot: '/workspace/vibe-demo',
+        projectName: 'vibe-demo',
+        command: 'next dev -H 127.0.0.1 -p 3000',
+        source: 'live_preview',
+        isPreview: true,
+        isTest: false,
+        health: { ok: true, status: 'ok', liveReady: true, modelId: 'gemini-4-neon', provider: 'vertex' },
+      });
+    }
+    if (t >= 17) {
+      demoLocalServers.push({
+        id: 'demo-srv-8000',
+        port: 8000,
+        url: 'http://127.0.0.1:8000',
+        host: '127.0.0.1',
+        pid: 41188,
+        kind: 'adk',
+        shortKind: 'ADK',
+        label: 'ADK Server',
+        framework: 'ADK + FastAPI',
+        status: t >= 19 ? 'healthy' : 'listening',
+        projectRoot: '/workspace/vibe-demo',
+        projectName: 'vibe-demo',
+        command: 'uvicorn app.fast_api_app:app --host 127.0.0.1 --port 8000',
+        source: 'proc',
+        isPreview: true,
+        isTest: false,
+        health:
+          t >= 19
+            ? {
+                ok: true,
+                status: 'ok',
+                liveReady: true,
+                modelId: 'gemini-4-neon',
+                provider: 'vertex',
+                adkApps: ['civic_concierge'],
+              }
+            : null,
+      });
+    }
+    if (t >= 28 && t < 36.5) {
+      demoLocalServers.push({
+        id: 'demo-srv-15173',
+        port: 15173,
+        url: 'http://127.0.0.1:15173',
+        host: '127.0.0.1',
+        pid: 41902,
+        kind: 'qa',
+        shortKind: 'QA',
+        label: 'E2E Web Server',
+        framework: 'E2E Test',
+        status: 'healthy',
+        projectRoot: '/workspace/vibe-demo',
+        projectName: 'vibe-demo',
+        command: 'vite preview --port 15173',
+        source: 'proc',
+        isPreview: false,
+        isTest: true,
+        health: { ok: true, status: 'ok' },
+      });
+    }
+
     return {
       mode: 'demo',
       updatedAt: nowIso,
-      swarmTitle: 'Vibe Games Showcase (45s Loop)',
+      swarmTitle: 'Vibe Games 65m Live Stage (45s Loop)',
       currentStage,
-      stages: STAGES,
-      agents: Object.values(crew),
-      ticker: [
-        {
-          ts: nowIso,
-          agent: tickerAgent,
-          stage: currentStage,
-          text: tickerText,
-          kind: 'demo',
-        },
-      ],
+      completedStages: demoDoneStages.map((s) => s.id),
+      competition: {
+        mode: 'stage65',
+        startedAt: demoStartedIso,
+        durationMinutes: 65,
+        freezeAtMinute: 50,
+        architecture: 'nextjs_genai',
+        modelId: 'gemini-4-neon',
+        ambitionTarget: 'L4-L5',
+        stageGroup: 'Agentic Gov',
+        currentSlice: demoCurrentSlice,
+        completedSlices: demoCompletedSlices,
+        totalSlices: 2,
+        previewUrl: 'http://127.0.0.1:3000',
+        previewStatus: t >= 22 ? 'running' : 'starting',
+      },
+      localServers: demoLocalServers,
+      stages: STAGES_STAGE65,
+      stageVariant: 'stage65',
+      agents: demoAgents,
+      ticker: demoTicker.length > 0
+        ? demoTicker
+        : [
+            {
+              ts: nowIso,
+              agent: tickerAgent,
+              stage: currentStage,
+              text: tickerText,
+              shortText: tickerText,
+              kind: 'demo',
+              status: 'working',
+              toolName: '',
+            },
+          ],
+      logSummary: {
+        activeNow: demoActiveNow,
+        doneStages: demoDoneStages,
+        doneSteps: [],
+        inProgressSteps: [],
+      },
     };
   }
 
@@ -1144,71 +1651,196 @@
     return '';
   }
 
+  function formatProjectDisplayPath(rawPath) {
+    if (!rawPath) return '';
+    if (rawPath.startsWith('name:')) {
+      return `Matches project named "${rawPath.slice(5)}"`;
+    }
+    return rawPath;
+  }
+
+  function setFilterPopoverOpen(open) {
+    if (!projectFilterPopoverEl || !btnProjectFilter) return;
+    projectFilterPopoverEl.hidden = !open;
+    btnProjectFilter.setAttribute('aria-expanded', String(open));
+    if (pinPathErrorEl) pinPathErrorEl.hidden = true;
+  }
+
   function syncProjectSelector(data) {
-    if (!projectSelectEl) return;
+    if (!btnProjectFilter || !projectFilterLabelEl) return;
     const projects = Array.isArray(data.projects) ? data.projects : [];
-    const activeRoot = data.projectRoot || '';
-    const isPinned = Boolean(activeRoot && data.pinSource !== 'all');
+    const filterMode = data.filterMode === 'selected' ? 'selected' : 'all';
+    const selectedProjects = Array.isArray(data.selectedProjects) ? data.selectedProjects : [];
+    const isFiltered = filterMode === 'selected';
 
-    const listKey = `${activeRoot}|${data.pinSource}|${projects
-      .map((p) => `${p.path}:${p.activeCount}:${p.conversationCount}`)
+    let buttonText = 'All Projects';
+    if (!isFiltered && projects.length > 1) {
+      buttonText = `All Projects (${projects.length})`;
+    } else if (isFiltered) {
+      if (selectedProjects.length === 0) {
+        buttonText = 'No Projects';
+      } else if (selectedProjects.length === 1) {
+        buttonText = `Only: ${data.projectName || selectedProjects[0]}`;
+      } else {
+        buttonText = `${selectedProjects.length} Projects`;
+      }
+    }
+
+    projectFilterLabelEl.textContent = buttonText;
+    btnProjectFilter.classList.toggle('is-filtered', isFiltered);
+    btnProjectFilter.title = isFiltered
+      ? selectedProjects.length === 1
+        ? `Showing only ${data.projectName || selectedProjects[0]} (${data.conversationCount || 0} conversations)`
+        : `Limiting view to ${selectedProjects.length} selected projects`
+      : `Showing all projects (${projects.length} detected) - click to limit view`;
+
+    if (btnFilterAll) {
+      btnFilterAll.classList.toggle('is-active', !isFiltered);
+      btnFilterAll.setAttribute('aria-pressed', String(!isFiltered));
+    }
+
+    if (filterScopeSummaryEl) {
+      if (!isFiltered) {
+        filterScopeSummaryEl.textContent =
+          projects.length > 0 ? `Showing all (${projects.length})` : 'Showing all';
+      } else {
+        const shownCount = projects.filter((p) => p.selected).length || selectedProjects.length;
+        filterScopeSummaryEl.textContent =
+          projects.length > 0
+            ? `${shownCount} of ${projects.length} shown`
+            : `${selectedProjects.length} selected`;
+      }
+    }
+
+    if (!projectFilterListEl) return;
+
+    const listKey = `${filterMode}|${selectedProjects.join(',')}|${projects
+      .map((p) => `${p.path}:${p.selected ? 1 : 0}:${p.activeCount}:${p.conversationCount}`)
       .join(',')}`;
-
-    projectSelectEl.classList.toggle('is-pinned', isPinned);
-    projectSelectEl.title = activeRoot
-      ? `Pinned to ${activeRoot} (${data.conversationCount || 0} conversations)`
-      : 'Showing all projects - select one to pin';
 
     if (listKey === appState.lastProjectListKey) return;
     appState.lastProjectListKey = listKey;
 
-    const prevFocused = document.activeElement === projectSelectEl;
-    if (prevFocused) return; // Avoid disrupting an open dropdown menu
+    projectFilterListEl.textContent = '';
 
-    projectSelectEl.textContent = '';
-
-    const allOpt = document.createElement('option');
-    allOpt.value = '__all__';
-    allOpt.textContent = 'All Projects';
-    projectSelectEl.appendChild(allOpt);
+    if (projects.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'filter-project-empty';
+      emptyEl.textContent = 'No projects detected yet. Enter a project name or folder path below.';
+      projectFilterListEl.appendChild(emptyEl);
+      return;
+    }
 
     for (const proj of projects) {
-      const opt = document.createElement('option');
-      opt.value = proj.path;
-      const activeTag = proj.activeCount > 0 ? ` (${proj.activeCount} live)` : '';
-      opt.textContent = `${proj.name || proj.path}${activeTag}`;
-      opt.title = proj.path;
-      projectSelectEl.appendChild(opt);
-    }
+      const isChecked = isFiltered ? Boolean(proj.selected) : true;
+      const row = document.createElement('div');
+      row.className = `filter-project-row${isFiltered && isChecked ? ' is-selected' : ''}`;
 
-    if (activeRoot && !projects.some((p) => p.path === activeRoot)) {
-      const extraOpt = document.createElement('option');
-      extraOpt.value = activeRoot;
-      extraOpt.textContent = data.projectName || activeRoot;
-      projectSelectEl.appendChild(extraOpt);
-    }
+      const label = document.createElement('label');
+      label.className = 'filter-project-check';
+      label.title = formatProjectDisplayPath(proj.path);
 
-    projectSelectEl.value = activeRoot || '__all__';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = isChecked;
+      checkbox.setAttribute('aria-label', `Show project ${proj.name || proj.path}`);
+      checkbox.addEventListener('change', () => {
+        const currentSelected = new Set(
+          isFiltered
+            ? projects.filter((p) => p.selected).map((p) => p.path)
+            : projects.map((p) => p.path),
+        );
+        if (checkbox.checked) {
+          currentSelected.add(proj.path);
+        } else {
+          currentSelected.delete(proj.path);
+        }
+        const nextList = Array.from(currentSelected);
+        if (nextList.length === projects.length && projects.length > 0) {
+          applyProjectFilter('all', []);
+        } else {
+          applyProjectFilter('selected', nextList);
+        }
+      });
+
+      const meta = document.createElement('span');
+      meta.className = 'filter-project-meta';
+
+      const nameLine = document.createElement('span');
+      nameLine.className = 'filter-project-name-line';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'filter-project-name';
+      nameSpan.textContent = proj.name || proj.path;
+      nameLine.appendChild(nameSpan);
+
+      if (proj.activeCount > 0) {
+        const liveSpan = document.createElement('span');
+        liveSpan.className = 'filter-project-live';
+        liveSpan.textContent = `${proj.activeCount} live`;
+        nameLine.appendChild(liveSpan);
+      }
+
+      const pathSpan = document.createElement('span');
+      pathSpan.className = 'filter-project-path';
+      pathSpan.textContent = formatProjectDisplayPath(proj.path);
+
+      meta.appendChild(nameLine);
+      meta.appendChild(pathSpan);
+      label.appendChild(checkbox);
+      label.appendChild(meta);
+
+      const onlyBtn = document.createElement('button');
+      onlyBtn.type = 'button';
+      onlyBtn.className = 'filter-only-btn';
+      onlyBtn.textContent = 'Only';
+      onlyBtn.title = `Show only ${proj.name || proj.path}`;
+      const safeTestSlug = String(proj.name || 'project')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-');
+      onlyBtn.setAttribute('data-testid', `btn-only-${safeTestSlug}`);
+      onlyBtn.addEventListener('click', async () => {
+        await applyProjectFilter('selected', [proj.path]);
+        setFilterPopoverOpen(false);
+      });
+
+      row.appendChild(label);
+      row.appendChild(onlyBtn);
+      projectFilterListEl.appendChild(row);
+    }
   }
 
-  async function pinProject(projectPath) {
-    const clean = typeof projectPath === 'string' ? projectPath.trim() : '';
-    const isUnpin = !clean || clean === '__all__';
+  async function applyProjectFilter(mode, projectList) {
+    const normalizedMode = mode === 'selected' ? 'selected' : 'all';
+    const cleanList =
+      normalizedMode === 'selected' && Array.isArray(projectList)
+        ? projectList.map((p) => String(p || '').trim()).filter(Boolean)
+        : [];
 
     try {
-      const resp = await fetch('/api/pin', {
+      const resp = await fetch('/api/filter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project: isUnpin ? null : clean }),
+        body: JSON.stringify({ mode: normalizedMode, projects: cleanList }),
       });
       if (!resp.ok) {
         const errData = await resp.json().catch(() => ({}));
-        return { ok: false, error: errData.error || 'Unable to pin project' };
+        return { ok: false, error: errData.error || 'Unable to update project filter' };
       }
-      // Server pin updated successfully; clear URL override so server pin drives all views
-      appState.projectOverride = isUnpin ? '__all__' : '';
+      // Server filter persisted; clear URL overrides so server filter drives all views
+      appState.projectOverride = '';
+      appState.projectsOverride = '';
+      appState.filterOverride = '';
     } catch (_) {
-      appState.projectOverride = isUnpin ? '__all__' : clean;
+      if (normalizedMode === 'all') {
+        appState.filterOverride = 'all';
+        appState.projectOverride = '';
+        appState.projectsOverride = '';
+      } else {
+        appState.filterOverride = '';
+        appState.projectOverride = '';
+        appState.projectsOverride = cleanList.join(',');
+      }
     }
 
     appState.lastProjectListKey = '';
@@ -1223,7 +1855,9 @@
       const conv = getConversationId();
       const qs = new URLSearchParams();
       if (conv) qs.set('conv', conv);
-      if (appState.projectOverride) qs.set('project', appState.projectOverride);
+      if (appState.filterOverride) qs.set('filter', appState.filterOverride);
+      if (appState.projectsOverride) qs.set('projects', appState.projectsOverride);
+      else if (appState.projectOverride) qs.set('project', appState.projectOverride);
       const queryStr = qs.toString();
       const url = queryStr ? `/api/state?${queryStr}` : '/api/state';
       const resp = await fetch(url, { cache: 'no-store' });
@@ -1233,6 +1867,8 @@
           appState.liveData = {
             mode: data.mode || 'standby',
             updatedAt: data.updatedAt || new Date().toISOString(),
+            filterMode: data.filterMode === 'selected' ? 'selected' : 'all',
+            selectedProjects: Array.isArray(data.selectedProjects) ? data.selectedProjects : [],
             projectRoot: data.projectRoot || null,
             projectName: data.projectName || '',
             pinSource: data.pinSource || 'all',
@@ -1243,9 +1879,25 @@
             completedStages: Array.isArray(data.completedStages) ? data.completedStages : [],
             activeStages: Array.isArray(data.activeStages) ? data.activeStages : [],
             stageStatus: data.stageStatus && typeof data.stageStatus === 'object' ? data.stageStatus : null,
+            competition: data.competition && typeof data.competition === 'object' ? data.competition : null,
+            localServers: Array.isArray(data.localServers) ? data.localServers : [],
             stages: Array.isArray(data.stages) && data.stages.length === 5 ? data.stages : STAGES,
+            stageVariant: data.stageVariant === 'deck' ? 'deck' : 'stage65',
             agents: Array.isArray(data.agents) && data.agents.length > 0 ? data.agents : DEFAULT_STANDBY_CREW,
             ticker: Array.isArray(data.ticker) ? data.ticker : [],
+            logSummary: data.logSummary && typeof data.logSummary === 'object'
+              ? {
+                  activeNow: Array.isArray(data.logSummary.activeNow) ? data.logSummary.activeNow : [],
+                  doneStages: Array.isArray(data.logSummary.doneStages) ? data.logSummary.doneStages : [],
+                  doneSteps: Array.isArray(data.logSummary.doneSteps) ? data.logSummary.doneSteps : [],
+                  inProgressSteps: Array.isArray(data.logSummary.inProgressSteps) ? data.logSummary.inProgressSteps : [],
+                }
+              : {
+                  activeNow: [],
+                  doneStages: [],
+                  doneSteps: [],
+                  inProgressSteps: [],
+                },
           };
           syncProjectSelector(appState.liveData);
           if (!appState.demoMode) {
@@ -1269,6 +1921,46 @@
     } catch (_) {
       return '--:--:--';
     }
+  }
+
+  function getStageVisualState(state, stageId) {
+    const stObj = STAGE_MAP[stageId];
+    const activeStageObj = STAGE_MAP[state?.currentStage] || STAGES[0];
+    const hasRichStageStatus =
+      !appState.demoMode &&
+      state &&
+      state.stageStatus &&
+      typeof state.stageStatus === 'object' &&
+      state.stageStatus[stageId];
+
+    if (hasRichStageStatus) {
+      const info = state.stageStatus[stageId];
+      const isWorking = Boolean(info.isWorking);
+      const isDone = Boolean(info.isDone);
+      const isInProgress = Boolean(info.isInProgress) && !isDone && !isWorking;
+      return {
+        isWorking,
+        isDone,
+        isInProgress,
+        status: isWorking ? 'working' : isDone ? 'done' : isInProgress ? 'in_progress' : 'pending',
+        workingCount: Number(info.workingCount) || 0,
+        artifacts: Array.isArray(info.artifacts) ? info.artifacts : [],
+      };
+    }
+
+    const completedSet = Array.isArray(state?.completedStages) ? new Set(state.completedStages) : null;
+    const isDone = completedSet && completedSet.size > 0
+      ? completedSet.has(stageId)
+      : Boolean(stObj && stObj.index < activeStageObj.index);
+    const isWorking = stageId === activeStageObj.id && !isDone;
+    return {
+      isWorking,
+      isDone,
+      isInProgress: false,
+      status: isWorking ? 'working' : isDone ? 'done' : 'pending',
+      workingCount: 0,
+      artifacts: [],
+    };
   }
 
   function applyStateToUI(state) {
@@ -1305,51 +1997,133 @@
     counterEl.textContent = `${onStageCount} on stage | ${inCoffeeCount} in coffee shop${convSuffix}`;
 
     // Stage progress pills (real artifact + live agent status when available; positional fallback in Demo Mode)
-    const activeStageObj = STAGE_MAP[state.currentStage] || STAGES[0];
-    const hasRichStageStatus = !appState.demoMode && state.stageStatus && typeof state.stageStatus === 'object';
+    const activeStageObj = getStageMeta(state, state.currentStage);
     const pillEls = stagePillsEl.querySelectorAll('.stage-pill');
+    let doneCount = 0;
+
     pillEls.forEach((el) => {
       const stId = el.getAttribute('data-stage');
-      const stObj = STAGE_MAP[stId];
+      const stObj = getStageMeta(state, stId);
       const idxEl = el.querySelector('.pill-idx');
+      const nameEl = el.querySelector('.pill-name');
+      const statusEl = el.querySelector('.pill-status');
+      const visual = getStageVisualState(state, stId);
 
-      if (hasRichStageStatus && state.stageStatus[stId]) {
-        const info = state.stageStatus[stId];
-        const isActive = Boolean(info.isWorking);
-        const isDone = Boolean(info.isDone);
-        const isInProgress = Boolean(info.isInProgress);
-        el.classList.toggle('is-active', isActive);
-        el.classList.toggle('is-done', isDone && !isActive);
-        el.classList.toggle('is-in-progress', isInProgress && !isActive && !isDone);
-        if (idxEl && stObj) {
-          idxEl.textContent = isDone && !isActive ? '✓' : String(stObj.index);
-        }
-        const parts = [`${stObj ? stObj.label : stId}: ${info.status}`];
-        if (info.workingCount > 0) parts.push(`${info.workingCount} active`);
-        if (Array.isArray(info.artifacts) && info.artifacts.length > 0) {
-          parts.push(`Artifacts: ${info.artifacts.join(', ')}`);
-        }
-        el.title = parts.join(' - ');
-      } else {
-        const isDone = Boolean(stObj && stObj.index < activeStageObj.index);
-        const isActive = stId === activeStageObj.id;
-        el.classList.toggle('is-active', isActive);
-        el.classList.toggle('is-done', isDone);
-        el.classList.toggle('is-in-progress', false);
-        if (idxEl && stObj) {
-          idxEl.textContent = isDone ? '✓' : String(stObj.index);
-        }
-        el.title = stObj ? stObj.label : stId;
+      if (visual.isDone) doneCount += 1;
+
+      const isActive = visual.isWorking;
+      const isDone = visual.isDone;
+      const isInProgress = visual.isInProgress && !isActive && !isDone;
+      const isPending = !isActive && !isDone && !isInProgress;
+
+      el.classList.toggle('is-active', isActive);
+      el.classList.toggle('is-done', isDone);
+      el.classList.toggle('is-in-progress', isInProgress);
+      el.classList.toggle('is-pending', isPending);
+      el.setAttribute('data-status', visual.status);
+
+      if (idxEl && stObj) {
+        idxEl.textContent = isDone ? '✓' : String(stObj.index);
       }
+      if (nameEl && stObj) {
+        nameEl.textContent = stObj.label;
+      }
+      if (statusEl) {
+        statusEl.textContent = isActive ? 'LIVE' : isDone ? 'DONE' : isInProgress ? 'WIP' : '';
+      }
+
+      const stageLabel = stObj ? stObj.label : stId;
+      const statusLabel = isActive ? 'in progress (live)' : isDone ? 'complete' : isInProgress ? 'in progress' : 'pending';
+      el.setAttribute('aria-label', `${stageLabel}: ${statusLabel}`);
+
+      const parts = [`${stageLabel}: ${statusLabel}`];
+      if (visual.workingCount > 0) parts.push(`${visual.workingCount} active`);
+      if (visual.artifacts.length > 0) {
+        parts.push(`Artifacts: ${visual.artifacts.join(', ')}`);
+      }
+      el.title = parts.join(' - ');
     });
+
+    if (stageProgressEl) {
+      const allDone = doneCount >= STAGES.length;
+      stageProgressEl.textContent = allDone
+        ? `✓ ${doneCount}/${STAGES.length} done`
+        : `${doneCount}/${STAGES.length} done`;
+      stageProgressEl.classList.toggle('has-progress', doneCount > 0 && !allDone);
+      stageProgressEl.classList.toggle('all-done', allDone);
+      stageProgressEl.title = `${doneCount} of ${STAGES.length} competition stages completed`;
+    }
+
+    // Dynamic vertical slice, Ambition Ladder & 65m/2h competition countdown pills
+    const comp = state && state.competition && typeof state.competition === 'object' ? state.competition : null;
+    if (ambitionPillEl) {
+      const targetText = comp && comp.ambitionTarget ? String(comp.ambitionTarget).trim() : '';
+      const groupText = comp && comp.stageGroup ? String(comp.stageGroup).trim() : '';
+      if (targetText || groupText) {
+        ambitionPillEl.textContent = targetText && groupText ? `${targetText} · ${groupText}` : (targetText || groupText);
+        ambitionPillEl.title = `Ambition Ladder Target: ${targetText || 'L3+'}${groupText ? ` - Group: ${groupText}` : ''}`;
+        ambitionPillEl.hidden = false;
+      } else {
+        ambitionPillEl.hidden = true;
+      }
+    }
+    if (sliceProgressPillEl) {
+      if (comp && comp.totalSlices > 0) {
+        const activeSlice = Math.max(0, Number(comp.currentSlice) || 0);
+        const doneSlices = Math.max(0, Number(comp.completedSlices) || 0);
+        const totalSlices = Number(comp.totalSlices) || 0;
+        const previewLive = comp.previewStatus === 'running';
+        const sliceNum = activeSlice > 0 ? activeSlice : doneSlices;
+        const baseText =
+          doneSlices >= totalSlices && totalSlices > 0
+            ? `✓ ${totalSlices}/${totalSlices} slices`
+            : sliceNum > 0
+              ? `Slice ${sliceNum}/${totalSlices}`
+              : `${totalSlices} slices`;
+        sliceProgressPillEl.textContent = previewLive ? `${baseText} · Preview` : baseText;
+        sliceProgressPillEl.classList.toggle('has-preview', previewLive);
+        const archNote = comp.architecture ? ` (${comp.architecture}${comp.modelId && comp.modelId !== 'none' ? ` / ${comp.modelId}` : ''})` : '';
+        sliceProgressPillEl.title = `${doneSlices}/${totalSlices} vertical slices merged${archNote}${previewLive && comp.previewUrl ? ` - Live Preview: ${comp.previewUrl}` : ''}`;
+        sliceProgressPillEl.hidden = false;
+      } else {
+        sliceProgressPillEl.hidden = true;
+      }
+    }
+
+    if (competitionTimerPillEl) {
+      if (comp && comp.startedAt && comp.durationMinutes > 0) {
+        const startedMs = Date.parse(comp.startedAt);
+        if (!Number.isNaN(startedMs)) {
+          const totalSecs = Math.round(comp.durationMinutes * 60);
+          const elapsedSecs = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+          const remainingSecs = Math.max(0, totalSecs - elapsedSecs);
+          const hrs = Math.floor(remainingSecs / 3600);
+          const mins = Math.floor((remainingSecs % 3600) / 60);
+          const secs = remainingSecs % 60;
+          const pad = (n) => String(n).padStart(2, '0');
+          competitionTimerPillEl.textContent = hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+          const freezeSecs = (Number(comp.freezeAtMinute) || Math.round(comp.durationMinutes * 0.67)) * 60;
+          const pastFreeze = elapsedSecs >= freezeSecs;
+          const nearFreeze = !pastFreeze && elapsedSecs >= freezeSecs - 600;
+          competitionTimerPillEl.classList.toggle('is-freeze-passed', pastFreeze);
+          competitionTimerPillEl.classList.toggle('is-freeze-warn', nearFreeze);
+          competitionTimerPillEl.title = `${comp.durationMinutes}m competition clock (${Math.floor(elapsedSecs / 60)}m elapsed, freeze at ${Math.round(freezeSecs / 60)}m)`;
+          competitionTimerPillEl.hidden = false;
+        } else {
+          competitionTimerPillEl.hidden = true;
+        }
+      } else {
+        competitionTimerPillEl.hidden = true;
+      }
+    }
 
     // Bottom ticker (ticker[0] is newest-first from server.mjs)
     const latest = state.ticker && state.ticker.length > 0 ? state.ticker[0] : null;
     if (latest) {
-      const stLabel = (STAGE_MAP[latest.stage]?.label || activeStageObj.label).toUpperCase();
+      const stLabel = (getStageMeta(state, latest.stage)?.label || activeStageObj.label).toUpperCase();
       tickerStageEl.textContent = stLabel;
       tickerAgentEl.textContent = latest.agent || '@coordinator';
-      tickerTextEl.textContent = latest.text || 'Active on stage';
+      tickerTextEl.textContent = latest.shortText || latest.text || 'Active on stage';
       tickerTimeEl.textContent = formatClock(latest.ts);
     } else {
       tickerStageEl.textContent = activeStageObj.label.toUpperCase();
@@ -1363,6 +2137,9 @@
       tickerTimeEl.textContent = formatClock(state.updatedAt);
     }
 
+    renderLocalServerPills(state);
+    renderActivityLog(state, doneCount);
+
     // Keep open inspect drawer live-updated
     if (appState.selectedAgentId) {
       const actor = actors.get(appState.selectedAgentId);
@@ -1371,10 +2148,444 @@
       } else {
         closeInspectDrawer();
       }
+    } else if (appState.selectedServerId) {
+      if (appState.selectedServerId === '__standby__') {
+        const list = getActiveLocalServers(state);
+        if (list.length > 0) {
+          appState.selectedServerId = list[0].id;
+          updateServerInspectDrawer(list[0]);
+        } else {
+          updateServerInspectDrawer(null);
+        }
+      } else {
+        const srv = getActiveLocalServers(state).find((s) => s.id === appState.selectedServerId);
+        if (srv) {
+          updateServerInspectDrawer(srv);
+        } else {
+          closeInspectDrawer();
+        }
+      }
+    }
+  }
+
+  function getActiveLocalServers(state) {
+    const src = state || appState.activeState || appState.liveData;
+    return Array.isArray(src?.localServers) ? src.localServers : [];
+  }
+
+  function renderLocalServerPills(state) {
+    if (!localServersStripEl) return;
+    const servers = getActiveLocalServers(state);
+    const renderKey = `${servers
+      .map((s) => `${s.id}:${s.kind}:${s.port}:${s.status}:${s.label}:${s.projectName || ''}`)
+      .join('|')}::sel=${appState.selectedServerId || ''}`;
+    if (renderKey === appState.lastServersRenderKey) return;
+    appState.lastServersRenderKey = renderKey;
+
+    if (servers.length === 0) {
+      localServersStripEl.hidden = true;
+      localServersStripEl.textContent = '';
+      return;
+    }
+
+    localServersStripEl.textContent = '';
+    const maxPills = 4;
+    const visible = servers.slice(0, maxPills);
+
+    for (const srv of visible) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const kind = srv.kind || 'service';
+      const isSelected = appState.selectedServerId === srv.id;
+      btn.className = `server-pill server-kind-${kind}${isSelected ? ' is-selected' : ''}`;
+      btn.setAttribute('data-testid', `server-pill-${srv.port}`);
+      btn.setAttribute('aria-pressed', String(isSelected));
+
+      const modelNote = srv.health?.modelId ? ` (${srv.health.modelId})` : '';
+      const projNote = srv.projectName ? ` [${srv.projectName}]` : '';
+      btn.title = `${srv.label}${modelNote} - ${srv.url}${projNote} - Click to inspect (Shift+Click to open)`;
+
+      const dot = document.createElement('span');
+      dot.className = 'server-pill-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      const kindSpan = document.createElement('span');
+      kindSpan.textContent = srv.shortKind || 'SRV';
+
+      const portSpan = document.createElement('span');
+      portSpan.className = 'server-pill-port';
+      portSpan.textContent = `:${srv.port}`;
+
+      btn.appendChild(dot);
+      btn.appendChild(kindSpan);
+      btn.appendChild(portSpan);
+
+      btn.addEventListener('click', (ev) => {
+        if ((ev.shiftKey || ev.altKey || ev.metaKey || ev.ctrlKey) && srv.url) {
+          window.open(srv.url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        openServerInspectDrawer(srv.id);
+      });
+
+      localServersStripEl.appendChild(btn);
+    }
+
+    if (servers.length > maxPills) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'server-pill server-kind-service';
+      moreBtn.textContent = `+${servers.length - maxPills}`;
+      moreBtn.title = `${servers.length - maxPills} more local servers running`;
+      moreBtn.addEventListener('click', () => {
+        openServerInspectDrawer(servers[maxPills].id);
+      });
+      localServersStripEl.appendChild(moreBtn);
+    }
+
+    localServersStripEl.hidden = false;
+  }
+
+  function isDoneLogItem(item) {
+    if (!item) return false;
+    return item.kind === 'done' || item.kind === 'stop' || item.status === 'done';
+  }
+
+  function findActorIdForLog(convId, agentLabel) {
+    if (convId && actors.has(convId)) return convId;
+    const target = String(agentLabel || '').trim().replace(/^@+/, '').toLowerCase();
+    if (!target) return null;
+    for (const actor of actors.values()) {
+      const aName = String(actor.agent.name || '').trim().replace(/^@+/, '').toLowerCase();
+      const aDisp = String(actor.agent.displayName || '').trim().replace(/^@+/, '').toLowerCase();
+      if (aName === target || aDisp === target) return actor.id;
+    }
+    return null;
+  }
+
+  function formatLogKindIcon(item) {
+    if (isDoneLogItem(item)) return '✓';
+    if (item.kind === 'grill' || item.status === 'grilling') return '●';
+    if (item.kind === 'swarm' || item.kind === 'board') return '◆';
+    if (item.kind === 'subagent') return '★';
+    return '▸';
+  }
+
+  function renderActivityLog(state, doneStagesCount) {
+    if (!logEntriesListEl) return;
+
+    const ticker = Array.isArray(state.ticker) ? state.ticker : [];
+    const rawSummary = state.logSummary && typeof state.logSummary === 'object' ? state.logSummary : {};
+
+    const activeNow = Array.isArray(rawSummary.activeNow)
+      ? rawSummary.activeNow
+      : (Array.isArray(state.agents) ? state.agents : [])
+          .filter((a) => !a.isStandby && isOnStageStatus(a.status))
+          .map((a) => ({
+            id: a.id,
+            agent: a.displayName || a.name,
+            stage: a.stage,
+            status: a.status,
+            activity: a.activity,
+            focus: a.focus || '',
+            toolName: a.toolName || '',
+            projectName: a.projectName || '',
+          }));
+
+    const doneStages = Array.isArray(rawSummary.doneStages) ? rawSummary.doneStages : [];
+    const doneSteps = Array.isArray(rawSummary.doneSteps) ? rawSummary.doneSteps : [];
+    const inProgressSteps = Array.isArray(rawSummary.inProgressSteps) ? rawSummary.inProgressSteps : [];
+
+    const doneEvents = ticker.filter(isDoneLogItem);
+    const liveEvents = ticker.filter((ev) => !isDoneLogItem(ev));
+
+    const totalDoneBadge = doneStages.length + doneSteps.length + doneEvents.length;
+
+    if (logToggleCountEl) logToggleCountEl.textContent = String(ticker.length);
+    if (logCountAllEl) logCountAllEl.textContent = String(ticker.length);
+    if (logCountLiveEl) logCountLiveEl.textContent = String(activeNow.length);
+    if (logCountDoneEl) logCountDoneEl.textContent = String(totalDoneBadge);
+
+    if (logSummaryMetaEl) {
+      const parts = [];
+      if (activeNow.length > 0) parts.push(`${activeNow.length} active`);
+      else parts.push('Standby');
+      if (doneStagesCount > 0) parts.push(`${doneStagesCount}/${STAGES.length} stages done`);
+      if (doneSteps.length > 0) parts.push(`${doneSteps.length} steps done`);
+      parts.push(`${ticker.length} ${ticker.length === 1 ? 'log' : 'logs'}`);
+      logSummaryMetaEl.textContent = parts.join(' · ');
+    }
+
+    if (!appState.logsOpen) return;
+
+    const tab = appState.logTab || 'all';
+    const filteredEvents =
+      tab === 'done'
+        ? doneEvents
+        : tab === 'live'
+          ? liveEvents
+          : ticker;
+
+    const showProjectTag =
+      state.filterMode !== 'selected' &&
+      Array.isArray(state.projects) &&
+      state.projects.length > 1;
+
+    const renderKey = [
+      tab,
+      showProjectTag ? '1' : '0',
+      appState.openConversationId || '',
+      activeNow.map((a) => `${a.id}:${a.status}:${a.stage}:${a.activity}:${a.toolName}`).join('|'),
+      doneStages.map((s) => `${s.id}:${(s.artifacts || []).join(',')}`).join('|'),
+      doneSteps.map((s) => s.title).join('|'),
+      inProgressSteps.map((s) => s.title).join('|'),
+      filteredEvents.slice(0, 40).map((e) => `${e.ts}|${e.agent}|${e.kind}|${e.text}`).join(';'),
+    ].join('##');
+
+    if (renderKey === appState.lastLogRenderKey) return;
+    appState.lastLogRenderKey = renderKey;
+
+    // 1. Render "Happening Now" + "Completed" highlights strip
+    if (logHighlightsEl) {
+      logHighlightsEl.textContent = '';
+      let hasHighlights = false;
+
+      const showNowGroup = (tab === 'all' || tab === 'live') && (activeNow.length > 0 || inProgressSteps.length > 0);
+      if (showNowGroup) {
+        hasHighlights = true;
+        const group = document.createElement('div');
+        group.className = 'log-highlight-group';
+
+        const label = document.createElement('span');
+        label.className = 'log-group-label label-now';
+        label.textContent = 'Now';
+        group.appendChild(label);
+
+        const chips = document.createElement('div');
+        chips.className = 'log-chip-list';
+
+        for (const a of activeNow) {
+          const hitId = findActorIdForLog(a.id, a.agent);
+          const matchedActor = hitId ? actors.get(hitId) : null;
+          const isOpenConv = Boolean(
+            appState.openConversationId &&
+              (a.id === appState.openConversationId ||
+                matchedActor?.agent?.conversationId === appState.openConversationId)
+          );
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `log-now-chip${a.status === 'grilling' ? ' is-grilling' : ''}${isOpenConv ? ' is-open-conv' : ''}`;
+          const stLabel = (getStageMeta(state, a.stage)?.label || a.stage || 'Build').toUpperCase();
+          const detailText = a.focus && a.focus !== a.activity ? `${a.activity} (${a.focus})` : a.activity;
+          btn.title = `[${stLabel}] ${a.agent}: ${detailText}${a.toolName ? ` [${a.toolName}]` : ''} (Click to open chat, Right-click or Alt+Click for summary only)`;
+
+          const agSpan = document.createElement('span');
+          agSpan.className = 'log-now-agent';
+          agSpan.textContent = a.agent;
+
+          const txtSpan = document.createElement('span');
+          txtSpan.className = 'log-now-text';
+          txtSpan.textContent = `${stLabel}: ${a.activity}`;
+
+          btn.appendChild(agSpan);
+          btn.appendChild(txtSpan);
+
+          if (a.toolName) {
+            const toolSpan = document.createElement('span');
+            toolSpan.className = 'log-row-tool';
+            toolSpan.textContent = a.toolName;
+            btn.appendChild(toolSpan);
+          }
+
+          btn.addEventListener('click', (ev) => {
+            const targetId = findActorIdForLog(a.id, a.agent);
+            if (!targetId) return;
+            if (ev.altKey || ev.shiftKey) {
+              openInspectDrawer(targetId);
+            } else {
+              openAgentConversation(targetId);
+            }
+          });
+          btn.addEventListener('contextmenu', (ev) => {
+            const targetId = findActorIdForLog(a.id, a.agent);
+            if (!targetId) return;
+            ev.preventDefault();
+            openInspectDrawer(targetId);
+          });
+          chips.appendChild(btn);
+        }
+
+        for (const step of inProgressSteps) {
+          const chip = document.createElement('span');
+          chip.className = 'log-now-chip';
+          chip.textContent = `▸ ${step.title}`;
+          chip.title = `In-progress step (${step.agent})`;
+          chips.appendChild(chip);
+        }
+
+        group.appendChild(chips);
+        logHighlightsEl.appendChild(group);
+      }
+
+      const showDoneGroup = (tab === 'all' || tab === 'done') && (doneStages.length > 0 || doneSteps.length > 0);
+      if (showDoneGroup) {
+        hasHighlights = true;
+        const group = document.createElement('div');
+        group.className = 'log-highlight-group';
+
+        const label = document.createElement('span');
+        label.className = 'log-group-label label-done';
+        label.textContent = 'Done';
+        group.appendChild(label);
+
+        const chips = document.createElement('div');
+        chips.className = 'log-chip-list';
+
+        for (const st of doneStages) {
+          const chip = document.createElement('span');
+          chip.className = 'log-done-chip';
+          const artList = Array.isArray(st.artifacts) ? st.artifacts : [];
+          chip.textContent = `✓ ${st.label}`;
+          if (artList.length > 0) {
+            const artSpan = document.createElement('span');
+            artSpan.className = 'log-done-chip-artifacts';
+            artSpan.textContent = artList.slice(0, 2).join(', ');
+            chip.appendChild(artSpan);
+            chip.title = `${st.label} complete: ${artList.join(', ')}`;
+          }
+          chips.appendChild(chip);
+        }
+
+        for (const step of doneSteps.slice(-6)) {
+          const chip = document.createElement('span');
+          chip.className = 'log-done-chip';
+          chip.textContent = `✓ ${step.title}`;
+          chip.title = `Completed step (${step.agent})`;
+          chips.appendChild(chip);
+        }
+
+        group.appendChild(chips);
+        logHighlightsEl.appendChild(group);
+      }
+
+      logHighlightsEl.hidden = !hasHighlights;
+    }
+
+    // 2. Render scrollable chronological event timeline
+    logEntriesListEl.textContent = '';
+
+    if (filteredEvents.length === 0) {
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'log-empty';
+      emptyLi.textContent =
+        tab === 'done'
+          ? 'No completed milestones logged yet.'
+          : tab === 'live'
+            ? 'No live tool activity right now - crew is warming up by the fire.'
+            : 'No activity logged yet. Start a task or click Demo Mode to preview.';
+      logEntriesListEl.appendChild(emptyLi);
+      return;
+    }
+
+    for (const ev of filteredEvents.slice(0, 50)) {
+      const li = document.createElement('li');
+      const doneFlag = isDoneLogItem(ev);
+      const kindClass = doneFlag
+        ? 'is-done'
+        : ev.kind === 'grill' || ev.status === 'grilling'
+          ? 'is-grill'
+          : ev.kind === 'swarm'
+            ? 'is-swarm'
+            : ev.kind === 'board'
+              ? 'is-board'
+              : 'is-tool';
+      li.className = `log-row ${kindClass}`;
+
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'log-row-icon';
+      iconSpan.setAttribute('aria-hidden', 'true');
+      iconSpan.textContent = formatLogKindIcon(ev);
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'log-row-time';
+      timeSpan.textContent = formatClock(ev.ts);
+
+      const stageSpan = document.createElement('span');
+      stageSpan.className = 'log-row-stage';
+      stageSpan.textContent = (getStageMeta(state, ev.stage)?.label || ev.stage || 'BUILD').toUpperCase();
+
+      const actorHitId = findActorIdForLog(ev.convId, ev.agent);
+      const matchedActor = actorHitId ? actors.get(actorHitId) : null;
+      const rowConvId =
+        typeof ev.convId === 'string' && ev.convId.trim()
+          ? ev.convId.trim()
+          : matchedActor?.agent?.conversationId || '';
+      const isRowOpenConv = Boolean(
+        appState.openConversationId && rowConvId && rowConvId === appState.openConversationId
+      );
+      let agentEl;
+      if (actorHitId || rowConvId) {
+        agentEl = document.createElement('button');
+        agentEl.type = 'button';
+        agentEl.className = `log-agent-btn${isRowOpenConv ? ' is-open-conv' : ''}`;
+        agentEl.textContent = ev.agent || '@coordinator';
+        agentEl.title = `Open ${ev.agent || '@coordinator'} conversation${rowConvId ? ` (${rowConvId.slice(0, 8)})` : ''} (Right-click or Alt+Click for summary only)`;
+        agentEl.addEventListener('click', (clickEv) => {
+          if (clickEv.altKey || clickEv.shiftKey) {
+            if (actorHitId) openInspectDrawer(actorHitId);
+          } else if (rowConvId) {
+            openConversationById(rowConvId, actorHitId);
+          } else if (actorHitId) {
+            openAgentConversation(actorHitId);
+          }
+        });
+        agentEl.addEventListener('contextmenu', (ctxEv) => {
+          if (!actorHitId) return;
+          ctxEv.preventDefault();
+          openInspectDrawer(actorHitId);
+        });
+      } else {
+        agentEl = document.createElement('span');
+        agentEl.className = 'log-agent-static';
+        agentEl.textContent = ev.agent || '@coordinator';
+      }
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'log-row-text';
+      textSpan.textContent = ev.text || 'Active on stage';
+      textSpan.title = `${ev.agent || '@coordinator'}: ${ev.text || ''}`;
+
+      li.appendChild(iconSpan);
+      li.appendChild(timeSpan);
+      li.appendChild(stageSpan);
+      li.appendChild(agentEl);
+      li.appendChild(textSpan);
+
+      if (ev.toolName) {
+        const toolSpan = document.createElement('span');
+        toolSpan.className = 'log-row-tool';
+        toolSpan.textContent = ev.toolName;
+        li.appendChild(toolSpan);
+      }
+
+      if (showProjectTag && ev.projectName) {
+        const projSpan = document.createElement('span');
+        projSpan.className = 'log-row-project';
+        projSpan.textContent = ev.projectName;
+        projSpan.title = `Project: ${ev.projectName}`;
+        li.appendChild(projSpan);
+      }
+
+      logEntriesListEl.appendChild(li);
     }
   }
 
   function updateInspectDrawer(actor) {
+    appState.selectedServerId = null;
+    if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Current Activity';
+    if (btnOpenServer) btnOpenServer.hidden = true;
+    if (btnCopyServer) btnCopyServer.hidden = true;
+
     const a = actor.agent;
     const t = actor.traits;
     const label = a.displayName || a.name || a.id;
@@ -1382,7 +2593,8 @@
     drawerAvatarEl.style.background = `linear-gradient(135deg, ${t.sweater}, ${t.scarf})`;
     drawerAvatarEl.textContent = label.replace(/^@/, '').slice(0, 2).toUpperCase();
     drawerNameEl.textContent = label;
-    drawerRoleEl.textContent = a.role || 'agent';
+    const roleLabel = a.role || 'agent';
+    drawerRoleEl.textContent = t.isElf ? `${roleLabel} · elf` : roleLabel;
     drawerModelEl.textContent = a.model ? `| ${a.model}` : '';
 
     const statusLabel =
@@ -1404,7 +2616,10 @@
             : 'idle';
     drawerStatusEl.className = `status-pill status-${statusClass}`;
 
-    const stageObj = STAGE_MAP[a.stage] || STAGE_MAP[appState.activeState?.currentStage] || STAGES[0];
+    const stageObj = getStageMeta(
+      appState.activeState,
+      STAGE_MAP[a.stage] ? a.stage : appState.activeState?.currentStage || 'ideate',
+    );
     drawerStageEl.textContent = `Stage: ${stageObj.label}`;
 
     if (drawerProjectEl) {
@@ -1457,26 +2672,336 @@
       }
     }
 
-    const canOpen = Boolean(
+    const isThisOpen = isAgentConversationOpen(a);
+    if (drawerConvEl) {
+      if (a.conversationId) {
+        const shortId = a.conversationId.slice(0, 8);
+        drawerConvEl.textContent = isThisOpen
+          ? isProjector
+            ? `Split: ${shortId}`
+            : `Active: ${shortId}`
+          : `Conv: ${shortId}`;
+        drawerConvEl.title = `Conversation ID: ${a.conversationId}`;
+        drawerConvEl.className = `conv-chip${isThisOpen ? ' is-open' : ''}`;
+        drawerConvEl.hidden = false;
+      } else {
+        drawerConvEl.textContent = 'Standby (no live chat)';
+        drawerConvEl.title = 'This standby character has no active Antigravity conversation';
+        drawerConvEl.className = 'conv-chip is-standby';
+        drawerConvEl.hidden = false;
+      }
+    }
+
+    if (drawerOutputBoxEl && drawerOutputListEl) {
+      const ticker = Array.isArray(appState.activeState?.ticker) ? appState.activeState.ticker : [];
+      const targetName = String(a.name || a.displayName || '').trim().replace(/^@+/, '').toLowerCase();
+      const agentEvents = ticker
+        .filter((ev) => {
+          if (a.conversationId && ev.convId) {
+            return ev.convId === a.conversationId;
+          }
+          if (a.conversationId && !ev.convId) {
+            return false;
+          }
+          const evName = String(ev.agent || '').trim().replace(/^@+/, '').toLowerCase();
+          return Boolean(targetName && evName === targetName);
+        })
+        .slice(0, 6);
+
+      if (agentEvents.length > 0) {
+        drawerOutputListEl.textContent = '';
+        for (const ev of agentEvents) {
+          const li = document.createElement('li');
+          li.className = 'drawer-output-item';
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'drawer-output-time';
+          timeSpan.textContent = formatClock(ev.ts);
+          const textSpan = document.createElement('span');
+          textSpan.className = 'drawer-output-text';
+          textSpan.textContent = ev.text || ev.shortText || '';
+          li.appendChild(timeSpan);
+          li.appendChild(textSpan);
+          drawerOutputListEl.appendChild(li);
+        }
+        drawerOutputBoxEl.hidden = false;
+      } else {
+        drawerOutputBoxEl.hidden = true;
+      }
+    }
+
+    const canToggle = Boolean(
       a.conversationId &&
-        window.sidecar &&
-        window.sidecar.ui &&
-        (typeof window.sidecar.ui.openConversation === 'function' || typeof window.sidecar.ui.navigate === 'function')
+        (conversationBridge
+          ? conversationBridge.canToggleConversation(window)
+          : Boolean(window.sidecar?.ui?.toggleConversation))
     );
-    btnOpenConv.hidden = !canOpen;
-    btnOpenConv.disabled = !canOpen;
+    btnOpenConv.textContent = isProjector
+      ? isThisOpen
+        ? 'Focus Split Chat'
+        : 'Open in Split Pane'
+      : 'Open Conversation';
+    btnOpenConv.hidden = !canToggle;
+    btnOpenConv.disabled = !canToggle;
+
+    if (btnCloseConv) {
+      const showClose = Boolean(isProjector && isThisOpen && canToggle);
+      btnCloseConv.hidden = !showClose;
+      btnCloseConv.disabled = !showClose;
+    }
+
     drawerEl.hidden = false;
+  }
+
+  function isAgentConversationOpen(agent) {
+    return Boolean(
+      appState.openConversationId &&
+        agent &&
+        typeof agent.conversationId === 'string' &&
+        agent.conversationId === appState.openConversationId
+    );
+  }
+
+  function syncCloseChatButtons() {
+    if (btnCloseChatTop) {
+      const canClose = Boolean(
+        isProjector &&
+          appState.openConversationId &&
+          (conversationBridge
+            ? conversationBridge.canToggleConversation(window)
+            : Boolean(window.sidecar?.ui?.toggleConversation))
+      );
+      btnCloseChatTop.hidden = !canClose;
+    }
   }
 
   function openInspectDrawer(agentId) {
     const actor = actors.get(agentId);
     if (!actor) return;
+    appState.selectedServerId = null;
     appState.selectedAgentId = agentId;
+    appState.lastServersRenderKey = '';
+    if (appState.activeState) renderLocalServerPills(appState.activeState);
     updateInspectDrawer(actor);
+  }
+
+  function updateServerInspectDrawer(srv) {
+    appState.selectedAgentId = null;
+    if (drawerConvEl) drawerConvEl.hidden = true;
+    if (drawerOutputBoxEl) drawerOutputBoxEl.hidden = true;
+    btnOpenConv.hidden = true;
+    btnOpenConv.disabled = true;
+    if (btnCloseConv) {
+      btnCloseConv.hidden = true;
+      btnCloseConv.disabled = true;
+    }
+
+    if (!srv) {
+      drawerAvatarEl.style.background = 'linear-gradient(135deg, #334155, #1e293b)';
+      drawerAvatarEl.textContent = 'OPS';
+      drawerNameEl.textContent = 'Local Server Rack';
+      drawerRoleEl.textContent = 'standby';
+      drawerModelEl.textContent = '';
+      drawerStatusEl.textContent = '0 Running';
+      drawerStatusEl.className = 'status-pill status-idle';
+      drawerStageEl.textContent = 'Port Watcher';
+      if (drawerProjectEl) drawerProjectEl.hidden = true;
+      if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Local Services';
+      drawerActivityEl.textContent =
+        'No local web servers or ADK servers detected for the active project filter yet. Start Vite, Next.js, FastAPI, or adk web to light up the rack.';
+      drawerToolEl.hidden = true;
+      if (drawerStepsEl) drawerStepsEl.hidden = true;
+      if (btnOpenServer) btnOpenServer.hidden = true;
+      if (btnCopyServer) btnCopyServer.hidden = true;
+      drawerEl.hidden = false;
+      return;
+    }
+
+    const kind = srv.kind || 'service';
+    const gradients = {
+      web: 'linear-gradient(135deg, #059669, #0284c7)',
+      adk: 'linear-gradient(135deg, #d97706, #0284c7)',
+      api: 'linear-gradient(135deg, #0284c7, #2563eb)',
+      qa: 'linear-gradient(135deg, #7c3aed, #db2777)',
+      service: 'linear-gradient(135deg, #475569, #334155)',
+    };
+    drawerAvatarEl.style.background = gradients[kind] || gradients.service;
+    drawerAvatarEl.textContent = (srv.shortKind || 'SRV').slice(0, 3);
+    drawerNameEl.textContent = srv.label || 'Local Server';
+    drawerRoleEl.textContent = `:${srv.port}`;
+    const metaParts = [];
+    if (srv.pid) metaParts.push(`PID ${srv.pid}`);
+    if (srv.health?.modelId) metaParts.push(srv.health.modelId);
+    drawerModelEl.textContent = metaParts.length > 0 ? `| ${metaParts.join(' · ')}` : '';
+
+    const isHealthy = srv.status === 'healthy';
+    drawerStatusEl.textContent = isHealthy ? 'Healthy' : 'Listening';
+    drawerStatusEl.className = `status-pill ${isHealthy ? 'status-working' : 'status-done'}`;
+    drawerStageEl.textContent = srv.framework || srv.shortKind || 'Local Server';
+
+    if (drawerProjectEl) {
+      if (srv.projectName) {
+        drawerProjectEl.textContent = srv.projectName;
+        drawerProjectEl.title = srv.projectRoot || srv.projectName;
+        drawerProjectEl.hidden = false;
+      } else {
+        drawerProjectEl.hidden = true;
+      }
+    }
+
+    if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Endpoint & Runtime';
+    drawerActivityEl.textContent = srv.url || `http://127.0.0.1:${srv.port}`;
+
+    if (srv.command) {
+      drawerToolEl.textContent = srv.command;
+      drawerToolEl.hidden = false;
+    } else {
+      drawerToolEl.hidden = true;
+    }
+
+    if (drawerStepsEl) {
+      const rows = [];
+      if (srv.health) {
+        if (typeof srv.health.liveReady === 'boolean') {
+          rows.push({
+            status: srv.health.liveReady ? 'done' : 'in_progress',
+            text: srv.health.liveReady ? 'Live AI mode ready (/api/health)' : 'Fixture / fallback mode (/api/health)',
+          });
+        } else {
+          rows.push({ status: 'done', text: 'HTTP /api/health returned 200 OK' });
+        }
+        if (srv.health.provider) {
+          rows.push({ status: 'done', text: `Provider: ${srv.health.provider}` });
+        }
+        if (Array.isArray(srv.health.adkApps) && srv.health.adkApps.length > 0) {
+          rows.push({ status: 'done', text: `ADK apps: ${srv.health.adkApps.join(', ')}` });
+        }
+      }
+      if (srv.isPreview) {
+        rows.push({ status: 'done', text: 'Managed live preview server' });
+      }
+      if (srv.isTest) {
+        rows.push({ status: 'in_progress', text: 'Ephemeral E2E / QA test port' });
+      }
+      rows.push({
+        status: 'pending',
+        text: `Bind ${srv.host || '127.0.0.1'}:${srv.port} (via ${srv.source || 'proc'})`,
+      });
+
+      drawerStepsEl.textContent = '';
+      for (const row of rows) {
+        const li = document.createElement('li');
+        li.className = `drawer-step-item step-${row.status}`;
+        const icon = row.status === 'done' ? '[x]' : row.status === 'in_progress' ? '[>]' : '[-]';
+        li.textContent = `${icon} ${row.text}`;
+        drawerStepsEl.appendChild(li);
+      }
+      drawerStepsEl.hidden = rows.length === 0;
+    }
+
+    if (btnOpenServer) {
+      btnOpenServer.href = srv.url || `http://127.0.0.1:${srv.port}`;
+      btnOpenServer.textContent = `Open :${srv.port}`;
+      btnOpenServer.hidden = false;
+    }
+    if (btnCopyServer) {
+      btnCopyServer.textContent = 'Copy URL';
+      btnCopyServer.dataset.copyUrl = srv.url || `http://127.0.0.1:${srv.port}`;
+      btnCopyServer.hidden = false;
+    }
+
+    drawerEl.hidden = false;
+  }
+
+  function openServerInspectDrawer(serverId) {
+    appState.selectedAgentId = null;
+    appState.selectedServerId = serverId;
+    appState.lastServersRenderKey = '';
+    const servers = getActiveLocalServers();
+    if (appState.activeState) renderLocalServerPills(appState.activeState);
+    if (serverId === '__standby__') {
+      updateServerInspectDrawer(null);
+      return;
+    }
+    const srv = servers.find((s) => s.id === serverId);
+    if (!srv) {
+      closeInspectDrawer();
+      return;
+    }
+    updateServerInspectDrawer(srv);
+  }
+
+  function openConversationById(convId, fallbackActorId = null, { force = false } = {}) {
+    const cleanId = typeof convId === 'string' ? convId.trim() : '';
+    const actor =
+      (cleanId && actors.get(cleanId)) ||
+      (fallbackActorId && actors.get(fallbackActorId)) ||
+      null;
+
+    if (actor) {
+      appState.selectedServerId = null;
+      appState.selectedAgentId = actor.id;
+      appState.lastServersRenderKey = '';
+      if (appState.activeState) renderLocalServerPills(appState.activeState);
+    }
+
+    if (cleanId && conversationBridge && conversationBridge.canToggleConversation(window)) {
+      const shouldDispatch = force || cleanId !== appState.openConversationId;
+      if (shouldDispatch) {
+        const result = conversationBridge.openConversation(cleanId, window);
+        if (result.opened) {
+          appState.openConversationId = cleanId;
+          appState.openConversationAgentId = actor ? actor.id : cleanId;
+          syncCloseChatButtons();
+          if (appState.activeState) {
+            renderActivityLog(appState.activeState);
+          }
+        }
+      }
+    }
+
+    if (actor) {
+      updateInspectDrawer(actor);
+    }
+  }
+
+  function openAgentConversation(agentId, { force = false } = {}) {
+    const actor = actors.get(agentId);
+    if (!actor) return;
+    const convId = actor.agent?.conversationId || '';
+    if (convId) {
+      openConversationById(convId, agentId, { force });
+      return;
+    }
+    appState.selectedServerId = null;
+    appState.selectedAgentId = agentId;
+    appState.lastServersRenderKey = '';
+    if (appState.activeState) renderLocalServerPills(appState.activeState);
+    updateInspectDrawer(actor);
+  }
+
+  function closeActiveConversation() {
+    if (conversationBridge) {
+      conversationBridge.closeConversation(window);
+    } else if (typeof window.sidecar?.ui?.closeConversation === 'function') {
+      window.sidecar.ui.closeConversation();
+    }
+    appState.openConversationId = null;
+    appState.openConversationAgentId = null;
+    syncCloseChatButtons();
+    if (appState.selectedAgentId) {
+      const actor = actors.get(appState.selectedAgentId);
+      if (actor) updateInspectDrawer(actor);
+    }
+    if (appState.activeState) {
+      renderActivityLog(appState.activeState);
+    }
   }
 
   function closeInspectDrawer() {
     appState.selectedAgentId = null;
+    appState.selectedServerId = null;
+    appState.lastServersRenderKey = '';
+    if (appState.activeState) renderLocalServerPills(appState.activeState);
     drawerEl.hidden = true;
   }
 
@@ -1635,14 +3160,14 @@
   }
 
   // ---------- Scene Rendering: Workshop Stage ----------
-  function drawWorkshopStage(c, layout, time, activeStageId, workingStages, grillingStages = new Set()) {
+  function drawWorkshopStage(c, layout, time, activeStageId, workingStages, grillingStages = new Set(), completedStages = new Set()) {
     const st = layout.stage;
     c.save();
     c.beginPath();
     c.rect(st.x, st.y, st.w, st.h);
     c.clip();
 
-    // 1. Back Wall (cozy winter timber & dark evergreen wainscoting — or C2 Dot-Grid Sketch)
+    // 1. Back Wall (cozy winter timber & dark evergreen wainscoting - or C2 Dot-Grid Sketch)
     if (appState.sketchMode) {
       setSketchOutlines(c, false);
       drawSketchPaperAndDots(c, st.x, st.y, st.w, st.h);
@@ -1853,13 +3378,426 @@
     for (const stage of STAGES) {
       const desk = layout.desks[stage.id];
       const isGrilling = grillingStages.has(stage.id);
-      const isActive = stage.id === activeStageId || workingStages.has(stage.id) || isGrilling;
-      drawOverheadSpotlight(c, desk.x, st.y + 14, desk.x, desk.y + 24, desk.w * 0.72, isActive, time, isGrilling);
+      const isDone = completedStages.has(stage.id);
+      const isActive = workingStages.has(stage.id) || isGrilling || (stage.id === activeStageId && !isDone);
+      drawOverheadSpotlight(c, desk.x, st.y + 14, desk.x, desk.y + 24, desk.w * 0.72, isActive, time, isGrilling, isDone);
     }
 
     // Subtle zone title plaque on back wall
     drawZonePlaque(c, st.x + st.w * 0.5, st.y + 26, 'CHRISTMAS WORKSHOP STAGE', layout.scale, '#fde68a', 'rgba(15, 23, 42, 0.72)');
     c.restore();
+  }
+
+  function getServerKindPalette(kind) {
+    if (kind === 'adk') {
+      return {
+        accent: '#fbbf24',
+        glow: 'rgba(251, 191, 36, 0.36)',
+        bladeBg: '#272013',
+        sketchBg: '#fef08a',
+        text: '#fef3c7',
+        sketchText: '#713f12',
+      };
+    }
+    if (kind === 'api') {
+      return {
+        accent: '#38bdf8',
+        glow: 'rgba(56, 189, 248, 0.34)',
+        bladeBg: '#0f2537',
+        sketchBg: '#bae6fd',
+        text: '#e0f2fe',
+        sketchText: '#0c4a6e',
+      };
+    }
+    if (kind === 'qa') {
+      return {
+        accent: '#c084fc',
+        glow: 'rgba(192, 132, 252, 0.34)',
+        bladeBg: '#231636',
+        sketchBg: '#e9d5ff',
+        text: '#f3e8ff',
+        sketchText: '#581c87',
+      };
+    }
+    if (kind === 'web') {
+      return {
+        accent: '#34d399',
+        glow: 'rgba(52, 211, 153, 0.36)',
+        bladeBg: '#0f2a24',
+        sketchBg: '#bbf7d0',
+        text: '#d1fae5',
+        sketchText: '#14532d',
+      };
+    }
+    return {
+      accent: '#94a3b8',
+      glow: 'rgba(148, 163, 184, 0.28)',
+      bladeBg: '#1e293b',
+      sketchBg: '#e2e8f0',
+      text: '#e2e8f0',
+      sketchText: '#334155',
+    };
+  }
+
+  function drawLocalServerRack(c, layout, servers, time, selectedServerId, hoveredServerId) {
+    const rack = layout?.serverRack;
+    if (!rack) return [];
+
+    const list = Array.isArray(servers) ? servers : [];
+    const liveCount = list.length;
+    const isSketch = appState.sketchMode;
+    const s = layout.scale;
+    const { x, y, w, h } = rack;
+    const hitboxes = [];
+
+    c.save();
+
+    // 1. Subtle ambient glow on back wall when >= 1 local server is active
+    if (liveCount > 0 && !isSketch) {
+      const hasAdk = list.some((srv) => srv.kind === 'adk');
+      const glowPulse = 0.8 + 0.2 * Math.sin(time * 2.6);
+      const halo = c.createRadialGradient(
+        x + w * 0.5,
+        y + h * 0.48,
+        6,
+        x + w * 0.5,
+        y + h * 0.48,
+        Math.max(w, h) * 0.85
+      );
+      halo.addColorStop(
+        0,
+        hasAdk ? `rgba(251, 191, 36, ${0.22 * glowPulse})` : `rgba(52, 211, 153, ${0.2 * glowPulse})`
+      );
+      halo.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      c.fillStyle = halo;
+      c.fillRect(x - 24, y - 24, w + 48, h + 44);
+    }
+
+    // 2. Top status antenna beacon (left) & festive holly sprig (right)
+    const antX = x + 13;
+    const antBaseY = y;
+    const antTipY = y - Math.max(8, 10 * s);
+    c.strokeStyle = isSketch ? '#334155' : '#94a3b8';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(antX, antBaseY);
+    c.lineTo(antX, antTipY);
+    c.stroke();
+
+    const beaconPulse = liveCount > 0 ? 0.58 + 0.42 * Math.sin(time * 4.2) : 0.35 + 0.15 * Math.sin(time * 1.4);
+    if (liveCount > 0 && !isSketch) {
+      const bg = c.createRadialGradient(antX, antTipY, 0.5, antX, antTipY, 10);
+      bg.addColorStop(0, `rgba(74, 222, 128, ${0.75 * beaconPulse})`);
+      bg.addColorStop(1, 'rgba(74, 222, 128, 0)');
+      c.fillStyle = bg;
+      c.beginPath();
+      c.arc(antX, antTipY, 10, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = liveCount > 0 ? '#4ade80' : isSketch ? '#94a3b8' : '#475569';
+    c.beginPath();
+    c.arc(antX, antTipY, 2.7, 0, Math.PI * 2);
+    c.fill();
+
+    // Festive holly leaves + berries perched on top-right corner
+    const hollyX = x + w - 12;
+    const hollyY = y - 1;
+    c.fillStyle = isSketch ? '#22c55e' : '#15803d';
+    c.beginPath();
+    c.ellipse(hollyX - 6, hollyY - 2, 5.5, 2.5, -0.38, 0, Math.PI * 2);
+    c.ellipse(hollyX + 5, hollyY - 2, 5.5, 2.5, 0.42, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#ef4444';
+    for (const [bx, by] of [
+      [-1.8, -1.5],
+      [1.8, -1.3],
+      [0, -3.4],
+    ]) {
+      c.beginPath();
+      c.arc(hollyX + bx, hollyY + by, 1.7, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // 3. Cabinet frame
+    const isCabinetHover = hoveredServerId === '__standby__' || (liveCount > 0 && hoveredServerId === list[0]?.id);
+    const isCabinetSel = selectedServerId === '__standby__';
+
+    if (isSketch) {
+      c.fillStyle = '#f8fafc';
+      roundRectPath(c, x, y, w, h, 7);
+      c.fill();
+      c.strokeStyle = isCabinetSel ? '#d97706' : '#1e293b';
+      c.lineWidth = isCabinetSel ? 2 : 1.5;
+      roundRectPath(c, x, y, w, h, 7);
+      c.stroke();
+    } else {
+      // Soft drop shadow on timber wall
+      c.fillStyle = 'rgba(2, 6, 23, 0.48)';
+      roundRectPath(c, x + 2, y + 3, w, h, 7);
+      c.fill();
+
+      const cabGrad = c.createLinearGradient(x, y, x, y + h);
+      cabGrad.addColorStop(0, '#1e293b');
+      cabGrad.addColorStop(0.5, '#0f172a');
+      cabGrad.addColorStop(1, '#111827');
+      c.fillStyle = cabGrad;
+      roundRectPath(c, x, y, w, h, 7);
+      c.fill();
+
+      c.strokeStyle =
+        isCabinetSel || isCabinetHover
+          ? '#fbbf24'
+          : liveCount > 0
+            ? 'rgba(251, 191, 36, 0.55)'
+            : 'rgba(148, 163, 184, 0.28)';
+      c.lineWidth = isCabinetSel ? 1.8 : 1.25;
+      roundRectPath(c, x, y, w, h, 7);
+      c.stroke();
+    }
+
+    // Warm brass header strip
+    const headerH = Math.max(16, Math.min(20, Math.round(h * 0.17)));
+    c.fillStyle = isSketch
+      ? liveCount > 0
+        ? '#fde68a'
+        : '#e2e8f0'
+      : liveCount > 0
+        ? 'rgba(217, 119, 6, 0.34)'
+        : 'rgba(51, 65, 85, 0.55)';
+    roundRectPath(c, x + 2, y + 2, w - 4, headerH, 5);
+    c.fill();
+
+    // Header LED + title
+    c.fillStyle = liveCount > 0 ? '#4ade80' : '#64748b';
+    c.beginPath();
+    c.arc(x + 9, y + 2 + headerH * 0.5, 2.5, 0, Math.PI * 2);
+    c.fill();
+
+    const headerFontPx = Math.max(8, Math.min(10, Math.round(9 * s)));
+    c.font = `800 ${headerFontPx}px ${isSketch ? SKETCH_FONT : 'ui-monospace, SFMono-Regular, Menlo, monospace'}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillStyle = isSketch ? '#1e293b' : liveCount > 0 ? '#fef3c7' : '#94a3b8';
+    const headerLabel = liveCount > 0 ? `LOCAL OPS (${liveCount})` : 'LOCAL OPS';
+    c.fillText(truncateText(headerLabel, w < 90 ? 11 : 15), x + 15, y + 2 + headerH * 0.5 + 0.5);
+
+    const innerX = x + 5;
+    const innerY = y + headerH + 6;
+    const innerW = w - 10;
+    const innerH = h - headerH - 11;
+
+    // 4. Standby state (0 running local servers)
+    if (liveCount === 0) {
+      // Quiet horizontal rack louvers
+      c.fillStyle = isSketch ? 'rgba(100, 116, 139, 0.2)' : 'rgba(148, 163, 184, 0.12)';
+      const slotCount = layout.isVertical ? 2 : 3;
+      const slotGap = Math.max(7, innerH / (slotCount + 2));
+      for (let i = 0; i < slotCount; i += 1) {
+        roundRectPath(c, innerX + 4, innerY + 6 + i * slotGap, innerW - 8, 3.5, 2);
+        c.fill();
+      }
+
+      const standbyFont = Math.max(8, Math.min(9.5, Math.round(8.5 * s)));
+      c.font = `700 ${standbyFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = isSketch ? '#64748b' : 'rgba(148, 163, 184, 0.65)';
+      c.fillText('0 RUNNING', x + w * 0.5, y + h - 18);
+      c.font = `600 ${Math.max(7.5, standbyFont - 1)}px system-ui, sans-serif`;
+      c.fillStyle = isSketch ? '#94a3b8' : 'rgba(148, 163, 184, 0.45)';
+      c.fillText('WEB / ADK WATCH', x + w * 0.5, y + h - 8);
+
+      hitboxes.push({ id: '__standby__', x, y, w, h });
+      c.restore();
+      return hitboxes;
+    }
+
+    // 5. Render stacked server blades
+    const maxVisible = layout.isVertical ? 3 : 4;
+    const visible = list.slice(0, maxVisible);
+    const hasOverflow = list.length > maxVisible;
+    const overflowReserve = hasOverflow ? 14 : 0;
+    const availH = Math.max(24, innerH - overflowReserve);
+    const gap = 4;
+    const bladeH = Math.max(17, Math.min(25, Math.floor((availH - gap * (visible.length - 1)) / visible.length)));
+
+    const bladeCenters = new Map();
+
+    for (let i = 0; i < visible.length; i += 1) {
+      const srv = visible[i];
+      const by = innerY + i * (bladeH + gap);
+      const pal = getServerKindPalette(srv.kind);
+      const isSel = selectedServerId === srv.id;
+      const isHov = hoveredServerId === srv.id;
+
+      // Blade background
+      c.fillStyle = isSketch ? pal.sketchBg : pal.bladeBg;
+      roundRectPath(c, innerX, by, innerW, bladeH, 4);
+      c.fill();
+
+      // Left kind-colored accent bar
+      c.fillStyle = pal.accent;
+      roundRectPath(c, innerX, by, 3.2, bladeH, 2);
+      c.fill();
+
+      // Blade border (gold when hovered/selected)
+      c.strokeStyle = isSel
+        ? '#fbbf24'
+        : isHov
+          ? '#fde68a'
+          : isSketch
+            ? '#334155'
+            : 'rgba(148, 163, 184, 0.25)';
+      c.lineWidth = isSel ? 1.6 : isHov ? 1.3 : 0.9;
+      roundRectPath(c, innerX, by, innerW, bladeH, 4);
+      c.stroke();
+
+      // Pulsing status LED
+      const ledPulse = 0.65 + 0.35 * Math.sin(time * 4.5 + i * 1.4);
+      const ledX = innerX + 9;
+      const ledY = by + bladeH * 0.5;
+      const ledColor = srv.status === 'healthy' ? '#4ade80' : '#fbbf24';
+      if (!isSketch) {
+        c.fillStyle = srv.status === 'healthy' ? `rgba(74, 222, 128, ${0.42 * ledPulse})` : `rgba(251, 191, 36, ${0.42 * ledPulse})`;
+        c.beginPath();
+        c.arc(ledX, ledY, 4.6, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = ledColor;
+      c.beginPath();
+      c.arc(ledX, ledY, 2.1, 0, Math.PI * 2);
+      c.fill();
+
+      // Mini kind icon
+      const iconX = innerX + 18;
+      const iconY = ledY;
+      if (srv.kind === 'adk') {
+        // 4-point Gemini sparkle
+        c.fillStyle = isSketch ? '#b45309' : '#fbbf24';
+        drawStar(c, iconX, iconY, 4.2, 1.5, 4);
+        c.fill();
+      } else if (srv.kind === 'web') {
+        // Mini browser window glyph
+        c.strokeStyle = isSketch ? '#15803d' : '#34d399';
+        c.lineWidth = 1.1;
+        roundRectPath(c, iconX - 4, iconY - 3.3, 8, 6.6, 1.3);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(iconX - 4, iconY - 1.1);
+        c.lineTo(iconX + 4, iconY - 1.1);
+        c.stroke();
+      } else if (srv.kind === 'api') {
+        // Mini API chevrons <>
+        c.strokeStyle = isSketch ? '#0369a1' : '#38bdf8';
+        c.lineWidth = 1.25;
+        c.beginPath();
+        c.moveTo(iconX - 1.2, iconY - 2.8);
+        c.lineTo(iconX - 3.8, iconY);
+        c.lineTo(iconX - 1.2, iconY + 2.8);
+        c.moveTo(iconX + 1.2, iconY - 2.8);
+        c.lineTo(iconX + 3.8, iconY);
+        c.lineTo(iconX + 1.2, iconY + 2.8);
+        c.stroke();
+      } else {
+        c.fillStyle = pal.accent;
+        c.beginPath();
+        c.arc(iconX, iconY, 2.6, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Crisp service + port text (e.g., WEB :3000, ADK :8000)
+      const labelFontPx = Math.max(8, Math.min(10, Math.round(9.2 * s)));
+      c.font = `700 ${labelFontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      c.fillStyle = isSketch ? pal.sketchText : pal.text;
+      const bladeText = `${srv.shortKind || 'SRV'} :${srv.port}`;
+      c.fillText(truncateText(bladeText, innerW < 82 ? 9 : 12), innerX + 25, ledY + 0.5);
+
+      // Animated 3-bar mini traffic equalizer on right side (when width allows)
+      if (innerW >= 92) {
+        const eqBaseX = innerX + innerW - 11;
+        const eqBottomY = by + bladeH - 4;
+        const maxBarH = Math.max(5, bladeH - 8);
+        c.fillStyle = isSketch ? pal.sketchText : pal.accent;
+        for (let b = 0; b < 3; b += 1) {
+          const level = 0.28 + 0.72 * Math.abs(Math.sin(time * (3.1 + b * 1.35) + i * 2.1 + b));
+          const bh = Math.max(2, Math.round(maxBarH * level));
+          c.fillRect(eqBaseX + b * 3, eqBottomY - bh, 1.8, bh);
+        }
+      }
+
+      bladeCenters.set(srv.kind, { x: innerX, y: ledY, port: srv.port });
+      hitboxes.push({ id: srv.id, x: innerX, y: by, w: innerW, h: bladeH });
+    }
+
+    // Subtle unlit louver vents in remaining unused rack bays so 1-2 active blades still look balanced
+    const usedBottomY = innerY + visible.length * (bladeH + gap);
+    const remainingH = y + h - 8 - overflowReserve - usedBottomY;
+    if (remainingH >= 12) {
+      const bayCount = Math.min(2, Math.floor(remainingH / 12));
+      for (let r = 0; r < bayCount; r += 1) {
+        const ly = usedBottomY + 4 + r * 12;
+        c.fillStyle = isSketch ? 'rgba(100, 116, 139, 0.16)' : 'rgba(148, 163, 184, 0.09)';
+        roundRectPath(c, innerX + 3, ly, innerW - 6, 4.5, 2);
+        c.fill();
+        c.fillStyle = isSketch ? 'rgba(100, 116, 139, 0.35)' : 'rgba(100, 116, 139, 0.28)';
+        c.beginPath();
+        c.arc(innerX + 8, ly + 2.25, 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    // 6. Animated festive fiber patch-cable spark when Web + ADK/API run together!
+    const webPos = bladeCenters.get('web');
+    const backendPos = bladeCenters.get('adk') || bladeCenters.get('api');
+    if (webPos && backendPos && Math.abs(webPos.y - backendPos.y) >= 8) {
+      const y1 = webPos.y;
+      const y2 = backendPos.y;
+      const cableX = x + 1.5;
+      const ctrlX = x - 8;
+
+      c.strokeStyle = isSketch ? '#d97706' : 'rgba(251, 191, 36, 0.72)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(cableX, y1);
+      c.quadraticCurveTo(ctrlX, (y1 + y2) * 0.5, cableX, y2);
+      c.stroke();
+
+      // Travelling data packet spark along quadratic curve
+      const phase = (time * 0.85) % 2;
+      const u = phase <= 1 ? phase : 2 - phase;
+      const inv = 1 - u;
+      const px = inv * inv * cableX + 2 * inv * u * ctrlX + u * u * cableX;
+      const py = inv * inv * y1 + 2 * inv * u * ((y1 + y2) * 0.5) + u * u * y2;
+
+      if (!isSketch) {
+        const sparkGlow = c.createRadialGradient(px, py, 0.5, px, py, 6);
+        sparkGlow.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+        sparkGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        c.fillStyle = sparkGlow;
+        c.beginPath();
+        c.arc(px, py, 6, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = '#fef08a';
+      c.beginPath();
+      c.arc(px, py, 2.2, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    if (hasOverflow) {
+      const moreCount = list.length - maxVisible;
+      c.font = `700 ${Math.max(8, Math.round(8.5 * s))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = isSketch ? '#475569' : '#94a3b8';
+      c.fillText(`+${moreCount} more`, x + w * 0.5, y + h - 7);
+      hitboxes.push({ id: list[maxVisible].id, x: innerX, y: y + h - 14, w: innerW, h: 13 });
+    }
+
+    c.restore();
+    return hitboxes;
   }
 
   function drawWinterWindow(c, x, y, w, h, time, variant = 'calgary-tower') {
@@ -2337,21 +4275,25 @@
     c.restore();
   }
 
-  function drawOverheadSpotlight(c, topX, topY, deskX, deskY, spreadW, isActive, time, isGrilling = false) {
+  function drawOverheadSpotlight(c, topX, topY, deskX, deskY, spreadW, isActive, time, isGrilling = false, isDone = false) {
     c.save();
     const pulse = isGrilling
       ? 0.86 + 0.14 * Math.sin(time * 4.2)
       : isActive
         ? 0.92 + 0.08 * Math.sin(time * 2.6)
         : 1;
-    const alphaTop = isGrilling ? 0.3 * pulse : isActive ? 0.22 * pulse : 0.055;
-    const alphaBottom = isGrilling ? 0.06 : isActive ? 0.03 : 0.0;
+    const isCalmDone = isDone && !isActive && !isGrilling;
+    const alphaTop = isGrilling ? 0.3 * pulse : isActive ? 0.22 * pulse : isCalmDone ? 0.12 : 0.055;
+    const alphaBottom = isGrilling ? 0.06 : isActive ? 0.03 : isCalmDone ? 0.02 : 0.0;
 
     const grad = c.createLinearGradient(topX, topY, deskX, deskY + 22);
     if (isGrilling) {
       grad.addColorStop(0, `rgba(251, 146, 60, ${alphaTop})`);
       grad.addColorStop(0.55, `rgba(253, 224, 71, ${alphaTop * 0.55})`);
       grad.addColorStop(1, `rgba(249, 115, 22, ${alphaBottom})`);
+    } else if (isCalmDone) {
+      grad.addColorStop(0, `rgba(74, 222, 128, ${alphaTop})`);
+      grad.addColorStop(1, `rgba(34, 197, 94, ${alphaBottom})`);
     } else {
       grad.addColorStop(0, `rgba(254, 240, 138, ${alphaTop})`);
       grad.addColorStop(1, `rgba(251, 191, 36, ${alphaBottom})`);
@@ -2369,21 +4311,24 @@
     // Spotlight fixture lamp
     c.fillStyle = '#1e293b';
     c.fillRect(topX - 7, topY - 2, 14, 7);
-    c.fillStyle = isGrilling ? '#fb923c' : isActive ? '#fef08a' : '#64748b';
+    c.fillStyle = isGrilling ? '#fb923c' : isActive ? '#fef08a' : isCalmDone ? '#4ade80' : '#64748b';
     c.beginPath();
     c.arc(topX, topY + 5, 3.2, 0, Math.PI * 2);
     c.fill();
 
-    // Warm golden floor halo under active workstation
-    if (isActive) {
+    // Floor halo under active or completed workstation
+    if (isActive || isCalmDone) {
       const floorHalo = c.createRadialGradient(deskX, deskY + 12, 8, deskX, deskY + 12, spreadW * (isGrilling ? 1.14 : 1.05));
       if (isGrilling) {
         floorHalo.addColorStop(0, `rgba(251, 146, 60, ${0.34 * pulse})`);
         floorHalo.addColorStop(0.55, `rgba(251, 191, 36, ${0.18 * pulse})`);
         floorHalo.addColorStop(1, 'rgba(249, 115, 22, 0)');
-      } else {
+      } else if (isActive) {
         floorHalo.addColorStop(0, `rgba(251, 191, 36, ${0.24 * pulse})`);
         floorHalo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      } else {
+        floorHalo.addColorStop(0, 'rgba(34, 197, 94, 0.2)');
+        floorHalo.addColorStop(1, 'rgba(34, 197, 94, 0)');
       }
       c.fillStyle = floorHalo;
       c.beginPath();
@@ -2531,12 +4476,14 @@
     c.restore();
   }
 
-  function drawWorkstation(c, stageId, label, cx, cy, deskW, scale, isActive, time, isGrilling = false) {
+  function drawWorkstation(c, stageId, label, cx, cy, deskW, scale, isActive, time, isGrilling = false, stageVisual = {}, useDeckMode = false) {
     c.save();
     c.translate(cx, cy);
 
     const w = deskW;
     const h = 24 * scale;
+    const isDone = Boolean(stageVisual.isDone);
+    const isInProgress = Boolean(stageVisual.isInProgress) && !isDone && !isActive;
 
     // Desk shadow
     c.fillStyle = 'rgba(0, 0, 0, 0.34)';
@@ -2551,13 +4498,19 @@
 
     // Desk tabletop
     const topGrad = c.createLinearGradient(0, -h * 0.45, 0, h * 0.35);
-    topGrad.addColorStop(0, isActive ? '#9a5b32' : '#7c4827');
+    topGrad.addColorStop(0, isActive ? '#9a5b32' : isDone ? '#87512c' : '#7c4827');
     topGrad.addColorStop(1, '#542f18');
     c.fillStyle = topGrad;
     roundRectPath(c, -w * 0.5, -h * 0.36, w, h * 0.74, 5);
     c.fill();
-    c.strokeStyle = isActive ? 'rgba(251, 191, 36, 0.7)' : 'rgba(255, 255, 255, 0.14)';
-    c.lineWidth = isActive ? 1.8 : 1;
+    c.strokeStyle = isActive
+      ? 'rgba(251, 191, 36, 0.78)'
+      : isDone
+        ? 'rgba(74, 222, 128, 0.78)'
+        : isInProgress
+          ? 'rgba(56, 189, 248, 0.55)'
+          : 'rgba(255, 255, 255, 0.14)';
+    c.lineWidth = isActive || isDone ? 1.8 : 1;
     c.stroke();
 
     // Stage-specific charming props on each workstation (low-profile so seated/standing workers behind desk stay clearly visible)
@@ -2703,23 +4656,61 @@
       });
       c.globalAlpha = 1;
     } else if (stageId === 'deck') {
-      // Presentation podium slide screen + red-ribbon launch gift box
+      // Mode-adaptive Stage 5 monitor: Live Stage Demo (stage65) OR Pitch Slide Screen (2h/sprint) + red-ribbon launch gift box
       const sw = w * 0.46;
       const sh = 18 * scale;
       c.fillStyle = '#0f172a';
       roundRectPath(c, -w * 0.42, -sh - 4, sw, sh, 3);
       c.fill();
-      c.strokeStyle = isActive ? '#fbbf24' : '#64748b';
+      c.strokeStyle = isActive
+        ? (useDeckMode ? '#fbbf24' : '#38bdf8')
+        : isDone
+          ? '#4ade80'
+          : '#64748b';
       c.lineWidth = 1.5;
       c.stroke();
 
-      // Mini pitch slide graphic inside screen
-      c.fillStyle = '#fbbf24';
-      c.fillRect(-w * 0.42 + 4, -sh - 1, sw * 0.55, 2.6 * scale);
-      c.fillStyle = '#38bdf8';
-      c.fillRect(-w * 0.42 + 4, -sh + 4, sw * 0.32, 7 * scale);
-      c.fillStyle = '#4ade80';
-      c.fillRect(-w * 0.42 + 4 + sw * 0.38, -sh + 5.5, sw * 0.42, 5.5 * scale);
+      if (useDeckMode) {
+        // Mini pitch slide graphic inside screen (2h / sprint / post-show deck)
+        c.fillStyle = '#fbbf24';
+        c.fillRect(-w * 0.42 + 4, -sh - 1, sw * 0.55, 2.6 * scale);
+        c.fillStyle = '#38bdf8';
+        c.fillRect(-w * 0.42 + 4, -sh + 4, sw * 0.32, 7 * scale);
+        c.fillStyle = '#4ade80';
+        c.fillRect(-w * 0.42 + 4 + sw * 0.38, -sh + 5.5, sw * 0.42, 5.5 * scale);
+      } else {
+        // Live Stage Demo monitor (stage65): Alberta civic header bar, pulsing ON AIR dot, ascending L3->L4->L5 ladder bars
+        const sx = -w * 0.42 + 3;
+        const sy = -sh - 1.5;
+        const innerW = sw - 6;
+
+        // Alberta civic blue top bar
+        c.fillStyle = '#0070c4';
+        c.fillRect(sx, sy, innerW, 3.2 * scale);
+
+        // Pulsing ON AIR / LIVE beacon dot on upper-right of header
+        const pulse = isActive ? 0.55 + 0.45 * Math.sin(time * 6) : 0.9;
+        c.fillStyle = isDone ? '#4ade80' : '#ef4444';
+        c.globalAlpha = pulse;
+        c.beginPath();
+        c.arc(sx + innerW - 2.6 * scale, sy + 1.6 * scale, 1.5 * scale, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 1;
+
+        // Ascending Ambition Ladder steps (L3 -> L4 -> L5)
+        const baseY = -sh + 12.2 * scale;
+        const stepColors = ['#fbbf24', '#38bdf8', '#4ade80'];
+        const stepHeights = [3.6 * scale, 5.8 * scale, 8.0 * scale];
+        const stepW = Math.max(3, (innerW - 8) / 3);
+        for (let i = 0; i < 3; i += 1) {
+          const lift = isActive ? 0.8 + 0.2 * Math.sin(time * 5 + i * 1.1) : 1;
+          const bh = stepHeights[i] * lift;
+          c.fillStyle = stepColors[i];
+          c.globalAlpha = isActive || isDone ? 0.96 : 0.72;
+          c.fillRect(sx + 1 + i * (stepW + 2.5), baseY - bh, stepW, bh);
+        }
+        c.globalAlpha = 1;
+      }
 
       // Gift-wrapped red-ribbon launch box on right
       const gx = w * 0.14;
@@ -2739,25 +4730,76 @@
       c.fill();
     }
 
+    // Crisp emerald completion seal on upper-right corner of completed workstations
+    if (isDone) {
+      const bx = w * 0.48;
+      const by = -h * 0.38;
+      const br = Math.max(7.5, 9 * scale);
+
+      if (!appState.sketchMode) {
+        const glow = c.createRadialGradient(bx, by, br * 0.3, bx, by, br * 2.1);
+        glow.addColorStop(0, 'rgba(34, 197, 94, 0.52)');
+        glow.addColorStop(1, 'rgba(34, 197, 94, 0)');
+        c.fillStyle = glow;
+        c.beginPath();
+        c.arc(bx, by, br * 2.1, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      c.fillStyle = '#16a34a';
+      c.beginPath();
+      c.arc(bx, by, br, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = appState.sketchMode ? '#14532d' : '#dcfce7';
+      c.lineWidth = 1.6;
+      c.stroke();
+
+      // Bold crisp vector checkmark inside seal
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = Math.max(1.8, 2.2 * scale);
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(bx - br * 0.42, by + br * 0.04);
+      c.lineTo(bx - br * 0.1, by + br * 0.36);
+      c.lineTo(bx + br * 0.44, by - br * 0.32);
+      c.stroke();
+    }
+
     // Crisp readable desk label badge below front edge
     const fontSize = Math.max(9.5, Math.round(11 * scale));
     c.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    const textW = c.measureText(label).width;
+    const displayLabel = isDone ? `✓ ${label}` : label;
+    const textW = c.measureText(displayLabel).width;
     const pillW = textW + 14;
     const pillH = fontSize + 7;
     const pillY = h * 0.44;
 
-    c.fillStyle = isActive ? 'rgba(180, 83, 9, 0.92)' : 'rgba(15, 23, 42, 0.84)';
+    if (isActive) {
+      c.fillStyle = 'rgba(180, 83, 9, 0.94)';
+      c.strokeStyle = '#fde047';
+      c.lineWidth = 1.5;
+    } else if (isDone) {
+      c.fillStyle = 'rgba(21, 128, 61, 0.95)';
+      c.strokeStyle = '#86efac';
+      c.lineWidth = 1.5;
+    } else if (isInProgress) {
+      c.fillStyle = 'rgba(12, 74, 110, 0.9)';
+      c.strokeStyle = '#38bdf8';
+      c.lineWidth = 1.3;
+    } else {
+      c.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      c.strokeStyle = 'rgba(148, 163, 184, 0.4)';
+      c.lineWidth = 1;
+    }
     roundRectPath(c, -pillW * 0.5, pillY, pillW, pillH, pillH * 0.5);
     c.fill();
-    c.strokeStyle = isActive ? '#fde047' : 'rgba(148, 163, 184, 0.4)';
-    c.lineWidth = isActive ? 1.4 : 1;
     c.stroke();
 
-    c.fillStyle = isActive ? '#fffbeb' : '#e2e8f0';
+    c.fillStyle = isActive ? '#fffbeb' : isDone ? '#ecfdf5' : isInProgress ? '#e0f2fe' : '#e2e8f0';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(label, 0, pillY + pillH * 0.52);
+    c.fillText(displayLabel, 0, pillY + pillH * 0.52);
 
     c.restore();
   }
@@ -2770,7 +4812,7 @@
     c.rect(cf.x, cf.y, cf.w, cf.h);
     c.clip();
 
-    // 1. Cozy Brick & Warm Timber Back Wall — or C2 Dot-Grid Sketch
+    // 1. Cozy Brick & Warm Timber Back Wall - or C2 Dot-Grid Sketch
     const floorH = cf.y + cf.h - cf.wallY;
     if (appState.sketchMode) {
       setSketchOutlines(c, false);
@@ -3618,15 +5660,19 @@
   }
 
   function drawCharacter(c, actor, layout, time, isSelected, isHovered, deferNameBadge = false) {
-    const s = layout.scale * (isProjector ? 1.08 : 1.0);
+    const baseScale = layout.scale * (isProjector ? 1.08 : 1.0);
     const a = actor.agent;
     const t = actor.traits;
+    const isElf = Boolean(t.isElf);
+    const s = baseScale * (t.bodyScale || 1.0);
     const onStage = isOnStageStatus(a.status);
     const grilling = a.status === 'grilling' && !actor.isWalking;
     const working = a.status === 'working' && !actor.isWalking;
     const seatedInCoffee = !onStage && !actor.isWalking && (actor.seatKind === 'armchair' || actor.seatKind === 'bistro');
 
-    const bob = actor.isWalking ? Math.abs(Math.sin(actor.walkPhase)) * 4.5 * s : Math.sin(time * 2.2 + t.blinkOffset) * 1.0 * s;
+    const bob = actor.isWalking
+      ? Math.abs(Math.sin(actor.walkPhase)) * (isElf ? 5.2 : 4.5) * s
+      : Math.sin(time * (isElf ? 2.6 : 2.2) + t.blinkOffset) * 1.0 * s;
     const cx = actor.x;
     const cy = actor.y - bob;
 
@@ -3678,9 +5724,9 @@
     c.save();
     c.scale(actor.facing, 1);
 
-    // 1. Legs & Winter Boots
+    // 1. Legs & Footwear (striped tights + curled-toe shoes for elves; winter pants + boots for human coordinator)
     const stride = actor.isWalking ? Math.sin(actor.walkPhase) * 6 * s : 0;
-    c.strokeStyle = '#1e293b';
+    c.strokeStyle = isElf ? (t.tightsA || '#f8fafc') : '#1e293b';
     c.lineWidth = 4.2 * s;
     c.lineCap = 'round';
     if (seatedInCoffee) {
@@ -3693,6 +5739,21 @@
       c.lineTo(9 * s, -4 * s);
       c.lineTo(10 * s, 3 * s);
       c.stroke();
+      if (isElf) {
+        c.save();
+        c.strokeStyle = t.tightsB || '#dc2626';
+        c.lineWidth = 3.6 * s;
+        c.setLineDash([2.2 * s, 2.4 * s]);
+        c.beginPath();
+        c.moveTo(-3 * s, -9 * s);
+        c.lineTo(5 * s, -4 * s);
+        c.lineTo(6 * s, 3 * s);
+        c.moveTo(2 * s, -9 * s);
+        c.lineTo(9 * s, -4 * s);
+        c.lineTo(10 * s, 3 * s);
+        c.stroke();
+        c.restore();
+      }
     } else {
       c.beginPath();
       c.moveTo(-3.5 * s, -11 * s);
@@ -3700,46 +5761,138 @@
       c.moveTo(3.5 * s, -11 * s);
       c.lineTo(3.5 * s + stride, 3 * s);
       c.stroke();
+      if (isElf) {
+        c.save();
+        c.strokeStyle = t.tightsB || '#dc2626';
+        c.lineWidth = 3.6 * s;
+        c.setLineDash([2.4 * s, 2.4 * s]);
+        c.beginPath();
+        c.moveTo(-3.5 * s, -11 * s);
+        c.lineTo(-3.5 * s - stride, 3 * s);
+        c.moveTo(3.5 * s, -11 * s);
+        c.lineTo(3.5 * s + stride, 3 * s);
+        c.stroke();
+        c.restore();
+      }
     }
 
-    // Boots
-    c.fillStyle = '#451a03';
-    if (seatedInCoffee) {
-      c.beginPath();
-      c.ellipse(8 * s, 3.5 * s, 3.5 * s, 2.2 * s, 0, 0, Math.PI * 2);
-      c.ellipse(12 * s, 3.5 * s, 3.5 * s, 2.2 * s, 0, 0, Math.PI * 2);
-      c.fill();
+    // Boots or Curled-Toe Elf Shoes with golden jingle bells
+    if (isElf) {
+      const shoePositions = seatedInCoffee
+        ? [
+            { x: 7.5 * s, y: 3.5 * s },
+            { x: 11.5 * s, y: 3.5 * s },
+          ]
+        : [
+            { x: -2.8 * s - stride, y: 3.5 * s },
+            { x: 4.2 * s + stride, y: 3.5 * s },
+          ];
+      for (const sp of shoePositions) {
+        c.fillStyle = t.shoeColor || '#15803d';
+        c.beginPath();
+        c.ellipse(sp.x, sp.y, 3.6 * s, 2.1 * s, 0, 0, Math.PI * 2);
+        c.fill();
+        // Upturned pointed elf toe curl
+        c.beginPath();
+        c.moveTo(sp.x + 2.0 * s, sp.y + 1.4 * s);
+        c.quadraticCurveTo(sp.x + 6.4 * s, sp.y + 1.2 * s, sp.x + 5.8 * s, sp.y - 2.2 * s);
+        c.quadraticCurveTo(sp.x + 4.0 * s, sp.y - 1.2 * s, sp.x + 2.2 * s, sp.y - 0.8 * s);
+        c.closePath();
+        c.fill();
+        // Tiny golden jingle bell at the curled shoe tip
+        c.fillStyle = '#fbbf24';
+        c.beginPath();
+        c.arc(sp.x + 5.8 * s, sp.y - 2.3 * s, 1.25 * s, 0, Math.PI * 2);
+        c.fill();
+      }
     } else {
+      c.fillStyle = '#451a03';
+      if (seatedInCoffee) {
+        c.beginPath();
+        c.ellipse(8 * s, 3.5 * s, 3.5 * s, 2.2 * s, 0, 0, Math.PI * 2);
+        c.ellipse(12 * s, 3.5 * s, 3.5 * s, 2.2 * s, 0, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        c.beginPath();
+        c.ellipse(-2.5 * s - stride, 3.5 * s, 3.6 * s, 2.2 * s, 0, 0, Math.PI * 2);
+        c.ellipse(4.5 * s + stride, 3.5 * s, 3.6 * s, 2.2 * s, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    // 2. Torso: Belted Elf Tunic & Jagged Collar (elves) vs Cozy Knit Sweater & Scarf (coordinator)
+    if (isElf) {
+      // Elf tunic body
+      c.fillStyle = t.sweater;
+      roundRectPath(c, -9.2 * s, -28 * s, 18.4 * s, 18.2 * s, 5.2 * s);
+      c.fill();
+
+      // Jagged elf tunic hem along bottom
+      c.fillStyle = t.sweater;
       c.beginPath();
-      c.ellipse(-2.5 * s - stride, 3.5 * s, 3.6 * s, 2.2 * s, 0, 0, Math.PI * 2);
-      c.ellipse(4.5 * s + stride, 3.5 * s, 3.6 * s, 2.2 * s, 0, 0, Math.PI * 2);
+      c.moveTo(-9.2 * s, -11.5 * s);
+      c.lineTo(-6.2 * s, -7.2 * s);
+      c.lineTo(-3.1 * s, -11.2 * s);
+      c.lineTo(0, -6.8 * s);
+      c.lineTo(3.1 * s, -11.2 * s);
+      c.lineTo(6.2 * s, -7.2 * s);
+      c.lineTo(9.2 * s, -11.5 * s);
+      c.closePath();
+      c.fill();
+
+      // Black leather elf belt + gleaming gold buckle
+      c.fillStyle = '#0f172a';
+      c.fillRect(-9.2 * s, -16.8 * s, 18.4 * s, 3.1 * s);
+      c.fillStyle = '#fbbf24';
+      roundRectPath(c, -2.5 * s, -17.3 * s, 5.2 * s, 4.1 * s, 0.9 * s);
+      c.fill();
+      c.fillStyle = '#0f172a';
+      c.fillRect(-1.1 * s, -16.1 * s, 2.4 * s, 1.7 * s);
+
+      // Festive scalloped/pointed elf collar + tiny gold collar bells
+      c.fillStyle = t.sweaterTrim;
+      c.beginPath();
+      c.moveTo(-9.2 * s, -28.2 * s);
+      c.lineTo(-5.8 * s, -22.2 * s);
+      c.lineTo(-2.6 * s, -26.0 * s);
+      c.lineTo(0.4 * s, -21.8 * s);
+      c.lineTo(3.4 * s, -26.0 * s);
+      c.lineTo(6.6 * s, -22.4 * s);
+      c.lineTo(9.2 * s, -28.2 * s);
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = '#fbbf24';
+      for (const bx of [-5.8, 0.4, 6.6]) {
+        c.beginPath();
+        c.arc(bx * s, -22.0 * s, 1.1 * s, 0, Math.PI * 2);
+        c.fill();
+      }
+    } else {
+      c.fillStyle = t.sweater;
+      roundRectPath(c, -9.5 * s, -28 * s, 19 * s, 19 * s, 6 * s);
+      c.fill();
+
+      // Knit festive chevron/snowflake chest band
+      c.fillStyle = t.sweaterTrim;
+      c.fillRect(-8.5 * s, -20.5 * s, 17 * s, 3.2 * s);
+      c.fillStyle = t.sweater;
+      for (let kx = -6; kx <= 6; kx += 4) {
+        c.fillRect(kx * s - 0.8 * s, -20 * s, 1.6 * s, 2 * s);
+      }
+
+      // 3. Winter Scarf + Fluttering Tail
+      const scarfFlutter = actor.isWalking ? Math.sin(actor.walkPhase * 1.1) * 3.5 * s : Math.sin(time * 2 + t.blinkOffset) * 0.8 * s;
+      c.fillStyle = t.scarf;
+      roundRectPath(c, -9 * s, -29.5 * s, 18 * s, 4.8 * s, 2.2 * s);
+      c.fill();
+      c.beginPath();
+      c.moveTo(-6 * s, -26 * s);
+      c.quadraticCurveTo(-11 * s - scarfFlutter * 0.5, -21 * s, -9 * s - scarfFlutter, -15 * s);
+      c.lineTo(-5 * s - scarfFlutter * 0.6, -16 * s);
+      c.closePath();
       c.fill();
     }
-
-    // 2. Cozy Knit Sweater Torso
-    c.fillStyle = t.sweater;
-    roundRectPath(c, -9.5 * s, -28 * s, 19 * s, 19 * s, 6 * s);
-    c.fill();
-
-    // Knit festive chevron/snowflake chest band
-    c.fillStyle = t.sweaterTrim;
-    c.fillRect(-8.5 * s, -20.5 * s, 17 * s, 3.2 * s);
-    c.fillStyle = t.sweater;
-    for (let kx = -6; kx <= 6; kx += 4) {
-      c.fillRect(kx * s - 0.8 * s, -20 * s, 1.6 * s, 2 * s);
-    }
-
-    // 3. Winter Scarf + Fluttering Tail
-    const scarfFlutter = actor.isWalking ? Math.sin(actor.walkPhase * 1.1) * 3.5 * s : Math.sin(time * 2 + t.blinkOffset) * 0.8 * s;
-    c.fillStyle = t.scarf;
-    roundRectPath(c, -9 * s, -29.5 * s, 18 * s, 4.8 * s, 2.2 * s);
-    c.fill();
-    c.beginPath();
-    c.moveTo(-6 * s, -26 * s);
-    c.quadraticCurveTo(-11 * s - scarfFlutter * 0.5, -21 * s, -9 * s - scarfFlutter, -15 * s);
-    c.lineTo(-5 * s - scarfFlutter * 0.6, -16 * s);
-    c.closePath();
-    c.fill();
 
     // 4. Arms (walking swing / typing at desk / warming hands or sipping cocoa by fire)
     c.strokeStyle = t.sweater;
@@ -3882,6 +6035,33 @@
       }
     }
 
+    // Pointed elf ears peeking out on both sides of the head
+    if (isElf) {
+      // Back ear (left/-x side)
+      c.fillStyle = t.skin;
+      c.beginPath();
+      c.moveTo(-headR * 0.78, headY - 2.6 * s);
+      c.lineTo(-headR * 1.62, headY - 5.4 * s);
+      c.lineTo(-headR * 0.88, headY + 2.4 * s);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(180, 83, 9, 0.35)';
+      c.lineWidth = 0.8 * s;
+      c.beginPath();
+      c.moveTo(-headR * 0.92, headY - 0.6 * s);
+      c.lineTo(-headR * 1.38, headY - 3.6 * s);
+      c.stroke();
+
+      // Front/far ear (right/+x side)
+      c.fillStyle = t.skin;
+      c.beginPath();
+      c.moveTo(headR * 0.72, headY - 2.4 * s);
+      c.lineTo(headR * 1.48, headY - 4.8 * s);
+      c.lineTo(headR * 0.82, headY + 2.2 * s);
+      c.closePath();
+      c.fill();
+    }
+
     // Face circle
     c.fillStyle = t.skin;
     c.beginPath();
@@ -3949,33 +6129,106 @@
     c.stroke();
 
     // 6. Festive Headwear
-    drawFestiveHat(c, t.hat, headY, headR, s, time, t.sweaterTrim);
+    drawFestiveHat(c, t.hat, headY, headR, s, time, t.hatTrim || t.sweaterTrim, t.hatColor || t.sweater, t.blinkOffset || 0);
 
     c.restore(); // undo facing flip
 
-    // 7. Crisp Name Badge Pill beneath character (deferred for desk workers so it draws cleanly below desk label)
+    // 7. Crisp Name Badge Pill beneath character (keep full baseScale so elf labels stay super legible)
     const label = a.displayName || a.name || a.id;
-    const badgeY = 9 * s + bob * 0.5;
+    const badgeY = 9 * baseScale + bob * 0.5;
     if (!deferNameBadge) {
-      drawNamePill(c, 0, badgeY, label, s, onStage, isSelected);
+      drawNamePill(c, 0, badgeY, label, baseScale, onStage, isSelected);
     }
 
     c.restore();
 
-    // Record screen-space hitbox for click & hover inspection
+    // Record screen-space hitbox for click & hover inspection (comfortable min size for little elves)
+    const hitHalfW = Math.max(19 * baseScale, 22 * s);
+    const hitTop = (isElf ? 56 : 54) * s;
+    const hitH = Math.max(58 * baseScale, 72 * s);
     return {
       id: actor.id,
-      x: cx - 22 * s,
-      y: cy - 54 * s,
-      w: 44 * s,
-      h: 72 * s,
+      x: cx - hitHalfW,
+      y: cy - hitTop,
+      w: hitHalfW * 2,
+      h: hitH,
       bubbleAnchorX: cx,
-      bubbleAnchorY: cy - 53 * s,
+      bubbleAnchorY: cy - (isElf ? 58 : 53) * s,
     };
   }
 
-  function drawFestiveHat(c, hat, headY, headR, s, time, trimColor) {
-    if (hat === 'white-hat') {
+  function drawFestiveHat(c, hat, headY, headR, s, time, trimColor, hatColor = '#15803d', animOffset = 0) {
+    if (hat === 'elf-cap' || hat === 'elf-striped' || hat === 'elf-holly') {
+      // Classic jaunty pointed Christmas Workshop Elf hat with animated jingle bell tip!
+      const bobTip = Math.sin(time * 4.2 + animOffset) * 1.8 * s;
+      const tipX = -headR * 1.48;
+      const tipY = headY - headR * 1.62 + bobTip;
+
+      c.fillStyle = hatColor || '#15803d';
+      c.beginPath();
+      c.moveTo(-headR * 0.98, headY - 4.2 * s);
+      c.quadraticCurveTo(-headR * 0.15, headY - headR * 2.45, tipX, tipY);
+      c.quadraticCurveTo(-headR * 0.15, headY - headR * 1.38, headR * 0.98, headY - 4.2 * s);
+      c.closePath();
+      c.fill();
+
+      if (hat === 'elf-striped') {
+        // Festive contrasting diagonal stripes across the elf cap
+        c.save();
+        c.beginPath();
+        c.moveTo(-headR * 0.98, headY - 4.2 * s);
+        c.quadraticCurveTo(-headR * 0.15, headY - headR * 2.45, tipX, tipY);
+        c.quadraticCurveTo(-headR * 0.15, headY - headR * 1.38, headR * 0.98, headY - 4.2 * s);
+        c.closePath();
+        c.clip();
+        c.strokeStyle = trimColor || '#fef3c7';
+        c.lineWidth = 2.6 * s;
+        for (let i = -2; i <= 2; i += 1) {
+          c.beginPath();
+          c.moveTo(i * 6.5 * s - 8 * s, headY - 2 * s);
+          c.lineTo(i * 6.5 * s + 5 * s, headY - headR * 2.5);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // Scalloped / jagged elf hat cuff trim
+      c.fillStyle = trimColor || '#fef3c7';
+      c.beginPath();
+      c.moveTo(-headR * 1.08, headY - 4.2 * s);
+      c.lineTo(-headR * 1.04, headY - 8.2 * s);
+      c.lineTo(-headR * 0.52, headY - 6.0 * s);
+      c.lineTo(0, headY - 8.8 * s);
+      c.lineTo(headR * 0.52, headY - 6.0 * s);
+      c.lineTo(headR * 1.04, headY - 8.2 * s);
+      c.lineTo(headR * 1.08, headY - 4.2 * s);
+      c.closePath();
+      c.fill();
+
+      if (hat === 'elf-holly') {
+        // Tiny holly leaves + crimson berries on the elf hat brim
+        c.fillStyle = '#22c55e';
+        c.beginPath();
+        c.ellipse(headR * 0.35, headY - 7.6 * s, 3.2 * s, 1.4 * s, -0.35, 0, Math.PI * 2);
+        c.ellipse(headR * 0.68, headY - 6.8 * s, 3.0 * s, 1.3 * s, 0.4, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#ef4444';
+        c.beginPath();
+        c.arc(headR * 0.52, headY - 7.0 * s, 1.35 * s, 0, Math.PI * 2);
+        c.arc(headR * 0.38, headY - 6.2 * s, 1.15 * s, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Gleaming golden jingle bell at the pointed tip
+      c.fillStyle = '#fbbf24';
+      c.beginPath();
+      c.arc(tipX, tipY, 2.5 * s, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#fef9c3';
+      c.beginPath();
+      c.arc(tipX - 0.7 * s, tipY - 0.7 * s, 0.85 * s, 0, Math.PI * 2);
+      c.fill();
+    } else if (hat === 'white-hat') {
       // Iconic Calgary White Cowboy Hat with festive crimson band and gold star
       c.fillStyle = '#f8fafc';
       c.strokeStyle = '#cbd5e1';
@@ -4331,6 +6584,13 @@
       const activeStageId = state.currentStage || 'ideate';
       const workingStages = new Set();
       const grillingStages = new Set();
+      const completedStages = new Set();
+      const stageVisualById = {};
+      for (const st of STAGES) {
+        const vis = getStageVisualState(state, st.id);
+        stageVisualById[st.id] = vis;
+        if (vis.isDone) completedStages.add(st.id);
+      }
       for (const actor of actors.values()) {
         if (isOnStageStatus(actor.agent.status)) {
           const st = actor.agent.stage || activeStageId;
@@ -4358,7 +6618,15 @@
       activeCtx.clearRect(0, 0, layout.w, layout.h);
 
       // Draw both festive zones (each strictly clipped to its own room) + connecting doorway
-      drawWorkshopStage(activeCtx, layout, appState.time, activeStageId, workingStages, grillingStages);
+      drawWorkshopStage(activeCtx, layout, appState.time, activeStageId, workingStages, grillingStages, completedStages);
+      lastServerHitboxes = drawLocalServerRack(
+        activeCtx,
+        layout,
+        getActiveLocalServers(state),
+        appState.time,
+        appState.selectedServerId,
+        appState.hoveredServerId
+      );
       drawCoffeeShop(activeCtx, layout, appState.time);
       drawConnectingDoorway(activeCtx, layout);
 
@@ -4390,7 +6658,7 @@
         const rowWorkers = [];
         for (const st of row) {
           for (const actor of deskWorkersByStage[st.id]) {
-            const isSel = actor.id === appState.selectedAgentId;
+            const isSel = actor.id === appState.selectedAgentId || isAgentConversationOpen(actor.agent);
             const isHov = actor.id === appState.hoveredAgentId;
             const hb = drawCharacter(activeCtx, actor, layout, appState.time, isSel, isHov, true);
             hitboxes.push(hb);
@@ -4410,11 +6678,14 @@
         }
 
         // 2. Workstations + crisp desk label pills in front of workers' lower torso/legs
+        const useDeckMode = isDeckPresentationMode(state);
         for (const st of row) {
           const desk = layout.desks[st.id];
           const isGrilling = grillingStages.has(st.id);
-          const isActive = st.id === activeStageId || workingStages.has(st.id) || isGrilling;
-          drawWorkstation(activeCtx, st.id, st.deskLabel, desk.x, desk.y, desk.w, layout.scale, isActive, appState.time, isGrilling);
+          const stageVisual = stageVisualById[st.id] || {};
+          const isActive = workingStages.has(st.id) || isGrilling || (st.id === activeStageId && !stageVisual.isDone);
+          const stMeta = getStageMeta(state, st.id);
+          drawWorkstation(activeCtx, st.id, stMeta.deskLabel, desk.x, desk.y, desk.w, layout.scale, isActive, appState.time, isGrilling, stageVisual, useDeckMode);
         }
 
         // 3. Staggered worker name badge pills cleanly below the desk label (0 overlap even with 3 swarm builders!)
@@ -4436,7 +6707,7 @@
           : null;
 
       for (const actor of freeActors) {
-        const isSel = actor.id === appState.selectedAgentId;
+        const isSel = actor.id === appState.selectedAgentId || isAgentConversationOpen(actor.agent);
         const isHov = actor.id === appState.hoveredAgentId;
         const hb = drawCharacter(activeCtx, actor, layout, appState.time, isSel, isHov, false);
         hitboxes.push(hb);
@@ -4471,7 +6742,7 @@
   function resizeCanvas() {
     const rect = viewport.getBoundingClientRect();
     const w = Math.max(240, Math.round(rect.width));
-    const h = Math.max(220, Math.round(rect.height));
+    const h = Math.max(100, Math.round(rect.height));
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
     if (w === appState.width && h === appState.height && dpr === appState.dpr && appState.layout) {
@@ -4511,15 +6782,28 @@
     return null;
   }
 
+  function findHitServer(x, y) {
+    for (let i = lastServerHitboxes.length - 1; i >= 0; i -= 1) {
+      const hb = lastServerHitboxes[i];
+      if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) {
+        return hb.id;
+      }
+    }
+    return null;
+  }
+
   canvas.addEventListener('pointermove', (ev) => {
     const pt = getCanvasCoords(ev);
     const hitId = findHitActor(pt.x, pt.y);
+    const hitServerId = hitId ? null : findHitServer(pt.x, pt.y);
     appState.hoveredAgentId = hitId;
-    canvas.style.cursor = hitId ? 'pointer' : 'default';
+    appState.hoveredServerId = hitServerId;
+    canvas.style.cursor = hitId || hitServerId ? 'pointer' : 'default';
   });
 
   canvas.addEventListener('pointerleave', () => {
     appState.hoveredAgentId = null;
+    appState.hoveredServerId = null;
     canvas.style.cursor = 'default';
   });
 
@@ -4527,9 +6811,40 @@
     const pt = getCanvasCoords(ev);
     const hitId = findHitActor(pt.x, pt.y);
     if (hitId) {
+      if (ev.altKey || ev.shiftKey) {
+        openInspectDrawer(hitId);
+      } else {
+        openAgentConversation(hitId);
+      }
+      return;
+    }
+    const hitServerId = findHitServer(pt.x, pt.y);
+    if (hitServerId) {
+      if ((ev.shiftKey || ev.altKey) && hitServerId !== '__standby__') {
+        const srv = getActiveLocalServers().find((s) => s.id === hitServerId);
+        if (srv?.url) {
+          window.open(srv.url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+      }
+      openServerInspectDrawer(hitServerId);
+      return;
+    }
+    closeInspectDrawer();
+  });
+
+  canvas.addEventListener('contextmenu', (ev) => {
+    const pt = getCanvasCoords(ev);
+    const hitId = findHitActor(pt.x, pt.y);
+    if (hitId) {
+      ev.preventDefault();
       openInspectDrawer(hitId);
-    } else {
-      closeInspectDrawer();
+      return;
+    }
+    const hitServerId = findHitServer(pt.x, pt.y);
+    if (hitServerId) {
+      ev.preventDefault();
+      openServerInspectDrawer(hitServerId);
     }
   });
 
@@ -4538,38 +6853,34 @@
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
       closeInspectDrawer();
-      if (pinPathBarEl && !pinPathBarEl.hidden) {
-        pinPathBarEl.hidden = true;
-        if (btnPinCustom) btnPinCustom.setAttribute('aria-expanded', 'false');
+      if (projectFilterPopoverEl && !projectFilterPopoverEl.hidden) {
+        setFilterPopoverOpen(false);
       }
     }
   });
 
-  if (projectSelectEl) {
-    projectSelectEl.addEventListener('change', () => {
-      pinProject(projectSelectEl.value);
+  document.addEventListener('click', (ev) => {
+    if (
+      projectFilterPopoverEl &&
+      !projectFilterPopoverEl.hidden &&
+      projectPinWrapEl &&
+      !projectPinWrapEl.contains(ev.target)
+    ) {
+      setFilterPopoverOpen(false);
+    }
+  });
+
+  if (btnProjectFilter && projectFilterPopoverEl) {
+    btnProjectFilter.addEventListener('click', () => {
+      const opening = projectFilterPopoverEl.hidden;
+      setFilterPopoverOpen(opening);
     });
   }
 
-  if (btnPinCustom && pinPathBarEl && pinPathInputEl) {
-    btnPinCustom.addEventListener('click', () => {
-      const opening = pinPathBarEl.hidden;
-      pinPathBarEl.hidden = !opening;
-      btnPinCustom.setAttribute('aria-expanded', String(opening));
-      if (pinPathErrorEl) pinPathErrorEl.hidden = true;
-      if (opening) {
-        pinPathInputEl.value = appState.liveData.projectRoot || '';
-        pinPathInputEl.focus();
-        pinPathInputEl.select();
-      }
-    });
-  }
-
-  if (btnPinCancel && pinPathBarEl) {
-    btnPinCancel.addEventListener('click', () => {
-      pinPathBarEl.hidden = true;
-      if (btnPinCustom) btnPinCustom.setAttribute('aria-expanded', 'false');
-      if (pinPathErrorEl) pinPathErrorEl.hidden = true;
+  if (btnFilterAll) {
+    btnFilterAll.addEventListener('click', async () => {
+      await applyProjectFilter('all', []);
+      setFilterPopoverOpen(false);
     });
   }
 
@@ -4577,20 +6888,46 @@
     pinPathBarEl.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const val = pinPathInputEl.value.trim();
-      if (!val || !val.startsWith('/')) {
+      if (!val) {
         if (pinPathErrorEl) {
-          pinPathErrorEl.textContent = 'Enter an absolute folder path (starting with /).';
+          pinPathErrorEl.textContent = 'Enter a project name (e.g. vibe-testing) or folder path.';
           pinPathErrorEl.hidden = false;
         }
         return;
       }
-      const res = await pinProject(val);
+      const res = await applyProjectFilter('selected', [val]);
       if (res && res.ok) {
-        pinPathBarEl.hidden = true;
-        if (btnPinCustom) btnPinCustom.setAttribute('aria-expanded', 'false');
+        pinPathInputEl.value = '';
+        if (pinPathErrorEl) pinPathErrorEl.hidden = true;
+        setFilterPopoverOpen(false);
+      } else if (pinPathErrorEl) {
+        pinPathErrorEl.textContent = (res && res.error) || 'Could not filter to project.';
+        pinPathErrorEl.hidden = false;
+      }
+    });
+  }
+
+  if (btnFilterAdd && pinPathInputEl) {
+    btnFilterAdd.addEventListener('click', async () => {
+      const val = pinPathInputEl.value.trim();
+      if (!val) {
+        if (pinPathErrorEl) {
+          pinPathErrorEl.textContent = 'Enter a project name (e.g. vibe-testing) or folder path.';
+          pinPathErrorEl.hidden = false;
+        }
+        return;
+      }
+      const existing =
+        appState.liveData.filterMode === 'selected'
+          ? [...appState.liveData.selectedProjects]
+          : [];
+      existing.push(val);
+      const res = await applyProjectFilter('selected', existing);
+      if (res && res.ok) {
+        pinPathInputEl.value = '';
         if (pinPathErrorEl) pinPathErrorEl.hidden = true;
       } else if (pinPathErrorEl) {
-        pinPathErrorEl.textContent = (res && res.error) || 'Could not pin project.';
+        pinPathErrorEl.textContent = (res && res.error) || 'Could not add project to filter.';
         pinPathErrorEl.hidden = false;
       }
     });
@@ -4598,19 +6935,40 @@
 
   btnOpenConv.addEventListener('click', () => {
     if (!appState.selectedAgentId) return;
-    const actor = actors.get(appState.selectedAgentId);
-    const convId = actor?.agent?.conversationId;
-    if (!convId || !window.sidecar || !window.sidecar.ui) return;
-    try {
-      if (typeof window.sidecar.ui.openConversation === 'function') {
-        window.sidecar.ui.openConversation(convId);
-      } else if (typeof window.sidecar.ui.navigate === 'function') {
-        window.sidecar.ui.navigate(convId);
-      }
-    } catch (_) {
-      // Ignore host bridge errors gracefully
-    }
+    openAgentConversation(appState.selectedAgentId, { force: true });
   });
+
+  if (btnCloseConv) {
+    btnCloseConv.addEventListener('click', () => {
+      closeActiveConversation();
+    });
+  }
+
+  if (btnCloseChatTop) {
+    btnCloseChatTop.addEventListener('click', () => {
+      closeActiveConversation();
+    });
+  }
+
+  if (btnCopyServer) {
+    btnCopyServer.addEventListener('click', async () => {
+      const url = btnCopyServer.dataset.copyUrl || '';
+      if (!url) return;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(url);
+        }
+        btnCopyServer.textContent = 'Copied!';
+        setTimeout(() => {
+          if (btnCopyServer && btnCopyServer.textContent === 'Copied!') {
+            btnCopyServer.textContent = 'Copy URL';
+          }
+        }, 1200);
+      } catch {
+        btnCopyServer.textContent = url;
+      }
+    });
+  }
 
   function syncToggleButtons() {
     btnDemo.classList.toggle('is-active', appState.demoMode);
@@ -4666,17 +7024,352 @@
     });
   }
 
+  function getDefaultLogDrawerHeight(tall) {
+    const isCompactWidth = window.innerWidth <= 680;
+    if (tall) return isCompactWidth ? 224 : 256;
+    return isCompactWidth ? 132 : 148;
+  }
+
+  function getLogDrawerBounds() {
+    const shellH = appShellEl ? appShellEl.getBoundingClientRect().height : window.innerHeight;
+    const topBarH = topBarEl ? topBarEl.getBoundingClientRect().height : 74;
+    const tickerH = liveTickerBarEl ? liveTickerBarEl.getBoundingClientRect().height : 32;
+    const handleH = dockResizeHandleEl ? dockResizeHandleEl.getBoundingClientRect().height : 10;
+    const minStageH = Math.min(160, Math.max(110, Math.round(shellH * 0.22)));
+    const maxH = Math.max(
+      LOG_DRAWER_MIN_HEIGHT,
+      Math.floor(shellH - topBarH - tickerH - handleH - minStageH)
+    );
+    return {
+      min: LOG_DRAWER_MIN_HEIGHT,
+      max: maxH,
+    };
+  }
+
+  function isLogDrawerEffectivelyTall() {
+    if (typeof appState.logsHeight === 'number' && Number.isFinite(appState.logsHeight)) {
+      return appState.logsHeight >= LOG_DRAWER_TALL_THRESHOLD;
+    }
+    return appState.logsTall;
+  }
+
+  function persistLogDockState() {
+    try {
+      window.localStorage.setItem(LOGS_OPEN_STORAGE_KEY, appState.logsOpen ? '1' : '0');
+      window.localStorage.setItem(LOGS_TALL_STORAGE_KEY, appState.logsTall ? '1' : '0');
+      if (typeof appState.logsHeight === 'number' && Number.isFinite(appState.logsHeight)) {
+        window.localStorage.setItem(LOGS_HEIGHT_STORAGE_KEY, String(Math.round(appState.logsHeight)));
+      } else {
+        window.localStorage.removeItem(LOGS_HEIGHT_STORAGE_KEY);
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function applyLogDrawerHeightStyle() {
+    if (!activityDockEl) return;
+    const bounds = getLogDrawerBounds();
+    let activeHeight = 0;
+
+    if (appState.logsOpen) {
+      if (typeof appState.logsHeight === 'number' && Number.isFinite(appState.logsHeight)) {
+        const clamped = Math.max(bounds.min, Math.min(bounds.max, Math.round(appState.logsHeight)));
+        activityDockEl.style.setProperty('--log-drawer-custom-height', `${clamped}px`);
+        activeHeight = clamped;
+      } else {
+        const preset = getDefaultLogDrawerHeight(appState.logsTall);
+        if (preset > bounds.max) {
+          activityDockEl.style.setProperty('--log-drawer-custom-height', `${bounds.max}px`);
+          activeHeight = bounds.max;
+        } else {
+          activityDockEl.style.removeProperty('--log-drawer-custom-height');
+          activeHeight = preset;
+        }
+      }
+    }
+
+    if (dockResizeHandleEl) {
+      dockResizeHandleEl.setAttribute('aria-valuemin', '0');
+      dockResizeHandleEl.setAttribute('aria-valuemax', String(bounds.max));
+      dockResizeHandleEl.setAttribute('aria-valuenow', String(activeHeight));
+    }
+  }
+
+  function syncLogDockUI() {
+    if (!activityDockEl) return;
+    const effectiveTall = isLogDrawerEffectivelyTall();
+    activityDockEl.classList.toggle('is-collapsed', !appState.logsOpen);
+    activityDockEl.classList.toggle('is-tall', appState.logsOpen && effectiveTall);
+    applyLogDrawerHeightStyle();
+    if (btnLogToggle) {
+      btnLogToggle.setAttribute('aria-expanded', String(appState.logsOpen));
+    }
+    if (btnLogSize) {
+      btnLogSize.classList.toggle('is-active', effectiveTall);
+      btnLogSize.setAttribute('aria-pressed', String(effectiveTall));
+      btnLogSize.textContent = effectiveTall ? 'Compact' : 'Tall';
+    }
+    for (const tabBtn of logTabEls) {
+      const isActive = tabBtn.getAttribute('data-log-tab') === appState.logTab;
+      tabBtn.classList.toggle('is-active', isActive);
+      tabBtn.setAttribute('aria-selected', String(isActive));
+    }
+    appState.lastLogRenderKey = '';
+    if (appState.activeState) {
+      const doneCount = STAGES.filter((s) => getStageVisualState(appState.activeState, s.id).isDone).length;
+      renderActivityLog(appState.activeState, doneCount);
+    }
+    requestAnimationFrame(resizeCanvas);
+  }
+
+  function toggleLogsOpen() {
+    appState.logsOpen = !appState.logsOpen;
+    persistLogDockState();
+    syncLogDockUI();
+  }
+
+  if (btnLogToggle) {
+    btnLogToggle.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleLogsOpen();
+    });
+  }
+
+  if (liveTickerBarEl) {
+    liveTickerBarEl.addEventListener('click', () => {
+      toggleLogsOpen();
+    });
+  }
+
+  if (btnLogSize) {
+    btnLogSize.addEventListener('click', () => {
+      const currentlyTall = isLogDrawerEffectivelyTall();
+      appState.logsTall = !currentlyTall;
+      appState.logsHeight = null;
+      if (!appState.logsOpen) {
+        appState.logsOpen = true;
+      }
+      persistLogDockState();
+      syncLogDockUI();
+    });
+  }
+
+  if (dockResizeHandleEl && activityDockEl) {
+    let dragState = null;
+
+    const finishDockDrag = (ev, cancelled) => {
+      if (!dragState) return;
+      const state = dragState;
+      dragState = null;
+      appState.isResizingDock = false;
+      activityDockEl.classList.remove('is-resizing');
+      document.body.classList.remove('is-resizing-dock');
+      if (ev && typeof ev.pointerId === 'number') {
+        try {
+          if (dockResizeHandleEl.hasPointerCapture(ev.pointerId)) {
+            dockResizeHandleEl.releasePointerCapture(ev.pointerId);
+          }
+        } catch (_) {
+          // Ignore pointer capture release errors
+        }
+      }
+      if (cancelled) {
+        appState.logsOpen = state.initialOpen;
+        appState.logsHeight = state.initialCustomHeight;
+        appState.logsTall = state.initialTall;
+        syncLogDockUI();
+        return;
+      }
+      if (state.moved) {
+        if (!appState.logsOpen) {
+          // Preserve pre-drag open height so clicking Logs later restores cleanly
+          appState.logsHeight = state.initialCustomHeight;
+          appState.logsTall = state.initialTall;
+        }
+        persistLogDockState();
+        syncLogDockUI();
+      }
+    };
+
+    dockResizeHandleEl.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      ev.preventDefault();
+      const bounds = getLogDrawerBounds();
+      const currentDrawerH =
+        appState.logsOpen && activityLogDrawerEl
+          ? activityLogDrawerEl.getBoundingClientRect().height
+          : 0;
+      dragState = {
+        pointerId: ev.pointerId,
+        startY: ev.clientY,
+        startHeight: currentDrawerH,
+        initialOpen: appState.logsOpen,
+        initialCustomHeight: appState.logsHeight,
+        initialTall: appState.logsTall,
+        min: bounds.min,
+        max: bounds.max,
+        moved: false,
+      };
+      appState.isResizingDock = true;
+      activityDockEl.classList.add('is-resizing');
+      document.body.classList.add('is-resizing-dock');
+      try {
+        dockResizeHandleEl.setPointerCapture(ev.pointerId);
+      } catch (_) {
+        // Synthetic events may not have an active pointer to capture
+      }
+    });
+
+    window.addEventListener('pointermove', (ev) => {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      const deltaY = dragState.startY - ev.clientY;
+      if (!dragState.moved && Math.abs(deltaY) < 3) return;
+      dragState.moved = true;
+
+      const rawHeight = dragState.startHeight + deltaY;
+
+      if (!dragState.initialOpen && !appState.logsOpen && rawHeight < LOG_DRAWER_EXPAND_THRESHOLD) {
+        return;
+      }
+
+      if (rawHeight < LOG_DRAWER_COLLAPSE_THRESHOLD) {
+        if (appState.logsOpen) {
+          appState.logsOpen = false;
+          activityDockEl.classList.add('is-collapsed');
+          if (btnLogToggle) btnLogToggle.setAttribute('aria-expanded', 'false');
+          dockResizeHandleEl.setAttribute('aria-valuenow', '0');
+          resizeCanvas();
+        }
+        return;
+      }
+
+      const clamped = Math.max(dragState.min, Math.min(dragState.max, Math.round(rawHeight)));
+      const wasClosed = !appState.logsOpen;
+      appState.logsOpen = true;
+      appState.logsHeight = clamped;
+      appState.logsTall = clamped >= LOG_DRAWER_TALL_THRESHOLD;
+
+      activityDockEl.classList.remove('is-collapsed');
+      activityDockEl.classList.toggle('is-tall', appState.logsTall);
+      activityDockEl.style.setProperty('--log-drawer-custom-height', `${clamped}px`);
+      dockResizeHandleEl.setAttribute('aria-valuenow', String(clamped));
+      if (btnLogToggle) btnLogToggle.setAttribute('aria-expanded', 'true');
+      if (btnLogSize) {
+        btnLogSize.classList.toggle('is-active', appState.logsTall);
+        btnLogSize.setAttribute('aria-pressed', String(appState.logsTall));
+        btnLogSize.textContent = appState.logsTall ? 'Compact' : 'Tall';
+      }
+      if (wasClosed && appState.activeState) {
+        appState.lastLogRenderKey = '';
+        const doneCount = STAGES.filter((s) => getStageVisualState(appState.activeState, s.id).isDone).length;
+        renderActivityLog(appState.activeState, doneCount);
+      }
+      resizeCanvas();
+    });
+
+    window.addEventListener('pointerup', (ev) => {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      finishDockDrag(ev, false);
+    });
+
+    window.addEventListener('pointercancel', (ev) => {
+      if (!dragState || ev.pointerId !== dragState.pointerId) return;
+      finishDockDrag(ev, true);
+    });
+
+    window.addEventListener('keydown', (ev) => {
+      if (dragState && ev.key === 'Escape') {
+        ev.preventDefault();
+        finishDockDrag(null, true);
+      }
+    });
+
+    dockResizeHandleEl.addEventListener('dblclick', (ev) => {
+      ev.preventDefault();
+      appState.logsOpen = true;
+      appState.logsHeight = null;
+      appState.logsTall = false;
+      persistLogDockState();
+      syncLogDockUI();
+    });
+
+    dockResizeHandleEl.addEventListener('keydown', (ev) => {
+      const bounds = getLogDrawerBounds();
+      const currentH =
+        appState.logsOpen && activityLogDrawerEl
+          ? Math.round(activityLogDrawerEl.getBoundingClientRect().height)
+          : 0;
+      const step = ev.shiftKey ? 64 : 24;
+
+      if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        const nextH = appState.logsOpen
+          ? Math.min(bounds.max, currentH + step)
+          : Math.min(bounds.max, Math.max(bounds.min, getDefaultLogDrawerHeight(false)));
+        appState.logsOpen = true;
+        appState.logsHeight = nextH;
+        appState.logsTall = nextH >= LOG_DRAWER_TALL_THRESHOLD;
+        persistLogDockState();
+        syncLogDockUI();
+      } else if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (!appState.logsOpen) return;
+        const nextH = currentH - step;
+        if (nextH < bounds.min) {
+          appState.logsOpen = false;
+        } else {
+          appState.logsHeight = nextH;
+          appState.logsTall = nextH >= LOG_DRAWER_TALL_THRESHOLD;
+        }
+        persistLogDockState();
+        syncLogDockUI();
+      } else if (ev.key === 'Home') {
+        ev.preventDefault();
+        appState.logsOpen = true;
+        appState.logsHeight = bounds.max;
+        appState.logsTall = bounds.max >= LOG_DRAWER_TALL_THRESHOLD;
+        persistLogDockState();
+        syncLogDockUI();
+      } else if (ev.key === 'End') {
+        ev.preventDefault();
+        appState.logsOpen = false;
+        persistLogDockState();
+        syncLogDockUI();
+      } else if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        appState.logsOpen = true;
+        appState.logsHeight = null;
+        appState.logsTall = false;
+        persistLogDockState();
+        syncLogDockUI();
+      }
+    });
+  }
+
+  for (const tabBtn of logTabEls) {
+    tabBtn.addEventListener('click', () => {
+      const nextTab = tabBtn.getAttribute('data-log-tab') || 'all';
+      if (nextTab === appState.logTab) return;
+      appState.logTab = nextTab;
+      syncLogDockUI();
+    });
+  }
+
   // ---------- Boot Sequence ----------
   initStaticParticles();
   syncToggleButtons();
+  syncLogDockUI();
   resizeCanvas();
 
   if (typeof ResizeObserver === 'function') {
     const ro = new ResizeObserver(() => resizeCanvas());
     ro.observe(viewport);
-  } else {
-    window.addEventListener('resize', resizeCanvas);
   }
+  window.addEventListener('resize', () => {
+    applyLogDrawerHeightStyle();
+    resizeCanvas();
+  });
 
   if (appState.demoMode) {
     applyStateToUI(buildDemoState(0));
