@@ -1,9 +1,9 @@
 {
   "name": "vibe-games-v2",
   "displayName": "Vibe Games Studio",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "license": "Apache-2.0",
-  "description": "Vibe Games 2 competition studio: flagship 65-minute live stage mode (stage65: Next.js App Router + @google/genai + zod + framer-motion, L3->L4->L5 Ambition Ladder climb, 3-tab Show Your Receipts & Path-to-Real drawer, Slice 1 live before mid-sprint check-in, T-10m demo lock + 6-min DEMO_SCRIPT.md, 65:00 Christmas Stage sidecar), plus 2-hour full hackathon mode (dynamic N=2..5 slices, Python ADK / Vite, OKF, E2E video, audited 9-slide pitch deck) and 30-min express sprint mode.",
+  "description": "Vibe Games 2 competition studio: one unified, time-agnostic Next.js App Router + Tailwind v4 + @google/genai + zod + framer-motion workflow (Contract Lock + 5-way parallel rubric-judge Plan Review -> decoupled Mock-First UI live on :3000 || Live Gemini Agent hot-enabling the Live toggle -> 6-way parallel ui-auditor || 5x rubric-judge Polish Gate -> Demo Hardening + docs/DEMO_SCRIPT.md, plus the unified 5-stage Christmas Stage sidecar with manual stopwatch).",
   "logo": "assets/logo.svg",
   "keywords": [
     "vibe-games",
@@ -11,17 +11,14 @@
     "nextjs",
     "gemini-4-neon",
     "genai",
-    "adk",
-    "agents-cli",
     "run-workflow",
-    "swarm",
+    "rubric-judge",
     "generative-ui",
-    "e2e",
-    "pitch-deck"
+    "alberta-civic"
   ],
   "suggestedPrompts": [
-    "Run /vibe-sprint stage65 for the 65-minute live stage challenge: probe Gemini, lock L3->L4->L5 Ambition Ladder arc, build Next.js + @google/genai + framer-motion in 2 slices (Slice 1 live before mid-sprint check-in), and output docs/DEMO_SCRIPT.md",
-    "Run /vibe-sprint 2h for a full 2-hour hackathon with Research-First Top Issues, dynamic N=2..5 slices, Playwright E2E video, and an audited 9-slide HTML pitch deck",
-    "Bootstrap fast stage mode with ./bootstrap.sh --stage (or read STAGE_PLAYBOOK.md for the stock-Antigravity manual fallback)"
+    "Run /vibe-sprint <winning group & personas> to probe Gemini, lock contracts + 5-way rubric-judge plan review, build Mock-First Next.js UI || Live Gemini Agent in parallel, polish via 6-way ui-auditor || 5x rubric-judge, and output docs/DEMO_SCRIPT.md",
+    "Bootstrap the pre-warmed Next.js + Gemini cache with ./bootstrap.sh --stage (or read STAGE_PLAYBOOK.md for stock-Antigravity manual steps)",
+    "Open [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) to watch the live 5-stage pipeline (Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready) and manual stopwatch"
   ]
 }

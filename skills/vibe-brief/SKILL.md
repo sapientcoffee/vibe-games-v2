@@ -1,44 +1,30 @@
 ---
 name: vibe-brief
 description: >-
-  Runs Research-First discovery on top real-world issues for a mystery competition
-  use case, renders an inline Generative UI Issue + Alberta Theme Archetype
-  Explorer, grounds 5 scoping decisions in real research, locks docs/03B_DESIGN.md
-  (plus optional Stitch mockup), and dynamically calculates the optimal vertical
-  slice plan (N=2..5) with Test-While-Building live previews and /swarm Overview
-  prompts for 2-hour competitions (default) or 30-min express sprints.
+  Runs Research-First discovery on top real-world issues for a competition use
+  case, renders an inline Generative UI Issue + Alberta Theme Archetype
+  Explorer, grounds scoping decisions in public data, and locks lean
+  architecture and Alberta Civic visual design contracts without time-bucket
+  mode switching.
 ---
 
-# Vibe Brief (Research-First Discovery, Alberta Civic Design & Adaptive Slice Planner)
+# Vibe Brief (Research-First Discovery & Alberta Civic Design Contract)
 
-Use this skill to turn a mystery competition prompt into an evidence-backed problem brief, issue-mapped Critical User Journeys (`CUJ-1..CUJ-N`), a conditional architecture spec (`adk_agent` with **Gemini 4 Neon**, `gemini_direct`, or `fullstack_web`), an **anti-slop Alberta Civic visual contract (`docs/03B_DESIGN.md`)**, and an **optimally sized vertical slice plan (`N = 2 to 5` slices)** engineered for **Test-While-Building**.
+Use this skill for standalone Research-First discovery, public-data citation lookup, and locking a clean Alberta Civic visual and architecture contract (`docs/SPEC.md` + `docs/DESIGN.md`, or full `docs/01_BRIEF.md..04_SLICES.md` if explicitly requested). For the unified automated build pipeline, use `/vibe-sprint`.
 
-This skill supports three modes:
-- **`stage65` (Default for 65-minute live stage sprints where slides do not score)**: 2-minute public-data citation lookup + 2 scoping clicks -> lean `docs/SPEC.md` (`<= 80` lines) + `docs/DESIGN.md` (`<= 60` lines) -> **Next.js App Router + `@google/genai` + `zod` + `framer-motion`** (`localhost:3000`) -> 2 vertical slices (Slice 1 Hero L3/L4 live before mid-sprint check-in; Slice 2 L4/L5 Agent-to-Agent futurism + companion personas + real constraints + 3-Tab Receipts/Path-to-Real) -> T-15m projector polish -> T-10m demo path lock & `docs/DEMO_SCRIPT.md` (skips OKF catalogs & 9-slide deck during the live clock).
-- **`2h` (Full 2-hour hackathon with deck & OKF)**: Research-First Top Issues fan-out -> inline Generative UI Explorer -> 5 research-grounded `ask_question` prompts -> `docs/03_SPEC.md` + `docs/03B_DESIGN.md` (+ optional Google Stitch) -> adaptive `N=3..5` slices -> `ui-auditor` Polish -> full Playwright E2E + `demo.mp4` -> 9-slide pitch deck.
-- **`sprint` (30-min express sprint)**: Research-First -> 5 `ask_question` prompts -> 2 vertical slices + unified E2E + deck (~20 to 25m total).
+## Unified Flow (Time-Agnostic)
 
-## Time-Box Budget Table
+Manage your clock outside the workflow. Every run follows the same clean progression:
+1. **Kickoff & Public Citations**: Emit `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)`, run targeted `search_web` / `cuj-researcher` public-data lookups, and render an inline Generative UI explorer (`<agent-embed>`).
+2. **Grounded Scoping**: Lock key user, UX archetype, Alberta Civic theme pack, real-constraint hook, and HITL consent decisions via `ask_question`.
+3. **Contract Lock & 5-Way Plan Review**: Write crisp `docs/SPEC.md` + `docs/DESIGN.md` + typed `src/lib/schemas.ts` & `src/lib/fixtures.ts`, then stress-test them with 5 parallel `rubric-judge` specialists before coding starts.
 
-| Competition Stage | Native AGY Primitive + Skill | 65-Min Live Stage (`stage65`, default) | 2-Hour Full (`2h`) | 30-Min Express (`sprint`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **0. Frame & Public Citations** | `probe_gemini_env.mjs` + targeted `search_web` + `generative_ui` | 2 to 3m (2 clicks) | 5 to 8m (5 clicks) | 2m |
-| **1. Lean Contract & Design** | `agent-architect` (`SPEC.md` + `DESIGN.md` or OKF `01..04`) | 3m (lean, no OKF) | 8 to 10m (OKF + Stitch) | 2 to 3m |
-| **2. Slice 1 + Live Preview** | Parallel build -> `live_preview.py start` (`:3000` or `:5173`) | 16m (**Live before check-in!**) | 18 to 22m | 5 to 6m |
-| **3. Slice 2..N + Polish** | Parallel build (L4/L5 futurism + constraints + Receipts) + `ui-auditor` | 22m + 8m polish | 42 to 48m + 3m polish | 7 to 8m |
-| **HARD FEATURE FREEZE** | **Cutline (`schedule` reminder)** | **At 50m (T-15m)** | **At 75-80m (T-40m)** | **After Slice 2** |
-| **4. Verify & Demo Lock** | Stage smoke + `docs/DEMO_SCRIPT.md` (or `/vibe-e2e` in `2h`) | 8m (T-10m demo lock + 5m buffer) | 12 to 16m (full E2E) | Unified in Slice 2 |
-| **5. Pitch Deck** | `/vibe-deck-html` | **Skipped (post-show optional)** | 12 to 16m | 4 to 5m |
-
-## Step 0: AGY 2.0 Kickoff, Sidecar Pill & Optional Clock Reminders
+## Step 0: AGY 2.0 Kickoff & Sidecar Pill
 
 Before starting research:
 1. Call `update_steps` and `update_focus` so the AGY UI tracks progress live.
 2. Emit the one-click Vibe Games sidecar pill (when `vibe-games-v2` is enabled):
    `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)`
-3. In `2h` mode (when the `schedule` tool is available and the competition clock is starting), offer to set two lightweight one-shot time-box reminders via `schedule`:
-   - `DurationSeconds: 4500` (75m / T-45m): `"Competition T-45m checkpoint: finish active slice, run Pre-Freeze ui-auditor Distill & Polish, and prepare for /vibe-e2e."`
-   - `DurationSeconds: 6000` (100m / T-20m): `"Competition T-20m checkpoint: start /vibe-deck-html and verify GitHub Pages + live demo backup."`
 
 ## Step 1: Research Top Real-World Issues FIRST (Before Locking Scope!)
 
@@ -64,16 +50,16 @@ Prompt **each of the 5 scoping decisions one at a time** using the native `ask_q
 2. **Outcome-First UX Archetype & Alberta Theme Pack (`ux_design`)**: Select the primary non-chatbot workspace archetype (`Triage & Decision Desk`, `Guided Intake -> Live Packet`, `Document / Policy Audit Studio`, `Operations Command Board`, or `Scenario & Impact Simulator`), the **Alberta Civic Theme Pack** (`alberta-civic`, `alberta-editorial`, `alberta-operations`, or `alberta-human-services`), and optionally whether to generate a parallel **Google Stitch** desktop reference screen in Phase 1 (when Stitch MCP is active).
 3. **Architecture Track & Grounding (`topology` + `grounding`)**: Lock `adk_agent` (`MODEL_ID=gemini-4-neon` + optional `FAST_MODEL_ID=gemini-4-hydrogen`), `gemini_direct`, or `fullstack_web`, paired with the primary grounding/data source (curated domain records, Alberta policy/bylaw docs, live Google Search/Maps grounding, or multimodal uploads).
 4. **HITL / Trust Gate (`hitl_gate`)**: Which state-mutating or high-impact decision sits behind an explicit preview-and-confirm modal paired with inline citations and the collapsible Audit Inspector drawer?
-5. **Execution Cadence & Anti-Scope (`execution_style` + `anti_scope`)**: Confirm deferred anti-scope plus whether to use **2-Hour Adaptive Mode (`2h`, dynamic `N=3..5` slices with Test-While-Building)** or **30-Min Express Sprint (`sprint`, 2 slices)**.
+5. **Delivery Scope & Anti-Scope (`execution_style` + `anti_scope`)**: Confirm deferred anti-scope and whether to hand off directly to `/vibe-sprint` (unified Next.js + `@google/genai` parallel build) or step through standalone vertical slices via `/goal` and `/swarm`.
 
-## Step 3: Architecture Contract, `docs/03B_DESIGN.md` & Dynamic Slice Plan
+## Step 3: Architecture Contract, `docs/03B_DESIGN.md` & Vertical Slice Plan
 
 Invoke **`agent-architect`** (`model: inherit`) with the researched Top Issues, locked 5 decisions, and bundled `vibe-adk-agent/SKILL.md` (when `adk_agent`) + `vibe-ui-m3/SKILL.md`. Have it produce:
 - A **`<= 120`-line contract-only `docs/03_SPEC.md`** (Mermaid diagram, endpoints including `GET /api/health` with `status/live_ready/provider/model_id`, JSON keys, 1-line tool/service signatures, trace keys with `human_label`, Gemini 4 Neon `.env.example` keys, explicit Vite CORS, `<= 10` core `data-testid`s including `audit-drawer-toggle` and `tool-trace-card`).
 - A **`<= 80`-line `docs/03B_DESIGN.md`** locking the **Outcome-First UX Archetype**, **Alberta Civic Theme Pack**, `1280x720` Above-the-Fold wireframe, `@fontsource` typography pairing, GoA sentence-case copy standard, Collapsible Audit Drawer behavior, and Anti-Slop Blacklist.
-- A **dynamically calculated vertical slice count `N` (`2 to 5` slices)** with explicit rationale tied to the CUJs and the competition clock!
+- A **dynamically calculated vertical slice count `N` (`2 to 5` slices)** with explicit rationale tied to the CUJs.
 
-### Optional Google Stitch MCP Visual Reference (2-Hour Mode Only)
+### Optional Google Stitch MCP Visual Reference
 If the user enabled Stitch reference generation in Question 2 and the `stitch` MCP tools (`create_project`, `upload_design_md`, `create_design_system_from_design_md`, `generate_screen_from_text`, `download_file`) are available:
 1. Mirror `docs/03B_DESIGN.md` to root `DESIGN.md`.
 2. Call `stitch:create_project` -> `stitch:upload_design_md` -> `stitch:create_design_system_from_design_md` -> `stitch:generate_screen_from_text` (`deviceType: "DESKTOP"`) for the single primary workspace screen (cap wait at 180s; never block or retry in a loop).

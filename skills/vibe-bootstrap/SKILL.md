@@ -21,15 +21,16 @@ Resolve and execute the bundled `bootstrap.sh` script in this priority order:
 2. `~/.gemini/config/plugins/vibe-games-v2/bootstrap.sh`
 3. Relative to this skill directory: `../../bootstrap.sh`
 
-Run non-interactively (or add `--skip-auth` to defer credential checks, or `--skip-prewarm` to skip cache warming):
+Run non-interactively (pass `--stage` for fast `<10s` Node-only Next.js stage laptop setup, `--skip-auth` to defer credential checks, or `--skip-prewarm` to skip cache warming):
 
 ```bash
 "${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/bootstrap.sh" --yes
 ```
 
-`bootstrap.sh` installs the plugin, reports availability (non-blocking) for `node`, `uv`, `agents-cli`, `ffmpeg`, `gh`, `gcloud`, system Chrome/Chromium, and Playwright, AND runs `scripts/prewarm_cache.sh` to pre-download:
-- **Frontend Craft Stack (npm cache + `~/.cache/vibe-games-v2/fe-kit`)**: React 19, Vite, TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, self-hosted `@fontsource-variable/{public-sans,ibm-plex-sans,newsreader,jetbrains-mono}`, and MIT-licensed `@abgov/design-tokens` (Government of Alberta CSS tokens) so Slice 1 installs in seconds via `--prefer-offline`.
-- **Backend & E2E Stack (`uv` wheel cache + Playwright Chromium)**: `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `httpx`, `pytest`, `google-genai`, `google-adk`, `playwright`, and the Chromium browser binary used by `capture_ui_audit.py` and `playwright_e2e_harness.py`.
+`bootstrap.sh` installs the plugin, reports availability (non-blocking) for `node`, `uv`, `agents-cli`, `ffmpeg`, `gh`, `gcloud`, system Chrome/Chromium, and Playwright, probes Gemini/Vertex credentials via `scripts/probe_gemini_env.mjs`, AND runs `scripts/prewarm_cache.sh` to pre-download:
+- **Stage65 Next.js Stack (`~/.cache/vibe-games-v2/stage65-kit`)**: Next.js, React 19, TypeScript, Tailwind CSS v4 + `@tailwindcss/postcss`, `@google/genai`, `zod`, `framer-motion`, `lucide-react`, `clsx`, and `tailwind-merge` so Phase 0 can hardlink `node_modules` in `<1s`.
+- **Frontend Craft Stack (npm cache + `~/.cache/vibe-games-v2/fe-kit`)**: React 19, Vite, TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, self-hosted `@fontsource-variable/{public-sans,ibm-plex-sans,newsreader,jetbrains-mono}`, and MIT-licensed `@abgov/design-tokens` (Government of Alberta CSS tokens) so `2h` Slice 1 installs in seconds via `--prefer-offline`.
+- **Backend & E2E Stack (`uv` wheel cache + Playwright Chromium)**: `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `httpx`, `pytest`, `google-genai`, `google-adk[gcp,otel-gcp]`, `a2a-sdk`, `playwright`, and the Chromium browser binary used by `capture_ui_audit.py` and `playwright_e2e_harness.py`.
 
 If `bootstrap.sh` is unavailable in the current environment, run `scripts/ensure_agents_cli.sh --yes` followed by `scripts/prewarm_cache.sh`.
 
@@ -89,9 +90,9 @@ Summarize verification results in a concise status table (`Tool / Check`, `Statu
 Then display this **5-Minute Pre-Flight Checklist (Right Before the Clock Starts)**:
 
 - [ ] **Create empty target app repo + remote**: Run `git init -b main` and `git remote add origin <repo-url>` (or `gh repo create <name> --public --source=. --remote=origin`) so Phase 5 GitHub Pages publishing works in one command.
-- [ ] **Configure Antigravity Hub once**: Open the target repo in Antigravity Hub, select your primary flagship model at **Medium** effort, and enable **Turbo** mode. (`model: inherit` keeps all 5 subagents including `ui-auditor` on your active model automatically, and `/swarm` handles worker effort pinning automatically.)
-- [ ] **Open Vibe Games**: Click the native `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` pill (or toggle it in the Antigravity Hub side panel) for live audience viewing with 2h countdown + slice progress.
-- [ ] **Start the clock**:
-  - **2-Hour Adaptive Competition Mode (Default, Recommended)**: Run `/vibe-sprint <mystery use case>` to run Research-First Top Issues web search, render an inline Generative UI Issue + Alberta Theme Archetype Explorer, ground 5 `ask_question` prompts, lock `docs/03B_DESIGN.md` (plus optional Stitch visual reference), build dynamic `N=2..5` vertical slices with Alberta Civic theme packs + Post-Slice-1 `ui-auditor` critique + Pre-Freeze Distill & Polish Gate, verify zero-error E2E, and ship the audited 9-slide pitch deck.
-  - **Manual / Interactive `/swarm` Overview Mode**: Run `/vibe-brief <mystery use case>`, then step through Slice 1 `/goal` + `live_preview.py start` and Slices `2..N` via `/swarm` (`swarm_pane` Overview + `workspace="share"`), `ui-auditor` polish, `/vibe-e2e`, and `/vibe-deck-html`.
-  - **30-Min Express Sprint (`sprint` mode)**: Run `/vibe-sprint sprint <idea>` or `/vibe-brief sprint <idea>` for a fast 2-slice ~20m sprint.
+- [ ] **Configure Antigravity Hub once**: Open the target repo in Antigravity Hub, select your primary flagship model at **Medium** effort, and enable **Turbo** mode. (`model: inherit` keeps all 6 subagents - `cuj-researcher`, `agent-architect`, `rubric-judge`, `ui-auditor`, `e2e-verifier`, `deck-auditor` - aligned automatically, while `run_workflow` fans out the 5-way `rubric-judge` panel on `flash` for speed.)
+- [ ] **Open Vibe Games**: Click the native `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` pill (or toggle it in the Antigravity Hub side panel) for the unified 5-stage monitor (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready`), local server discovery, token tally, and manual stopwatch.
+- [ ] **Launch the Unified Workflow**:
+  - **Primary Autopilot**: Run `/vibe-sprint <winning group & personas>` (time-agnostic Next.js App Router + `@google/genai` + `zod` + `framer-motion` workflow: Contract Lock + 5-way `rubric-judge` Plan Review -> Track A Mock-First UI live on `:3000` || Track B Live Gemini Agent hot-enable -> 6-way `ui-auditor || 5x rubric-judge` Audit & Polish -> Demo Hardening + `docs/DEMO_SCRIPT.md`).
+  - **Standalone Discovery / Manual Flow**: Run `/vibe-brief <use case>` for standalone research and contract specs (or follow `STAGE_PLAYBOOK.md` on stock Antigravity).
+  - **Optional Standalone Follow-Ups (Outside `/vibe-sprint`)**: Run `/vibe-e2e`, `/vibe-deploy-cloud-run`, or `/vibe-deck-html` explicitly if needed afterward.

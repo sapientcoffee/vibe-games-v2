@@ -71,50 +71,23 @@ function runHook(payload, stateDir, homeDir) {
   });
 }
 
-test('server.mjs adapts stages 4 and 5 cleanly between stage65 Demo mode and 2h/post-show Deck mode', async (t) => {
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-modes-'));
+test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready)', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-unified-'));
   const stateDir = path.join(tmpRoot, 'state');
-  const stage65Proj = path.join(tmpRoot, 'proj-stage65');
-  const deckProj = path.join(tmpRoot, 'proj-2h-deck');
-  const postShowProj = path.join(tmpRoot, 'proj-stage65-postshow');
+  const proj = path.join(tmpRoot, 'proj-unified');
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.mkdirSync(path.join(stage65Proj, 'docs'), { recursive: true });
-  fs.mkdirSync(path.join(stage65Proj, 'src'), { recursive: true });
-  fs.mkdirSync(path.join(deckProj, 'docs', 'deck'), { recursive: true });
-  fs.mkdirSync(path.join(postShowProj, 'docs', 'deck'), { recursive: true });
+  fs.mkdirSync(path.join(proj, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(proj, 'src'), { recursive: true });
 
-  // Populate stage65 project artifacts (no pitch deck; >= 20 bytes each for fileHasContent)
-  fs.writeFileSync(path.join(stage65Proj, 'docs', 'SPEC.md'), '# Stage65 Spec\nSingle-server Next.js App Router contract.\n');
-  fs.writeFileSync(path.join(stage65Proj, 'docs', 'DESIGN.md'), '# Stage65 Design\nAlberta Civic theme pack and L3-L5 layout.\n');
-  fs.writeFileSync(path.join(stage65Proj, 'src', 'page.tsx'), 'export default function Page() { return null; }\n');
-  fs.writeFileSync(path.join(stage65Proj, 'docs', 'DEMO_SCRIPT.md'), '# 6-Minute Stage Cue Card\n0:00-0:30 Who and What.\n');
+  fs.writeFileSync(path.join(proj, 'docs', 'SPEC.md'), '# Spec\nSingle-server Next.js App Router contract.\n');
+  fs.writeFileSync(path.join(proj, 'docs', 'DESIGN.md'), '# Design\nAlberta Civic theme pack and projector layout.\n');
+  fs.writeFileSync(path.join(proj, 'src', 'page.tsx'), 'export default function Page() { return null; }\n');
+  fs.writeFileSync(path.join(proj, 'docs', 'DEMO_SCRIPT.md'), '# Live Cue Card\n0:00-0:30 Who and What.\n');
   fs.writeFileSync(
-    path.join(stage65Proj, '.vibe-stage.json'),
+    path.join(proj, '.vibe-stage.json'),
     JSON.stringify({
       currentStage: 'deck',
-      competition: { mode: 'stage65', durationMinutes: 65, totalSlices: 2, completedSlices: 2 },
-    }),
-  );
-
-  // Populate 2h project with pitch deck
-  fs.writeFileSync(path.join(deckProj, 'docs', '01_BRIEF.md'), '# Competition Brief\nResearched top real-world issues.\n');
-  fs.writeFileSync(path.join(deckProj, 'docs', 'deck', 'index.html'), '<!doctype html><html><body>Pitch Deck</body></html>\n');
-  fs.writeFileSync(
-    path.join(deckProj, '.vibe-stage.json'),
-    JSON.stringify({
-      currentStage: 'deck',
-      competition: { mode: '2h', durationMinutes: 120, totalSlices: 3, completedSlices: 3 },
-    }),
-  );
-
-  // Populate stage65 project where user ran /vibe-deck-html post-show
-  fs.writeFileSync(path.join(postShowProj, 'docs', 'DEMO_SCRIPT.md'), '# 6-Minute Stage Cue Card\nLive stage choreography.\n');
-  fs.writeFileSync(path.join(postShowProj, 'docs', 'deck', 'index.html'), '<!doctype html><html><body>Recap Deck</body></html>\n');
-  fs.writeFileSync(
-    path.join(postShowProj, '.vibe-stage.json'),
-    JSON.stringify({
-      currentStage: 'deck',
-      competition: { mode: 'stage65', durationMinutes: 65, totalSlices: 2, completedSlices: 2 },
+      competition: { architecture: 'nextjs_genai', totalSlices: 2, completedSlices: 2 },
     }),
   );
 
@@ -125,52 +98,50 @@ test('server.mjs adapts stages 4 and 5 cleanly between stage65 Demo mode and 2h/
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
-  // 1. Default standby -> stage65 Demo & Ship mode
+  // 1. Default standby uses unified 5-stage pipeline with rubric-judge & no deck-auditor
   const standby = await fetchJson(`http://127.0.0.1:${port}/api/state`);
-  assert.equal(standby.stageVariant, 'stage65');
-  assert.equal(standby.stages[3].label, 'Polish');
-  assert.equal(standby.stages[3].deskLabel, '4. Polish & QA');
-  assert.equal(standby.stages[4].label, 'Demo');
-  assert.equal(standby.stages[4].deskLabel, '5. Demo & Ship');
+  assert.equal(standby.stageVariant, 'unified');
+  assert.equal(standby.stages[0].label, 'Ideate');
+  assert.equal(standby.stages[1].label, 'Plan');
+  assert.equal(standby.stages[2].label, 'Build');
+  assert.equal(standby.stages[3].label, 'Audit & Polish');
+  assert.equal(standby.stages[3].deskLabel, '4. Audit & Polish');
+  assert.equal(standby.stages[4].label, 'Demo Ready');
+  assert.equal(standby.stages[4].deskLabel, '5. Demo Ready');
+  assert.equal(standby.agents.some((a) => a.name === 'rubric-judge'), true);
   assert.equal(standby.agents.some((a) => a.name === 'deck-auditor'), false);
 
-  // 2. Pinned stage65 project -> tracks SPEC/DESIGN/DEMO_SCRIPT.md and marks all 5 done
-  const s65 = await fetchJson(
-    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(stage65Proj)}`,
+  // 2. Pinned project tracks SPEC/DESIGN/DEMO_SCRIPT.md and marks all 5 done
+  const state = await fetchJson(
+    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(proj)}`,
   );
-  assert.equal(s65.stageVariant, 'stage65');
-  assert.equal(s65.stages[4].deskLabel, '5. Demo & Ship');
-  assert.equal(s65.stageStatus.plan.isDone, true);
-  assert.equal(s65.stageStatus.deck.isDone, true);
-  assert.ok(s65.stageStatus.deck.artifacts.includes('docs/DEMO_SCRIPT.md'));
-  assert.equal(s65.completedStages.length, 5);
-
-  // 3. Pinned 2h project -> flips to E2E QA & Deck & Ship with deck-auditor standby crew
-  const deckState = await fetchJson(
-    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(deckProj)}`,
-  );
-  assert.equal(deckState.stageVariant, 'deck');
-  assert.equal(deckState.stages[3].label, 'E2E');
-  assert.equal(deckState.stages[3].deskLabel, '4. E2E QA');
-  assert.equal(deckState.stages[4].label, 'Deck');
-  assert.equal(deckState.stages[4].deskLabel, '5. Deck & Ship');
-  assert.equal(deckState.agents.some((a) => a.name === 'deck-auditor'), true);
-
-  // 4. Post-show /vibe-deck-html inside a stage65 project -> flips to Deck & Ship automatically
-  const postShow = await fetchJson(
-    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(postShowProj)}`,
-  );
-  assert.equal(postShow.stageVariant, 'deck');
-  assert.equal(postShow.stages[4].deskLabel, '5. Deck & Ship');
-  assert.ok(postShow.stageStatus.deck.artifacts.includes('docs/deck/index.html'));
-  assert.ok(postShow.stageStatus.deck.artifacts.includes('docs/DEMO_SCRIPT.md'));
+  assert.equal(state.stageVariant, 'unified');
+  assert.equal(state.stages[4].deskLabel, '5. Demo Ready');
+  assert.equal(state.stageStatus.plan.isDone, true);
+  assert.equal(state.stageStatus.deck.isDone, true);
+  assert.ok(state.stageStatus.deck.artifacts.includes('docs/DEMO_SCRIPT.md'));
+  assert.equal(state.completedStages.length, 5);
 });
 
-test('log_stage_event.mjs routes ui-auditor to Desk 4 (e2e) and stage-demo-verifier/DEMO_SCRIPT.md to Desk 5 (deck)', async (t) => {
+test('log_stage_event.mjs routes rubric-judge, ui-auditor, and demo verifier to their unified desks', async (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-hook-'));
   const stateDir = path.join(tmpRoot, 'state');
   fs.mkdirSync(stateDir, { recursive: true });
   t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  await runHook(
+    {
+      hookEventName: 'PreToolUse',
+      conversationId: 'conv-rubric-plan-1',
+      rootConversationId: 'conv-root-1',
+      workspacePaths: [tmpRoot],
+      toolName: 'read_file',
+      toolArgs: { Path: path.join(tmpRoot, 'docs', 'SPEC.md') },
+      lastUserInput: '[vibe-role: rubric-judge-plan] Review locked plan',
+    },
+    stateDir,
+    tmpRoot,
+  );
 
   await runHook(
     {
@@ -194,18 +165,19 @@ test('log_stage_event.mjs routes ui-auditor to Desk 4 (e2e) and stage-demo-verif
       workspacePaths: [tmpRoot],
       toolName: 'write_file',
       toolArgs: { Path: path.join(tmpRoot, 'docs', 'DEMO_SCRIPT.md') },
-      lastUserInput: '[vibe-role: stage-demo-verifier] Write 6-minute cue card',
+      lastUserInput: '[vibe-role: stage-demo-verifier] Write live cue card',
     },
     stateDir,
     tmpRoot,
   );
 
-  const uiAuditAgent = JSON.parse(
-    fs.readFileSync(path.join(stateDir, 'agents', 'conv-ui-audit-1.json'), 'utf8'),
-  );
-  const demoVerifAgent = JSON.parse(
-    fs.readFileSync(path.join(stateDir, 'agents', 'conv-demo-verif-1.json'), 'utf8'),
-  );
-  assert.equal(uiAuditAgent.stage, 'e2e');
-  assert.equal(demoVerifAgent.stage, 'deck');
+  const lines = fs
+    .readFileSync(path.join(stateDir, 'events.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].stage, 'plan');
+  assert.equal(lines[1].stage, 'e2e');
+  assert.equal(lines[2].stage, 'deck');
 });

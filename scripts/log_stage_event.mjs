@@ -47,6 +47,9 @@ const E2E_KEYWORDS = [
 const PLAN_KEYWORDS = [
   '/plan',
   'agent-architect',
+  'architect-spec-writer',
+  'architect-plan-hardener',
+  'rubric-judge-plan',
   '03_spec',
   '03b_design',
   'docs/spec.md',
@@ -95,6 +98,7 @@ const BUILD_KEYWORDS = [
 const SUBAGENT_STAGE_MAP = {
   'cuj-researcher': 'ideate',
   'agent-architect': 'plan',
+  'rubric-judge': 'e2e',
   'ui-auditor': 'e2e',
   'e2e-verifier': 'e2e',
   'stage-demo-verifier': 'deck',
@@ -577,8 +581,15 @@ function stripVibeRoleTag(text) {
   return String(text || '').replace(VIBE_ROLE_TAG_RE, '').trim();
 }
 
-function inferStageFromRoleTag(roleSlug) {
+function inferStageFromRoleTag(roleSlug, lastUserInput = '') {
   if (!roleSlug) return null;
+  if (roleSlug === 'rubric-judge' || roleSlug.startsWith('rubric-judge-')) {
+    const lowerInput = String(lastUserInput || '').toLowerCase();
+    if (roleSlug.endsWith('-plan') || lowerInput.includes('plan_review') || lowerInput.includes('plan review')) {
+      return 'plan';
+    }
+    return 'e2e';
+  }
   if (Object.prototype.hasOwnProperty.call(SUBAGENT_STAGE_MAP, roleSlug)) {
     return SUBAGENT_STAGE_MAP[roleSlug];
   }
@@ -610,7 +621,8 @@ function inferAgentIdentity(payload, existing, id, rootId) {
   if (vibeRoleTag) {
     const isSubagent =
       Object.prototype.hasOwnProperty.call(SUBAGENT_STAGE_MAP, vibeRoleTag) ||
-      vibeRoleTag.startsWith('cuj-');
+      vibeRoleTag.startsWith('cuj-') ||
+      vibeRoleTag.startsWith('rubric-judge');
     return {
       name: vibeRoleTag,
       role: isSubagent ? 'subagent' : 'worker',
@@ -912,7 +924,7 @@ function main() {
   }
 
   const isBrandNewStart = !existing && eventName === 'SessionStart';
-  const vibeRoleStage = inferStageFromRoleTag(extractVibeRoleTag(lastUserInput));
+  const vibeRoleStage = inferStageFromRoleTag(extractVibeRoleTag(lastUserInput), lastUserInput);
   const pinnedStage =
     vibeRoleStage ||
     (typeof existing?.pinnedStage === 'string' && VALID_STAGES.has(existing.pinnedStage)

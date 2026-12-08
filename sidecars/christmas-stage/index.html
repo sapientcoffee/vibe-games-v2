@@ -48,9 +48,16 @@
         </div>
 
         <div class="controls-group">
-          <span class="counter-pill" id="stage-counter" aria-live="polite">0 on stage | 5 in coffee shop</span>
+          <span class="counter-pill" id="stage-counter" aria-live="polite">0 on stage | 6 in coffee shop</span>
+          <div class="stopwatch-group" role="group" aria-label="Manual session stopwatch">
+            <button type="button" class="toggle-btn stopwatch-btn" id="btn-stopwatch" data-testid="stage-stopwatch" aria-pressed="false" title="Start or pause manual session stopwatch">
+              <span class="toggle-dot" aria-hidden="true"></span>
+              <span class="stopwatch-time" id="stopwatch-time">00:00</span>
+            </button>
+            <button type="button" class="toggle-btn stopwatch-reset-btn" id="btn-stopwatch-reset" data-testid="stage-stopwatch-reset" title="Reset stopwatch to 00:00" aria-label="Reset stopwatch">↺</button>
+          </div>
           <div class="toggle-group" role="group" aria-label="Stage toggles">
-            <button type="button" class="toggle-btn" id="btn-demo" aria-pressed="false" title="Run 45-second choreographed showcase">
+            <button type="button" class="toggle-btn" id="btn-demo" aria-pressed="false" title="Run 45-second choreographed workflow showcase">
               <span class="toggle-dot" aria-hidden="true"></span>
               <span class="btn-label">Demo Mode</span>
             </button>
@@ -92,19 +99,17 @@
           </div>
           <div class="stage-pill is-pending" data-stage="e2e" data-status="pending" data-testid="stage-pill-e2e">
             <span class="pill-idx" aria-hidden="true">4</span>
-            <span class="pill-name">Polish</span>
+            <span class="pill-name">Audit &amp; Polish</span>
             <span class="pill-status" aria-hidden="true"></span>
           </div>
           <div class="stage-pill is-pending" data-stage="deck" data-status="pending" data-testid="stage-pill-deck">
             <span class="pill-idx" aria-hidden="true">5</span>
-            <span class="pill-name">Demo</span>
+            <span class="pill-name">Demo Ready</span>
             <span class="pill-status" aria-hidden="true"></span>
           </div>
         </nav>
         <div class="local-servers-strip" id="local-servers-strip" data-testid="local-servers-strip" role="group" aria-label="Running local servers" hidden></div>
-        <span class="competition-ambition-pill" id="ambition-pill" data-testid="ambition-pill" aria-live="polite" hidden>L4-L5</span>
-        <span class="competition-slice-pill" id="slice-progress-pill" data-testid="slice-progress-pill" aria-live="polite" hidden>Slice 1/2</span>
-        <span class="competition-timer-pill" id="competition-timer-pill" data-testid="competition-timer-pill" aria-live="off" hidden>65:00</span>
+        <span class="competition-slice-pill" id="slice-progress-pill" data-testid="slice-progress-pill" aria-live="polite" hidden>Track 1/2</span>
         <span class="stage-progress-pill" id="stage-progress" data-testid="stage-progress" aria-live="polite">0/5 done</span>
       </div>
     </header>

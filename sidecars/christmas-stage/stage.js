@@ -1,64 +1,26 @@
 (() => {
   'use strict';
 
-  // ---------- Constants & Stage Metadata ----------
-  const STAGES_STAGE65 = [
+  // ---------- Constants & Stage Metadata (Single Unified 5-Stage Pipeline) ----------
+  const STAGES = [
     { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
     { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
     { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
-    { id: 'e2e', label: 'Polish', deskLabel: '4. Polish & QA', index: 4 },
-    { id: 'deck', label: 'Demo', deskLabel: '5. Demo & Ship', index: 5 },
+    { id: 'e2e', label: 'Audit & Polish', deskLabel: '4. Audit & Polish', index: 4 },
+    { id: 'deck', label: 'Demo Ready', deskLabel: '5. Demo Ready', index: 5 },
   ];
 
-  const STAGES_DECK = [
-    { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
-    { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
-    { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
-    { id: 'e2e', label: 'E2E', deskLabel: '4. E2E QA', index: 4 },
-    { id: 'deck', label: 'Deck', deskLabel: '5. Deck & Ship', index: 5 },
-  ];
-
-  const STAGES = STAGES_STAGE65;
   const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.id, s]));
-  const STAGE_DECK_MAP = Object.fromEntries(STAGES_DECK.map((s) => [s.id, s]));
-
-  function isDeckPresentationMode(state) {
-    if (!state || typeof state !== 'object') return false;
-    if (state.stageVariant === 'deck') return true;
-    if (state.stageVariant === 'stage65') return false;
-    const deckArtifacts = Array.isArray(state.stageStatus?.deck?.artifacts)
-      ? state.stageStatus.deck.artifacts
-      : [];
-    if (deckArtifacts.some((art) => typeof art === 'string' && /docs\/deck\b/i.test(art))) {
-      return true;
-    }
-    if (Array.isArray(state.agents)) {
-      for (const a of state.agents) {
-        if (!a || a.isStandby) continue;
-        const key = String(a.name || a.displayName || '').toLowerCase().replace(/^@+/, '');
-        if (key === 'deck-auditor' || key === 'deck-builder' || key.includes('deck-')) {
-          return true;
-        }
-      }
-    }
-    const compMode = typeof state.competition?.mode === 'string'
-      ? state.competition.mode.toLowerCase()
-      : '';
-    if (compMode === '2h' || compMode === 'sprint') return true;
-    if (compMode === 'stage65') return false;
-    return false;
-  }
 
   function getStageMeta(state, stageId) {
     const id = STAGE_MAP[stageId] ? stageId : 'ideate';
-    const useDeck = isDeckPresentationMode(state);
     if (Array.isArray(state?.stages)) {
       const custom = state.stages.find((s) => s && s.id === id);
       if (custom && custom.label && custom.deskLabel) {
         return custom;
       }
     }
-    return useDeck ? STAGE_DECK_MAP[id] : STAGE_MAP[id];
+    return STAGE_MAP[id];
   }
 
   function isOnStageStatus(status) {
@@ -104,6 +66,20 @@
       stage: 'plan',
       status: 'idle',
       activity: 'Sketching Zod schemas over hot cocoa',
+      toolName: '',
+      isStandby: true,
+      lastSeenMs: 0,
+    },
+    {
+      id: 'standby-rubric-judge',
+      conversationId: null,
+      name: 'rubric-judge',
+      displayName: 'rubric-judge',
+      role: 'subagent',
+      model: 'antigravity',
+      stage: 'e2e',
+      status: 'idle',
+      activity: 'Reviewing 5 judge lenses by the hearth',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -159,10 +135,11 @@
   const counterEl = document.getElementById('stage-counter');
   const stagePillsEl = document.getElementById('stage-pills');
   const localServersStripEl = document.getElementById('local-servers-strip');
-  const ambitionPillEl = document.getElementById('ambition-pill');
   const sliceProgressPillEl = document.getElementById('slice-progress-pill');
-  const competitionTimerPillEl = document.getElementById('competition-timer-pill');
   const stageProgressEl = document.getElementById('stage-progress');
+  const btnStopwatch = document.getElementById('btn-stopwatch');
+  const stopwatchTimeEl = document.getElementById('stopwatch-time');
+  const btnStopwatchReset = document.getElementById('btn-stopwatch-reset');
   const btnDemo = document.getElementById('btn-demo');
   const btnStandby = document.getElementById('btn-standby');
   const btnSnow = document.getElementById('btn-snow');
@@ -232,6 +209,79 @@
     document.body.classList.add('projector-mode');
   }
 
+  // Auto-detect whether the host IDE / sidecar injected a Light or Dark theme
+  // so pills, badges, buttons, and drawers always maintain WCAG-AA contrast.
+  const urlTheme = (params.get('theme') || '').trim().toLowerCase();
+  function parseColorLuminance(colorStr) {
+    if (!colorStr || colorStr === 'transparent') return null;
+    const rgbMatch = colorStr.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/i);
+    if (rgbMatch) {
+      const alpha = rgbMatch[4] !== undefined ? Number(rgbMatch[4]) : 1;
+      if (alpha === 0) return null;
+      const r = Number(rgbMatch[1]) / 255;
+      const g = Number(rgbMatch[2]) / 255;
+      const b = Number(rgbMatch[3]) / 255;
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    }
+    const srgbMatch = colorStr.match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)/i);
+    if (srgbMatch) {
+      const alpha = srgbMatch[4] !== undefined ? Number(srgbMatch[4]) : 1;
+      if (alpha === 0) return null;
+      return 0.299 * Number(srgbMatch[1]) + 0.587 * Number(srgbMatch[2]) + 0.114 * Number(srgbMatch[3]);
+    }
+    const oklchMatch = colorStr.match(/oklch\(\s*([\d.]+)(%?)/i);
+    if (oklchMatch) {
+      const val = Number(oklchMatch[1]);
+      return oklchMatch[2] === '%' ? val / 100 : val;
+    }
+    return null;
+  }
+
+  function detectHostTheme() {
+    if (urlTheme === 'light' || urlTheme === 'dark') return urlTheme;
+    try {
+      const rootEl = document.documentElement;
+      const rootStyle = window.getComputedStyle(rootEl);
+      const lum = parseColorLuminance(rootStyle.backgroundColor);
+      if (lum !== null) {
+        return lum > 0.55 ? 'light' : 'dark';
+      }
+      const attrTheme = (rootEl.getAttribute('data-theme') || '').toLowerCase();
+      if (attrTheme === 'light' || rootEl.classList.contains('light')) return 'light';
+      if (attrTheme === 'dark' || rootEl.classList.contains('dark')) return 'dark';
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        return 'light';
+      }
+    } catch (_) {
+      // Fall back to dark default
+    }
+    return 'dark';
+  }
+
+  function syncHostTheme() {
+    const theme = detectHostTheme();
+    if (document.documentElement.getAttribute('data-stage-theme') !== theme) {
+      document.documentElement.setAttribute('data-stage-theme', theme);
+    }
+  }
+
+  syncHostTheme();
+  if (typeof MutationObserver !== 'undefined') {
+    const themeObserver = new MutationObserver(() => syncHostTheme());
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style', 'class', 'data-theme'],
+    });
+  }
+  if (window.matchMedia) {
+    const lightMq = window.matchMedia('(prefers-color-scheme: light)');
+    if (typeof lightMq.addEventListener === 'function') {
+      lightMq.addEventListener('change', syncHostTheme);
+    }
+  }
+  window.addEventListener('load', syncHostTheme);
+  window.setTimeout(syncHostTheme, 250);
+
   const SKETCH_STORAGE_KEY = 'vibe-christmas-stage-sketch';
   const LOGS_OPEN_STORAGE_KEY = 'vibe-christmas-stage-logs-open';
   const LOGS_TALL_STORAGE_KEY = 'vibe-christmas-stage-logs-tall';
@@ -289,6 +339,9 @@
 
   const appState = {
     demoMode: params.get('demo') === '1',
+    stopwatchRunning: false,
+    stopwatchElapsedMs: 0,
+    stopwatchLastTickMs: 0,
     showStandby: true,
     snowEnabled: true,
     sketchMode: initialSketchMode,
@@ -325,8 +378,9 @@
       competition: null,
       localServers: [],
       stages: STAGES,
-      stageVariant: 'stage65',
+      stageVariant: 'unified',
       agents: DEFAULT_STANDBY_CREW,
+      tokenUsage: { total: 0, input: 0, cacheRead: 0, output: 0, turns: 0, byAgent: [] },
       ticker: [],
       logSummary: {
         activeNow: [],
@@ -340,6 +394,8 @@
     hoveredAgentId: null,
     selectedServerId: null,
     hoveredServerId: null,
+    selectedTokenPoster: false,
+    hoveredTokenPoster: false,
     openConversationId: null,
     openConversationAgentId: null,
     width: 1280,
@@ -663,6 +719,15 @@
         h: rackH,
       };
 
+      const posterW = Math.max(146, Math.min(204, stageW * 0.202));
+      const posterH = Math.max(112, Math.min(166, wallY * 0.78));
+      const tokenPoster = {
+        x: Math.round(stageW * 0.495 - posterW / 2),
+        y: Math.max(38, wallY - posterH - 4),
+        w: Math.round(posterW),
+        h: Math.round(posterH),
+      };
+
       return {
         isVertical: false,
         w,
@@ -683,6 +748,7 @@
           { x: stageW * 0.22, y: wallY * 0.14, w: stageW * 0.17, h: wallY * 0.62 },
           { x: stageW * 0.60, y: wallY * 0.14, w: stageW * 0.17, h: wallY * 0.62 },
         ],
+        tokenPoster,
         serverRack,
         desks,
         fireplace,
@@ -779,6 +845,15 @@
       h: vRackH,
     };
 
+    const vPosterW = Math.max(78, Math.min(110, w * 0.235));
+    const vPosterH = Math.max(66, Math.min(96, stageWallY * 0.68));
+    const tokenPoster = {
+      x: Math.round(w * 0.46),
+      y: Math.max(38, stageWallY - vPosterH - 4),
+      w: Math.round(vPosterW),
+      h: Math.round(vPosterH),
+    };
+
     return {
       isVertical: true,
       w,
@@ -795,7 +870,8 @@
         coffeeSide: { x: doorX, y: stageH + 26 },
       },
       tree: { x: w * 0.08, y: stageWallY + 24, scale: Math.min(0.78, stageH / 430) },
-      windows: [{ x: w * 0.33, y: stageWallY * 0.14, w: w * 0.34, h: stageWallY * 0.66 }],
+      windows: [{ x: w * 0.17, y: stageWallY * 0.14, w: w * 0.27, h: stageWallY * 0.66 }],
+      tokenPoster,
       serverRack,
       desks,
       fireplace,
@@ -810,6 +886,7 @@
   const actors = new Map();
   let lastRenderedHitboxes = [];
   let lastServerHitboxes = [];
+  let lastTokenPosterHitbox = null;
 
   function isPointInStage(x, y, layout) {
     if (!layout.isVertical) {
@@ -1083,18 +1160,136 @@
   }
 
   // ---------- 45-Second Choreographed Demo Mode ----------
+  // --- BEGIN UNIFIED_DEMO_STATE ---
   const DEMO_DURATION = 45;
 
-  function buildDemoState(elapsed) {
-    const t = elapsed % DEMO_DURATION;
-    const nowIso = new Date().toISOString();
+  function makeDemoSteps(defs, t) {
+    return defs.map((d) => ({
+      title: d.title,
+      status: t >= d.doneAt ? 'done' : t >= d.startAt ? 'in_progress' : 'pending',
+    }));
+  }
+
+  function buildDemoStageStatusMap(stagesMeta, stageArtifacts, agents, doneSet, activeStageId) {
+    const workingCountByStage = {};
+    for (const a of agents) {
+      if (isOnStageStatus(a.status)) {
+        const st = a.stage || activeStageId;
+        workingCountByStage[st] = (workingCountByStage[st] || 0) + 1;
+      }
+    }
+
+    const out = {};
+    for (const st of stagesMeta) {
+      const workingCount = workingCountByStage[st.id] || 0;
+      const isWorking = workingCount > 0;
+      const isDone = doneSet.has(st.id);
+      const arts = Array.isArray(stageArtifacts[st.id]) ? stageArtifacts[st.id] : [];
+      const isInProgress = !isDone && (isWorking || arts.length > 0 || st.id === activeStageId);
+      out[st.id] = {
+        id: st.id,
+        label: st.label,
+        deskLabel: st.deskLabel,
+        isWorking,
+        isDone,
+        isInProgress,
+        workingCount,
+        artifacts: arts,
+      };
+    }
+    return out;
+  }
+
+  function buildDemoStepSummaries(agents) {
+    const doneSteps = [];
+    const inProgressSteps = [];
+    const seenDone = new Set();
+    const seenActive = new Set();
+
+    for (const a of agents) {
+      if (!Array.isArray(a.steps)) continue;
+      for (const step of a.steps) {
+        if (!step || typeof step.title !== 'string' || !step.title.trim()) continue;
+        if (step.status === 'done' && !seenDone.has(step.title)) {
+          seenDone.add(step.title);
+          doneSteps.push({
+            title: step.title,
+            agent: a.displayName || a.name,
+            stage: a.stage,
+          });
+        } else if (step.status === 'in_progress' && !seenActive.has(step.title)) {
+          seenActive.add(step.title);
+          inProgressSteps.push({
+            title: step.title,
+            agent: a.displayName || a.name,
+            stage: a.stage,
+          });
+        }
+      }
+    }
+    return { doneSteps, inProgressSteps };
+  }
+
+  function computeDemoTokenUsage(profiles, t) {
+    const byAgent = [];
+    let total = 0;
+    let input = 0;
+    let cacheRead = 0;
+    let output = 0;
+    let turns = 0;
+
+    for (const prof of profiles) {
+      if (!prof.agent) continue;
+      const frac = Math.max(0, Math.min(1, (t - prof.start) / Math.max(1, prof.end - prof.start)));
+      const agTotal = Math.round(prof.target * frac);
+      if (agTotal <= 0) {
+        prof.agent.tokens = null;
+        continue;
+      }
+      const agCache = Math.round(agTotal * 0.72);
+      const agOut = Math.round(agTotal * 0.08);
+      const agIn = Math.max(0, agTotal - agCache - agOut);
+      const agTurns = Math.max(1, Math.round(frac * 8));
+      const usage = {
+        input: agIn,
+        cacheRead: agCache,
+        output: agOut,
+        total: agTotal,
+        turns: agTurns,
+      };
+      prof.agent.tokens = usage;
+      total += agTotal;
+      input += agIn;
+      cacheRead += agCache;
+      output += agOut;
+      turns += agTurns;
+      byAgent.push({
+        id: prof.agent.id,
+        name: prof.agent.name,
+        displayName: prof.agent.displayName || prof.agent.name,
+        role: prof.agent.role,
+        stage: prof.agent.stage,
+        status: prof.agent.status,
+        ...usage,
+      });
+    }
+    byAgent.sort((a, b) => b.total - a.total);
+    return { total, input, cacheRead, output, turns, byAgent };
+  }
+
+  function buildUnifiedDemoState(elapsed, options = {}) {
+    const safeElapsed = Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : 0;
+    const t = ((safeElapsed % DEMO_DURATION) + DEMO_DURATION) % DEMO_DURATION;
+    const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const projectName = 'alberta-life-hub';
+    const projectRoot = '/workspace/alberta-life-hub';
 
     let currentStage = 'ideate';
     let phase = 0;
-    let tickerText = 'Kicking off /grill-me scope discovery at Ideate';
+    let tickerText = 'Roasting chestnuts at Ideate: 2 fast scoping clicks (your turn!)';
     let tickerAgent = '@coordinator';
 
-    // Base crew roster (all present so spectators watch everyone move between hearth and stage)
     const crew = {
       coordinator: {
         id: 'demo-coordinator',
@@ -1103,12 +1298,25 @@
         displayName: '@coordinator',
         role: 'coordinator',
         model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
         stage: 'ideate',
         status: 'idle',
         activity: 'Sipping peppermint mocha',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Seed Next.js kit & probe Gemini/Vertex', startAt: 3.5, doneAt: 8 },
+            { title: 'Lock Contract & 5-way Plan Review', startAt: 8, doneAt: 15 },
+            { title: 'Boot :3000 & hot-enable Live toggle', startAt: 15, doneAt: 28 },
+            { title: 'Harden demo path, Alt+R & DEMO_SCRIPT.md', startAt: 37, doneAt: 41.5 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
       cuj: {
         id: 'demo-cuj-researcher',
@@ -1117,12 +1325,23 @@
         displayName: 'cuj-researcher',
         role: 'subagent',
         model: 'gemini-4-hydrogen',
+        projectName,
+        projectRoot,
         stage: 'ideate',
         status: 'idle',
         activity: 'Warming hands by the fire',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Fetch alberta.ca & canada.ca program rules', startAt: 0.4, doneAt: 6.5 },
+            { title: 'Ground public citations for 3 personas', startAt: 4.0, doneAt: 8 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
       architect: {
         id: 'demo-agent-architect',
@@ -1131,26 +1350,48 @@
         displayName: 'agent-architect',
         role: 'subagent',
         model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
         stage: 'plan',
         status: 'idle',
         activity: 'By the fire with hot cocoa',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Write lean docs/SPEC.md & docs/DESIGN.md', startAt: 8, doneAt: 11.5 },
+            { title: 'Lock src/lib/schemas.ts & fixtures.ts', startAt: 10.5, doneAt: 14.8 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
-      backend: {
-        id: 'demo-agent-backend',
+      rubricJudge: {
+        id: 'demo-rubric-judge',
         conversationId: null,
-        name: 'agent-backend',
-        displayName: '@agent-backend',
-        role: 'worker',
-        model: 'gemini-4-neon',
-        stage: 'build',
+        name: 'rubric-judge',
+        displayName: 'rubric-judge',
+        role: 'subagent',
+        model: 'gemini-4-hydrogen',
+        projectName,
+        projectRoot,
+        stage: 'plan',
         status: 'idle',
-        activity: 'Refilling espresso cup',
+        activity: 'Reviewing 5 judge lenses by the hearth',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: '5-way parallel Plan Review (5 lenses)', startAt: 11.5, doneAt: 15 },
+            { title: '5-way parallel Implementation Review', startAt: 28.2, doneAt: 34.5 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
       frontend: {
         id: 'demo-frontend-ui',
@@ -1159,12 +1400,50 @@
         displayName: '@frontend-ui',
         role: 'worker',
         model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
         stage: 'build',
         status: 'idle',
         activity: 'Warming up by the hearth',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Track A: Build Mock-First Civic UI', startAt: 15, doneAt: 21.5 },
+            { title: 'Wire 3-Tab Show Your Receipts Drawer', startAt: 18, doneAt: 22.5 },
+            { title: 'Fold FEEDBACK.md + Audit polish pass', startAt: 32, doneAt: 36.5 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
+      },
+      backend: {
+        id: 'demo-agent-backend',
+        conversationId: null,
+        name: 'agent-backend',
+        displayName: '@agent-backend',
+        role: 'worker',
+        model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
+        stage: 'build',
+        status: 'idle',
+        activity: 'Refilling espresso cup',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Track B: Build src/lib/agent.ts & tools', startAt: 15, doneAt: 22 },
+            { title: 'Wire SSE /api/agent & /api/health', startAt: 20, doneAt: 25.5 },
+            { title: 'Verify live Gemini/Vertex smoke test', startAt: 24, doneAt: 28 },
+          ],
+          t,
+        ),
+        toolName: '',
+        isStandby: false,
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
       uiAuditor: {
         id: 'demo-ui-auditor',
@@ -1173,69 +1452,87 @@
         displayName: 'ui-auditor',
         role: 'subagent',
         model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
         stage: 'e2e',
         status: 'idle',
         activity: 'Calibrating Alberta blue contrast',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Run fast DOM check (--mode quick)', startAt: 22.5, doneAt: 27.5 },
+            { title: 'Audit projector >=15px & Light/Dark', startAt: 28.2, doneAt: 35.5 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
-      verifier: {
-        id: 'demo-verifier',
+      e2eVerifier: {
+        id: 'demo-e2e-verifier',
         conversationId: null,
-        name: 'verifier',
-        displayName: '@verifier',
-        role: 'worker',
-        model: 'gemini-4-hydrogen',
-        stage: 'e2e',
-        status: 'idle',
-        activity: 'Enjoying spiced cocoa',
-        toolName: '',
-        isStandby: false,
-        lastSeenMs: Date.now(),
-      },
-      stageDemo: {
-        id: 'demo-stage-demo-verifier',
-        conversationId: null,
-        name: 'stage-demo-verifier',
+        name: 'e2e-verifier',
         displayName: 'e2e-verifier',
         role: 'subagent',
-        model: 'gemini-4-neon',
+        model: 'gemini-4-hydrogen',
+        projectName,
+        projectRoot,
         stage: 'deck',
         status: 'idle',
-        activity: 'Rehearsing 6-min cue card by the fire',
+        activity: 'Rehearsing 6-min demo by the fire',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Verify Tailwind v4 CSS & 0 console errors', startAt: 29, doneAt: 36.5 },
+            { title: 'Lock docs/DEMO_SCRIPT.md & Judge Q&A', startAt: 37, doneAt: 41.5 },
+          ],
+          t,
+        ),
         toolName: '',
         isStandby: false,
-        lastSeenMs: Date.now(),
+        isDemo: true,
+        lastSeenMs: nowMs,
       },
     };
 
     if (t < 8) {
-      // 0-8s: Ideate (public alberta.ca citations + 2 fast scoping clicks!)
+      // 0-8s: Ideate (public alberta.ca citations + 2 fast scoping clicks + Gemini probe)
       phase = 0;
       currentStage = 'ideate';
       crew.coordinator.stage = 'ideate';
+      crew.cuj.stage = 'ideate';
 
       if (t < 3.6) {
         crew.coordinator.status = 'grilling';
-        crew.coordinator.activity = 'Locking L3->L5 arc (your turn!)';
+        crew.coordinator.activity = '2 fast scoping clicks (your turn!)';
+        crew.coordinator.focus = 'Inline blueprint card + combined 2-question ask_question';
         crew.coordinator.toolName = 'ask_question';
-        tickerAgent = '@coordinator';
-        tickerText = 'Roasting chestnuts at Ideate: 2 fast stage scoping clicks (your turn!)';
-      } else {
-        crew.coordinator.status = 'working';
-        crew.coordinator.activity = 'Locking Ambition Ladder arc';
-        crew.coordinator.toolName = 'write_file';
 
         crew.cuj.status = 'working';
-        crew.cuj.stage = 'ideate';
         crew.cuj.activity = 'Fetching alberta.ca citations';
+        crew.cuj.focus = 'Grounding public program rules & real URLs';
         crew.cuj.toolName = 'search_web';
+
+        tickerAgent = '@coordinator';
+        tickerText = 'Roasting chestnuts at Ideate: 2 fast scoping clicks (your turn!)';
+      } else {
+        crew.coordinator.status = 'working';
+        crew.coordinator.activity = 'Probing Gemini + Next.js cache';
+        crew.coordinator.focus = 'probe_gemini_env.mjs --seed-stage65 --write-env .env.local';
+        crew.coordinator.toolName = 'run_command';
+
+        crew.cuj.status = 'working';
+        crew.cuj.activity = 'Locking 3 persona citations';
+        crew.cuj.focus = 'Verifying public alberta.ca & canada.ca rules';
+        crew.cuj.toolName = 'search_web';
+
         tickerAgent = 'cuj-researcher';
-        tickerText = 'Citations grounded! Locking real public program rules for personas';
+        tickerText = 'Pre-warmed kit linked & gemini-4-neon ready! Grounding public citations';
       }
-    } else if (t < 16) {
-      // 8-16s: Plan (Lean SPEC.md + DESIGN.md + Zod schemas)
+    } else if (t < 15) {
+      // 8-15s: Plan (Contract Lock + 5-Way Parallel rubric-judge Plan Review)
       phase = 1;
       currentStage = 'plan';
       crew.cuj.status = 'done';
@@ -1243,94 +1540,534 @@
 
       crew.coordinator.status = 'working';
       crew.coordinator.stage = 'plan';
-      crew.coordinator.activity = 'Dispatching 2 parallel tracks';
+      crew.coordinator.activity = t < 11.5 ? 'Locking SPEC & Zod contract' : 'Merging 5-way Judge Plan Review';
+      crew.coordinator.focus = 'Verifying tsc --noEmit & patching CRITICAL plan gaps';
       crew.coordinator.toolName = 'run_workflow';
 
       crew.architect.status = 'working';
       crew.architect.stage = 'plan';
-      crew.architect.activity = 'Zod schemas + SPEC.md + DESIGN.md';
+      crew.architect.activity = 'Locking schemas.ts + fixtures.ts';
+      crew.architect.focus = 'Writing docs/SPEC.md, docs/DESIGN.md & Zod contract';
       crew.architect.toolName = 'write_file';
 
-      tickerAgent = 'agent-architect';
-      tickerText = 'Drafting lean docs/SPEC.md + docs/DESIGN.md & Zod contract at Plan desk';
+      if (t >= 11.5) {
+        crew.rubricJudge.status = 'working';
+        crew.rubricJudge.stage = 'plan';
+        crew.rubricJudge.activity = '5-way Judge Plan Review (5 lenses)';
+        crew.rubricJudge.focus = 'Adversarial review across all 5 official judge lenses';
+        crew.rubricJudge.toolName = 'read_file';
+        tickerAgent = 'rubric-judge';
+        tickerText = 'Phase 1: 5-way parallel rubric-judge Plan Review auditing SPEC & DESIGN';
+      } else {
+        tickerAgent = 'agent-architect';
+        tickerText = 'Phase 1 Contract Lock: docs/SPEC.md, docs/DESIGN.md, schemas.ts & fixtures.ts';
+      }
     } else if (t < 28) {
-      // 16-28s: Build (Track A Mock-First UI + Track B Live Gemini Agent -> Slice 2 L4/L5!)
+      // 15-28s: Build (Parallel Split Track A Mock-First UI || Track B Live Gemini Agent + Desk 4 overlap)
       phase = 2;
       currentStage = 'build';
       crew.architect.status = 'done';
       crew.architect.activity = 'Sipping cocoa by the hearth';
+      crew.rubricJudge.status = 'done';
+      crew.rubricJudge.activity = 'Plan Review PASS - cocoa break!';
 
       crew.backend.status = 'working';
       crew.backend.stage = 'build';
-      crew.backend.activity = 'Wiring @google/genai + /api/agent';
-      crew.backend.toolName = 'edit_file';
+      crew.backend.activity = t < 23 ? 'Track B: Wiring @google/genai' : 'Hot-enabling Live SSE /api/agent';
+      crew.backend.focus = 'Building src/lib/agent.ts, /api/agent & live smoke test';
+      crew.backend.toolName = t < 24 ? 'edit_file' : 'run_command';
 
-      crew.frontend.status = 'working';
-      crew.frontend.stage = 'build';
-      crew.frontend.activity = 'Building L4-L5 Handshake UI';
-      crew.frontend.toolName = 'write_file';
+      if (t < 22.5) {
+        crew.frontend.status = 'working';
+        crew.frontend.stage = 'build';
+        crew.frontend.activity = t < 18.5 ? 'Track A: Mock-First Civic UI' : '3-Tab Show Your Receipts Drawer';
+        crew.frontend.focus = 'Wiring fixtures.ts & Alberta Civic theme on :3000';
+        crew.frontend.toolName = 'write_file';
 
-      crew.coordinator.status = 'working';
-      crew.coordinator.stage = 'build';
-      crew.coordinator.activity = 'Booting localhost:3000 preview';
-      crew.coordinator.toolName = 'run_command';
-
-      if (t < 22) {
-        tickerAgent = '@frontend-ui';
-        tickerText = 'Slice 1 live on localhost:3000! Hero L3-L4 ready before check-in';
+        crew.coordinator.status = 'working';
+        crew.coordinator.stage = 'build';
+        crew.coordinator.activity = t < 18 ? 'Dispatching Track A || Track B' : '2s Tailwind v4 CSS check PASS';
+        crew.coordinator.focus = 'Serving Mock-First UI on localhost:3000';
+        crew.coordinator.toolName = 'run_command';
       } else {
+        // Multi-desk overlap: ui-auditor starts fast DOM check at Desk 4 while Track B finishes at Desk 3
+        crew.frontend.status = 'done';
+        crew.frontend.activity = 'Track A live on :3000 - cocoa break!';
+
+        crew.coordinator.status = 'working';
+        crew.coordinator.stage = 'build';
+        crew.coordinator.activity = t < 25.5 ? 'Joining Track B live agent' : 'Live toggle hot-enabled on :3000!';
+        crew.coordinator.focus = 'Reloading Next.js :3000 with Live Gemini ready';
+        crew.coordinator.toolName = 'run_command';
+
+        crew.uiAuditor.status = 'working';
+        crew.uiAuditor.stage = 'e2e';
+        crew.uiAuditor.activity = 'Fast DOM check (--mode quick)';
+        crew.uiAuditor.focus = 'Logging early layout flags to docs/FEEDBACK.md';
+        crew.uiAuditor.toolName = 'run_command';
+      }
+
+      if (t < 18.5) {
+        tickerAgent = '@frontend-ui';
+        tickerText = 'Phase 2 Parallel Split: Track A Mock-First UI || Track B Live Gemini Agent';
+      } else if (t < 22.5) {
         tickerAgent = '@coordinator';
-        tickerText = 'Slice 2 merge: L4 Proactive + L5 Agent Protocol + 3-Tab Receipts Drawer';
+        tickerText = 'Track A live on localhost:3000! 2s Tailwind v4 CSS check passed (Replay ready)';
+      } else if (t < 25.5) {
+        tickerAgent = 'ui-auditor';
+        tickerText = 'Running fast headless DOM check while Track B finishes /api/agent';
+      } else {
+        tickerAgent = '@agent-backend';
+        tickerText = 'Track B merged! Live Gemini toggle hot-enabled on localhost:3000 (0 UI rewrite)';
       }
     } else if (t < 37) {
-      // 28-37s: Polish & QA (Projector contrast >=15px, anti-slop audit, 0 console errors)
+      // 28-37s: Audit & Polish (6-Way Parallel ui-auditor || 5x rubric-judge + Targeted Polish)
       phase = 3;
       currentStage = 'e2e';
       crew.backend.status = 'done';
       crew.backend.activity = 'Warming up with peppermint cocoa';
-      crew.frontend.status = 'done';
-      crew.frontend.activity = 'By the fire after Slice 2';
       crew.coordinator.status = 'idle';
-      crew.coordinator.activity = 'Reviewing projector audit by the fire';
+      crew.coordinator.activity = 'Reviewing 6-way audit & FEEDBACK.md';
 
       crew.uiAuditor.status = 'working';
       crew.uiAuditor.stage = 'e2e';
       crew.uiAuditor.activity = 'Auditing projector >=15px & contrast';
+      crew.uiAuditor.focus = 'Checking Alberta Civic #0070c4 Light/Dark & 0 slop';
       crew.uiAuditor.toolName = 'read_file';
 
-      crew.verifier.status = 'working';
-      crew.verifier.stage = 'e2e';
-      crew.verifier.activity = 'Checking 0 console errors & build';
-      crew.verifier.toolName = 'run_command';
+      crew.rubricJudge.status = t < 34.5 ? 'working' : 'done';
+      crew.rubricJudge.stage = 'e2e';
+      crew.rubricJudge.activity = t < 34.5 ? '5-way Judge Implementation Audit' : '5-lens rubric score PASS!';
+      crew.rubricJudge.focus = 'Scoring live app across 5 judge lenses & provocations';
+      crew.rubricJudge.toolName = 'read_file';
 
-      tickerAgent = 'ui-auditor';
-      tickerText = t > 34 ? 'Projector Polish PASS! Zero slop flags & clean Next.js build' : 'Auditing projector legibility (>=15px), Light/Dark contrast & Receipts drawer';
+      if (t >= 32) {
+        crew.frontend.status = 'working';
+        crew.frontend.stage = 'e2e';
+        crew.frontend.activity = 'Targeted Polish (FEEDBACK + Audit)';
+        crew.frontend.focus = 'Folding docs/FEEDBACK.md + ui-auditor + judge fixes';
+        crew.frontend.toolName = 'edit_file';
+      } else {
+        crew.frontend.status = 'done';
+        crew.frontend.activity = 'Waiting on 6-way audit findings';
+      }
+
+      crew.e2eVerifier.status = 'working';
+      crew.e2eVerifier.stage = 'e2e';
+      crew.e2eVerifier.activity = 'Verifying Tailwind CSS & 0 errors';
+      crew.e2eVerifier.focus = 'Confirming clean Next.js build & zero console errors';
+      crew.e2eVerifier.toolName = 'run_command';
+
+      tickerAgent = t >= 34.5 ? 'e2e-verifier' : t >= 32 ? '@frontend-ui' : 'rubric-judge';
+      tickerText =
+        t >= 34.5
+          ? '6-way Audit & Targeted Polish PASS! >=15px projector legibility & 0 console errors'
+          : t >= 32
+            ? 'Folding docs/FEEDBACK.md + ui-auditor + 5x rubric-judge fixes in one polish pass'
+            : 'Phase 3: 6-way parallel ui-auditor + 5x rubric-judge Implementation Review';
     } else {
-      // 37-45s: Demo & Ship (T-10m Demo Path Lock + docs/DEMO_SCRIPT.md 6-min cue card)
+      // 37-45s: Demo Ready (Demo Hardening + docs/DEMO_SCRIPT.md + Judge Panel Q&A)
       phase = 4;
       currentStage = 'deck';
       crew.uiAuditor.status = 'done';
       crew.uiAuditor.activity = 'Toasting hot cocoa by the hearth!';
-      crew.verifier.status = 'done';
-      crew.verifier.activity = 'Celebrating green build by the fire';
-      crew.backend.activity = 'Celebrating Slice 2 with cocoa';
+      crew.rubricJudge.status = 'done';
+      crew.rubricJudge.activity = 'Judge Q&A prep ready by the fire!';
+      crew.frontend.status = 'done';
       crew.frontend.activity = 'Warming hands by the crackling hearth';
+      crew.backend.status = 'done';
+      crew.backend.activity = 'Celebrating Live Gemini with cocoa';
 
-      crew.stageDemo.status = 'working';
-      crew.stageDemo.stage = 'deck';
-      crew.stageDemo.activity = 'Locking DEMO_SCRIPT.md & Alt+R';
-      crew.stageDemo.toolName = 'write_file';
+      crew.e2eVerifier.status = t >= 41.5 ? 'done' : 'working';
+      crew.e2eVerifier.stage = 'deck';
+      crew.e2eVerifier.activity = t >= 41.5 ? 'Demo path & cue card locked!' : 'Locking DEMO_SCRIPT.md & Alt+R';
+      crew.e2eVerifier.focus = 'Verifying Replay + Live POST /api/agent & Judge Q&A prep';
+      crew.e2eVerifier.toolName = 'write_file';
 
-      crew.coordinator.status = 'working';
+      crew.coordinator.status = t >= 41.5 ? 'done' : 'working';
       crew.coordinator.stage = 'deck';
-      crew.coordinator.activity = 'Live + Replay check on :3000';
+      crew.coordinator.activity = t >= 41.5 ? 'Demo Ready on localhost:3000!' : 'Final :3000 Live + Replay check';
+      crew.coordinator.focus = 'Confirming /api/health agent_status: ready & Alt+R reset';
       crew.coordinator.toolName = 'run_command';
 
       tickerAgent = '@coordinator';
-      tickerText = t > 41.5 ? 'Stage demo locked on localhost:3000 + DEMO_SCRIPT.md ready!' : 'Hardening 6-min live demo path, Alt+R reset & docs/DEMO_SCRIPT.md';
+      tickerText =
+        t >= 41.5
+          ? 'Demo Ready on localhost:3000 + docs/DEMO_SCRIPT.md & Judge Q&A locked!'
+          : 'Phase 4 Demo Hardening: verifying Replay + Live /api/agent, Alt+R & DEMO_SCRIPT.md';
     }
 
-    // Trigger extra festive celebration bursts on key demo beats
+    const demoTimeline = [
+      {
+        at: 0,
+        agent: '@coordinator',
+        stage: 'ideate',
+        text: 'Roasting chestnuts at Ideate: 2 fast scoping clicks (your turn!)',
+        kind: 'grill',
+        status: 'grilling',
+        toolName: 'ask_question',
+      },
+      {
+        at: 0.5,
+        agent: 'cuj-researcher',
+        stage: 'ideate',
+        text: 'Fetching real alberta.ca & canada.ca program rules and public URLs',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'search_web',
+      },
+      {
+        at: 3.6,
+        agent: '@coordinator',
+        stage: 'ideate',
+        text: 'Completed: Pre-warmed Next.js kit linked & gemini-4-neon verified (.env.local)',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+      {
+        at: 7.8,
+        agent: 'cuj-researcher',
+        stage: 'ideate',
+        text: 'Grounded public alberta.ca citations ready for all 3 fictional personas',
+        kind: 'done',
+        status: 'done',
+        toolName: 'search_web',
+      },
+      {
+        at: 8.2,
+        agent: 'agent-architect',
+        stage: 'plan',
+        text: 'Phase 1 Contract Lock: writing SPEC.md, DESIGN.md, schemas.ts & fixtures.ts',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 11.5,
+        agent: 'rubric-judge',
+        stage: 'plan',
+        text: '5-way parallel rubric-judge Plan Review auditing 5 official judge lenses',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'read_file',
+      },
+      {
+        at: 14.8,
+        agent: 'agent-architect',
+        stage: 'plan',
+        text: 'Contract Lock & Plan Review PASS (tsc --noEmit clean, 0 CRITICAL gaps)',
+        kind: 'done',
+        status: 'done',
+        toolName: 'write_file',
+      },
+      {
+        at: 15.2,
+        agent: '@frontend-ui',
+        stage: 'build',
+        text: 'Track A: Building Mock-First Alberta Civic UI + 3-Tab Show Your Receipts Drawer',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 15.4,
+        agent: '@agent-backend',
+        stage: 'build',
+        text: 'Track B: Wiring src/lib/agent.ts (@google/genai) & SSE /api/agent',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'edit_file',
+      },
+      {
+        at: 18.5,
+        agent: '@coordinator',
+        stage: 'build',
+        text: 'Track A live on localhost:3000! 2s Tailwind v4 CSS assertion passed',
+        kind: 'board',
+        status: 'working',
+        toolName: 'run_command',
+      },
+      {
+        at: 22.5,
+        agent: 'ui-auditor',
+        stage: 'e2e',
+        text: 'Running fast headless DOM check (capture_ui_audit.py --mode quick)',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'run_command',
+      },
+      {
+        at: 25.5,
+        agent: '@agent-backend',
+        stage: 'build',
+        text: 'Track B merged! Live Gemini toggle hot-enabled on :3000 (0 UI rewrite)',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+      {
+        at: 28.2,
+        agent: 'rubric-judge',
+        stage: 'e2e',
+        text: 'Phase 3: 6-way parallel ui-auditor + 5x rubric-judge Implementation Review',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'read_file',
+      },
+      {
+        at: 28.6,
+        agent: 'ui-auditor',
+        stage: 'e2e',
+        text: 'Auditing projector legibility (>=15px), Light/Dark contrast & 0 slop',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'read_file',
+      },
+      {
+        at: 32.0,
+        agent: '@frontend-ui',
+        stage: 'e2e',
+        text: 'Targeted Polish: folding docs/FEEDBACK.md + ui-auditor + judge fixes',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'edit_file',
+      },
+      {
+        at: 36.2,
+        agent: 'e2e-verifier',
+        stage: 'e2e',
+        text: 'Audit & Polish PASS! Tailwind v4 CSS verified & 0 console errors',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+      {
+        at: 37.2,
+        agent: 'e2e-verifier',
+        stage: 'deck',
+        text: 'Hardening Live + Replay demo path, Alt+R reset & docs/DEMO_SCRIPT.md',
+        kind: 'subagent',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 41.5,
+        agent: '@coordinator',
+        stage: 'deck',
+        text: 'Demo Ready on localhost:3000 + docs/DEMO_SCRIPT.md & Judge Q&A locked!',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+    ];
+
+    const stageArtifacts = {
+      ideate: t >= 3.6 ? ['alberta.ca citations', '.env.local'] : ['alberta.ca citations'],
+      plan:
+        t >= 12
+          ? ['docs/SPEC.md', 'docs/DESIGN.md', 'src/lib/schemas.ts', '5x Judge Plan PASS']
+          : t >= 8
+            ? ['docs/SPEC.md']
+            : [],
+      build:
+        t >= 25.5
+          ? ['src/app/', 'src/lib/agent.ts', 'Tailwind v4 CSS']
+          : t >= 18.5
+            ? ['src/app/', 'src/lib/fixtures.ts']
+            : [],
+      e2e: t >= 34.5 ? ['6-way Audit PASS', 'docs/FEEDBACK.md'] : t >= 22.5 ? ['Quick DOM check'] : [],
+      deck: t >= 41.5 ? ['docs/DEMO_SCRIPT.md', 'Alt+R Reset'] : t >= 37 ? ['docs/DEMO_SCRIPT.md'] : [],
+    };
+
+    const doneSet = new Set();
+    if (phase >= 1) doneSet.add('ideate');
+    if (phase >= 2) doneSet.add('plan');
+    if (phase >= 3) doneSet.add('build');
+    if (phase >= 4) doneSet.add('e2e');
+    if (t >= 41.5) doneSet.add('deck');
+
+    const demoAgents = Object.values(crew);
+    const stageStatus = buildDemoStageStatusMap(STAGES, stageArtifacts, demoAgents, doneSet, currentStage);
+    const completedStages = STAGES.filter((s) => stageStatus[s.id].isDone).map((s) => s.id);
+    const activeStages = STAGES.filter((s) => stageStatus[s.id].isWorking).map((s) => s.id);
+
+    const demoLocalServers = [];
+    if (t >= 18) {
+      const liveAgentReady = t >= 25.5;
+      demoLocalServers.push({
+        id: 'demo-srv-3000',
+        port: 3000,
+        url: 'http://127.0.0.1:3000',
+        host: '127.0.0.1',
+        pid: 41204,
+        kind: 'web',
+        shortKind: 'WEB',
+        label: liveAgentReady ? 'Next.js Live + Replay' : 'Next.js Mock-First',
+        framework: 'Next.js App Router',
+        status: 'healthy',
+        projectRoot,
+        projectName,
+        command: 'next start -H 127.0.0.1 -p 3000',
+        source: 'live_preview',
+        isPreview: true,
+        isTest: false,
+        health: {
+          ok: true,
+          status: 'ok',
+          liveReady: liveAgentReady,
+          modelId: liveAgentReady ? 'gemini-4-neon' : 'fixture-replay',
+          provider: liveAgentReady ? 'vertex' : 'fixtures',
+        },
+      });
+    }
+    if (t >= 22.5 && t < 36.5) {
+      demoLocalServers.push({
+        id: 'demo-srv-13000',
+        port: 13000,
+        url: 'http://127.0.0.1:13000',
+        host: '127.0.0.1',
+        pid: 41902,
+        kind: 'qa',
+        shortKind: 'QA',
+        label: 'DOM & Contrast Audit',
+        framework: 'Playwright Quick QA',
+        status: 'healthy',
+        projectRoot,
+        projectName,
+        command: 'python3 scripts/capture_ui_audit.py --mode quick --stage',
+        source: 'proc',
+        isPreview: false,
+        isTest: true,
+        health: { ok: true, status: 'ok' },
+      });
+    }
+
+    const demoTokenUsage = computeDemoTokenUsage(
+      [
+        { agent: crew.coordinator, start: 0, end: 44, target: 64200 },
+        { agent: crew.cuj, start: 0.4, end: 8, target: 26800 },
+        { agent: crew.architect, start: 8, end: 15, target: 32400 },
+        { agent: crew.rubricJudge, start: 11.5, end: 35, target: 38600 },
+        { agent: crew.frontend, start: 15, end: 36.5, target: 88600 },
+        { agent: crew.backend, start: 15, end: 28, target: 73400 },
+        { agent: crew.uiAuditor, start: 22.5, end: 36, target: 28900 },
+        { agent: crew.e2eVerifier, start: 29, end: 42, target: 21500 },
+      ],
+      t,
+    );
+
+    const demoTicker = demoTimeline
+      .filter((ev) => t >= ev.at)
+      .reverse()
+      .map((ev) => ({
+        ts: new Date(nowMs - Math.max(0, Math.round((t - ev.at) * 1000))).toISOString(),
+        agent: ev.agent,
+        stage: ev.stage,
+        text: ev.text,
+        shortText: ev.text,
+        kind: ev.kind,
+        status: ev.status,
+        toolName: ev.toolName,
+        projectName,
+        convId: '',
+      }));
+
+    const demoDoneStages = STAGES.filter((s) => stageStatus[s.id].isDone).map((s) => ({
+      id: s.id,
+      label: s.label,
+      artifacts: stageStatus[s.id].artifacts,
+    }));
+
+    const demoActiveNow = demoAgents
+      .filter((a) => isOnStageStatus(a.status))
+      .map((a) => ({
+        id: a.id,
+        agent: a.displayName,
+        stage: a.stage,
+        status: a.status,
+        activity: a.activity,
+        focus: a.focus || '',
+        toolName: a.toolName,
+        projectName,
+      }));
+
+    const { doneSteps, inProgressSteps } = buildDemoStepSummaries(demoAgents);
+    const demoCurrentSlice = t < 15 ? 0 : t < 22.5 ? 1 : 2;
+    const demoCompletedSlices = t < 22.5 ? 0 : t < 28 ? 1 : 2;
+
+    return {
+      mode: 'demo',
+      demoPhase: phase,
+      updatedAt: nowIso,
+      filterMode: 'all',
+      selectedProjects: [],
+      projectRoot,
+      projectName,
+      pinSource: 'demo',
+      conversationCount: demoAgents.length,
+      projects: [
+        {
+          path: projectRoot,
+          name: projectName,
+          activeCount: demoActiveNow.length,
+          conversationCount: demoAgents.length,
+          selected: true,
+        },
+      ],
+      swarmTitle: 'Vibe Games Unified Workflow (45s Demo)',
+      currentStage,
+      completedStages,
+      activeStages,
+      stageStatus,
+      competition: {
+        mode: 'unified',
+        architecture: 'nextjs_genai',
+        modelId: 'gemini-4-neon',
+        stageGroup: 'Agentic Gov',
+        currentSlice: demoCurrentSlice,
+        completedSlices: demoCompletedSlices,
+        totalSlices: 2,
+        previewUrl: 'http://127.0.0.1:3000',
+        previewStatus: t >= 18 ? 'running' : 'starting',
+      },
+      localServers: demoLocalServers,
+      stages: STAGES,
+      stageVariant: 'unified',
+      agents: demoAgents,
+      tokenUsage: demoTokenUsage,
+      ticker:
+        demoTicker.length > 0
+          ? demoTicker
+          : [
+              {
+                ts: nowIso,
+                agent: tickerAgent,
+                stage: currentStage,
+                text: tickerText,
+                shortText: tickerText,
+                kind: 'demo',
+                status: 'working',
+                toolName: '',
+                projectName,
+                convId: '',
+              },
+            ],
+      logSummary: {
+        activeNow: demoActiveNow,
+        doneStages: demoDoneStages,
+        doneSteps,
+        inProgressSteps,
+      },
+    };
+  }
+  // --- END UNIFIED_DEMO_STATE ---
+
+  function buildDemoState(elapsed) {
+    const t = ((Number(elapsed) || 0) % DEMO_DURATION + DEMO_DURATION) % DEMO_DURATION;
+    const state = buildUnifiedDemoState(elapsed);
+
+    const phase = Number.isFinite(state.demoPhase) ? state.demoPhase : 0;
     if (phase !== appState.lastDemoPhase) {
       appState.lastDemoPhase = phase;
       const layout = appState.layout;
@@ -1342,304 +2079,11 @@
       }
     }
 
-    // Big finale celebration at t ~ 41.5s
     if (t >= 41.5 && t < 41.7 && appState.layout) {
       spawnCelebration(appState.layout.desks.deck.x, appState.layout.desks.deck.y - 22, 1.5);
     }
 
-    const demoNowMs = Date.now();
-    const demoTimeline = [
-      {
-        at: 0,
-        agent: '@coordinator',
-        stage: 'ideate',
-        text: 'Roasting chestnuts at Ideate: 2 fast stage scoping clicks (your turn!)',
-        kind: 'grill',
-        status: 'grilling',
-        toolName: 'ask_question',
-      },
-      {
-        at: 3.6,
-        agent: '@coordinator',
-        stage: 'ideate',
-        text: 'Completed: Hero persona & L3->L4->L5 Ambition Ladder arc locked',
-        kind: 'done',
-        status: 'done',
-        toolName: 'write_file',
-      },
-      {
-        at: 3.8,
-        agent: 'cuj-researcher',
-        stage: 'ideate',
-        text: 'Fetching real alberta.ca / canada.ca public program rules & URLs',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'search_web',
-      },
-      {
-        at: 8,
-        agent: 'cuj-researcher',
-        stage: 'ideate',
-        text: 'Grounded public citations ready for all 3 fictional personas',
-        kind: 'done',
-        status: 'done',
-        toolName: 'search_web',
-      },
-      {
-        at: 8.2,
-        agent: 'agent-architect',
-        stage: 'plan',
-        text: 'Drafting lean docs/SPEC.md, docs/DESIGN.md & shared Zod schemas',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'write_file',
-      },
-      {
-        at: 16,
-        agent: 'agent-architect',
-        stage: 'plan',
-        text: 'Locked docs/SPEC.md & docs/DESIGN.md (Alberta Civic theme)',
-        kind: 'done',
-        status: 'done',
-        toolName: 'write_file',
-      },
-      {
-        at: 16.2,
-        agent: '@agent-backend',
-        stage: 'build',
-        text: 'Track B: Wiring @google/genai tool orchestration & /api/agent',
-        kind: 'swarm',
-        status: 'working',
-        toolName: 'edit_file',
-      },
-      {
-        at: 16.5,
-        agent: '@frontend-ui',
-        stage: 'build',
-        text: 'Track A: Building Hero L3-L4 UI + 3-Tab Show Your Receipts Drawer',
-        kind: 'swarm',
-        status: 'working',
-        toolName: 'write_file',
-      },
-      {
-        at: 22,
-        agent: '@coordinator',
-        stage: 'build',
-        text: 'Slice 1 live on localhost:3000! Launching Slice 2 L4-L5 Handshake',
-        kind: 'board',
-        status: 'working',
-        toolName: 'run_command',
-      },
-      {
-        at: 28,
-        agent: '@frontend-ui',
-        stage: 'build',
-        text: 'Completed Slice 2: L4 Proactive + L5 Agent Protocol + Real Constraints',
-        kind: 'done',
-        status: 'done',
-        toolName: 'run_command',
-      },
-      {
-        at: 28.2,
-        agent: 'ui-auditor',
-        stage: 'e2e',
-        text: 'Auditing projector legibility (>=15px), Light/Dark contrast & 0 slop',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'read_file',
-      },
-      {
-        at: 34,
-        agent: '@verifier',
-        stage: 'e2e',
-        text: 'Projector Polish & QA green! Clean Next.js build & 0 console errors',
-        kind: 'done',
-        status: 'done',
-        toolName: 'run_command',
-      },
-      {
-        at: 37,
-        agent: 'e2e-verifier',
-        stage: 'deck',
-        text: 'Hardening 6-min Live + Replay demo path, Alt+R reset & DEMO_SCRIPT.md',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'write_file',
-      },
-      {
-        at: 41.5,
-        agent: '@coordinator',
-        stage: 'deck',
-        text: 'Stage demo locked on localhost:3000 + docs/DEMO_SCRIPT.md ready!',
-        kind: 'done',
-        status: 'done',
-        toolName: 'run_command',
-      },
-    ];
-
-    const demoTicker = demoTimeline
-      .filter((ev) => t >= ev.at)
-      .reverse()
-      .map((ev) => ({
-        ts: new Date(demoNowMs - Math.max(0, Math.round((t - ev.at) * 1000))).toISOString(),
-        agent: ev.agent,
-        stage: ev.stage,
-        text: ev.text,
-        shortText: ev.text,
-        kind: ev.kind,
-        status: ev.status,
-        toolName: ev.toolName,
-        projectName: 'vibe-demo',
-        convId: '',
-      }));
-
-    const demoDoneStages = [];
-    if (phase >= 1) demoDoneStages.push({ id: 'ideate', label: 'Ideate', artifacts: ['alberta.ca citations'] });
-    if (phase >= 2) demoDoneStages.push({ id: 'plan', label: 'Plan', artifacts: ['docs/SPEC.md', 'docs/DESIGN.md'] });
-    if (phase >= 3) demoDoneStages.push({ id: 'build', label: 'Build', artifacts: ['src/', '.next/'] });
-    if (phase >= 4) demoDoneStages.push({ id: 'e2e', label: 'Polish', artifacts: ['Projector QA PASS'] });
-    if (t >= 41.5) demoDoneStages.push({ id: 'deck', label: 'Demo', artifacts: ['docs/DEMO_SCRIPT.md'] });
-
-    const demoAgents = Object.values(crew);
-    const demoActiveNow = demoAgents
-      .filter((a) => isOnStageStatus(a.status))
-      .map((a) => ({
-        id: a.id,
-        agent: a.displayName,
-        stage: a.stage,
-        status: a.status,
-        activity: a.activity,
-        focus: '',
-        toolName: a.toolName,
-        projectName: 'vibe-demo',
-      }));
-
-    const demoElapsedSimMinutes = (t / DEMO_DURATION) * 60;
-    const demoStartedIso = new Date(demoNowMs - demoElapsedSimMinutes * 60000).toISOString();
-    const demoCurrentSlice = t < 16 ? 0 : t < 26 ? 1 : 2;
-    const demoCompletedSlices = t < 24 ? 0 : t < 35 ? 1 : 2;
-
-    const demoLocalServers = [];
-    if (t >= 22) {
-      demoLocalServers.push({
-        id: 'demo-srv-3000',
-        port: 3000,
-        url: 'http://127.0.0.1:3000',
-        host: '127.0.0.1',
-        pid: 41204,
-        kind: 'web',
-        shortKind: 'WEB',
-        label: 'Next.js Dev',
-        framework: 'Next.js',
-        status: 'healthy',
-        projectRoot: '/workspace/vibe-demo',
-        projectName: 'vibe-demo',
-        command: 'next dev -H 127.0.0.1 -p 3000',
-        source: 'live_preview',
-        isPreview: true,
-        isTest: false,
-        health: { ok: true, status: 'ok', liveReady: true, modelId: 'gemini-4-neon', provider: 'vertex' },
-      });
-    }
-    if (t >= 17) {
-      demoLocalServers.push({
-        id: 'demo-srv-8000',
-        port: 8000,
-        url: 'http://127.0.0.1:8000',
-        host: '127.0.0.1',
-        pid: 41188,
-        kind: 'adk',
-        shortKind: 'ADK',
-        label: 'ADK Server',
-        framework: 'ADK + FastAPI',
-        status: t >= 19 ? 'healthy' : 'listening',
-        projectRoot: '/workspace/vibe-demo',
-        projectName: 'vibe-demo',
-        command: 'uvicorn app.fast_api_app:app --host 127.0.0.1 --port 8000',
-        source: 'proc',
-        isPreview: true,
-        isTest: false,
-        health:
-          t >= 19
-            ? {
-                ok: true,
-                status: 'ok',
-                liveReady: true,
-                modelId: 'gemini-4-neon',
-                provider: 'vertex',
-                adkApps: ['civic_concierge'],
-              }
-            : null,
-      });
-    }
-    if (t >= 28 && t < 36.5) {
-      demoLocalServers.push({
-        id: 'demo-srv-15173',
-        port: 15173,
-        url: 'http://127.0.0.1:15173',
-        host: '127.0.0.1',
-        pid: 41902,
-        kind: 'qa',
-        shortKind: 'QA',
-        label: 'E2E Web Server',
-        framework: 'E2E Test',
-        status: 'healthy',
-        projectRoot: '/workspace/vibe-demo',
-        projectName: 'vibe-demo',
-        command: 'vite preview --port 15173',
-        source: 'proc',
-        isPreview: false,
-        isTest: true,
-        health: { ok: true, status: 'ok' },
-      });
-    }
-
-    return {
-      mode: 'demo',
-      updatedAt: nowIso,
-      swarmTitle: 'Vibe Games 65m Live Stage (45s Loop)',
-      currentStage,
-      completedStages: demoDoneStages.map((s) => s.id),
-      competition: {
-        mode: 'stage65',
-        startedAt: demoStartedIso,
-        durationMinutes: 65,
-        freezeAtMinute: 50,
-        architecture: 'nextjs_genai',
-        modelId: 'gemini-4-neon',
-        ambitionTarget: 'L4-L5',
-        stageGroup: 'Agentic Gov',
-        currentSlice: demoCurrentSlice,
-        completedSlices: demoCompletedSlices,
-        totalSlices: 2,
-        previewUrl: 'http://127.0.0.1:3000',
-        previewStatus: t >= 22 ? 'running' : 'starting',
-      },
-      localServers: demoLocalServers,
-      stages: STAGES_STAGE65,
-      stageVariant: 'stage65',
-      agents: demoAgents,
-      ticker: demoTicker.length > 0
-        ? demoTicker
-        : [
-            {
-              ts: nowIso,
-              agent: tickerAgent,
-              stage: currentStage,
-              text: tickerText,
-              shortText: tickerText,
-              kind: 'demo',
-              status: 'working',
-              toolName: '',
-            },
-          ],
-      logSummary: {
-        activeNow: demoActiveNow,
-        doneStages: demoDoneStages,
-        doneSteps: [],
-        inProgressSteps: [],
-      },
-    };
+    return state;
   }
 
   // ---------- Live API Polling ----------
@@ -1790,6 +2234,9 @@
       label.appendChild(checkbox);
       label.appendChild(meta);
 
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'filter-row-actions';
+
       const onlyBtn = document.createElement('button');
       onlyBtn.type = 'button';
       onlyBtn.className = 'filter-only-btn';
@@ -1804,10 +2251,63 @@
         setFilterPopoverOpen(false);
       });
 
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'filter-remove-btn';
+      removeBtn.innerHTML = '&times;';
+      removeBtn.title = `Remove ${proj.name || proj.path} from list`;
+      removeBtn.setAttribute('aria-label', `Remove project ${proj.name || proj.path} from list`);
+      removeBtn.setAttribute('data-testid', `btn-remove-${safeTestSlug}`);
+      removeBtn.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        removeBtn.disabled = true;
+        await removeProjectFromList(proj.path);
+      });
+
+      actionsWrap.appendChild(onlyBtn);
+      actionsWrap.appendChild(removeBtn);
+
       row.appendChild(label);
-      row.appendChild(onlyBtn);
+      row.appendChild(actionsWrap);
       projectFilterListEl.appendChild(row);
     }
+  }
+
+  async function removeProjectFromList(projectPath) {
+    const cleanPath = String(projectPath || '').trim();
+    if (!cleanPath) return { ok: false, error: 'Missing project path' };
+
+    try {
+      const resp = await fetch('/api/projects/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: cleanPath }),
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        if (pinPathErrorEl) {
+          pinPathErrorEl.textContent = errData.error || 'Unable to remove project';
+          pinPathErrorEl.hidden = false;
+        }
+        return { ok: false, error: errData.error || 'Unable to remove project' };
+      }
+      if (appState.projectOverride === cleanPath) {
+        appState.projectOverride = '';
+      }
+      if (appState.projectsOverride) {
+        const remaining = appState.projectsOverride
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item && item !== cleanPath);
+        appState.projectsOverride = remaining.join(',');
+      }
+    } catch (_) {
+      return { ok: false, error: 'Unable to reach stage server' };
+    }
+
+    appState.lastProjectListKey = '';
+    await pollLiveState();
+    return { ok: true };
   }
 
   async function applyProjectFilter(mode, projectList) {
@@ -1882,8 +2382,12 @@
             competition: data.competition && typeof data.competition === 'object' ? data.competition : null,
             localServers: Array.isArray(data.localServers) ? data.localServers : [],
             stages: Array.isArray(data.stages) && data.stages.length === 5 ? data.stages : STAGES,
-            stageVariant: data.stageVariant === 'deck' ? 'deck' : 'stage65',
+            stageVariant: 'unified',
             agents: Array.isArray(data.agents) && data.agents.length > 0 ? data.agents : DEFAULT_STANDBY_CREW,
+            tokenUsage:
+              data.tokenUsage && typeof data.tokenUsage === 'object' && Array.isArray(data.tokenUsage.byAgent)
+                ? data.tokenUsage
+                : { total: 0, input: 0, cacheRead: 0, output: 0, turns: 0, byAgent: [] },
             ticker: Array.isArray(data.ticker) ? data.ticker : [],
             logSummary: data.logSummary && typeof data.logSummary === 'object'
               ? {
@@ -1927,7 +2431,6 @@
     const stObj = STAGE_MAP[stageId];
     const activeStageObj = STAGE_MAP[state?.currentStage] || STAGES[0];
     const hasRichStageStatus =
-      !appState.demoMode &&
       state &&
       state.stageStatus &&
       typeof state.stageStatus === 'object' &&
@@ -2054,19 +2557,8 @@
       stageProgressEl.title = `${doneCount} of ${STAGES.length} competition stages completed`;
     }
 
-    // Dynamic vertical slice, Ambition Ladder & 65m/2h competition countdown pills
+    // Dynamic track / preview progress pill
     const comp = state && state.competition && typeof state.competition === 'object' ? state.competition : null;
-    if (ambitionPillEl) {
-      const targetText = comp && comp.ambitionTarget ? String(comp.ambitionTarget).trim() : '';
-      const groupText = comp && comp.stageGroup ? String(comp.stageGroup).trim() : '';
-      if (targetText || groupText) {
-        ambitionPillEl.textContent = targetText && groupText ? `${targetText} · ${groupText}` : (targetText || groupText);
-        ambitionPillEl.title = `Ambition Ladder Target: ${targetText || 'L3+'}${groupText ? ` - Group: ${groupText}` : ''}`;
-        ambitionPillEl.hidden = false;
-      } else {
-        ambitionPillEl.hidden = true;
-      }
-    }
     if (sliceProgressPillEl) {
       if (comp && comp.totalSlices > 0) {
         const activeSlice = Math.max(0, Number(comp.currentSlice) || 0);
@@ -2087,33 +2579,6 @@
         sliceProgressPillEl.hidden = false;
       } else {
         sliceProgressPillEl.hidden = true;
-      }
-    }
-
-    if (competitionTimerPillEl) {
-      if (comp && comp.startedAt && comp.durationMinutes > 0) {
-        const startedMs = Date.parse(comp.startedAt);
-        if (!Number.isNaN(startedMs)) {
-          const totalSecs = Math.round(comp.durationMinutes * 60);
-          const elapsedSecs = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
-          const remainingSecs = Math.max(0, totalSecs - elapsedSecs);
-          const hrs = Math.floor(remainingSecs / 3600);
-          const mins = Math.floor((remainingSecs % 3600) / 60);
-          const secs = remainingSecs % 60;
-          const pad = (n) => String(n).padStart(2, '0');
-          competitionTimerPillEl.textContent = hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
-          const freezeSecs = (Number(comp.freezeAtMinute) || Math.round(comp.durationMinutes * 0.67)) * 60;
-          const pastFreeze = elapsedSecs >= freezeSecs;
-          const nearFreeze = !pastFreeze && elapsedSecs >= freezeSecs - 600;
-          competitionTimerPillEl.classList.toggle('is-freeze-passed', pastFreeze);
-          competitionTimerPillEl.classList.toggle('is-freeze-warn', nearFreeze);
-          competitionTimerPillEl.title = `${comp.durationMinutes}m competition clock (${Math.floor(elapsedSecs / 60)}m elapsed, freeze at ${Math.round(freezeSecs / 60)}m)`;
-          competitionTimerPillEl.hidden = false;
-        } else {
-          competitionTimerPillEl.hidden = true;
-        }
-      } else {
-        competitionTimerPillEl.hidden = true;
       }
     }
 
@@ -2165,6 +2630,8 @@
           closeInspectDrawer();
         }
       }
+    } else if (appState.selectedTokenPoster) {
+      updateTokenPosterDrawer(state);
     }
   }
 
@@ -2582,6 +3049,7 @@
 
   function updateInspectDrawer(actor) {
     appState.selectedServerId = null;
+    appState.selectedTokenPoster = false;
     if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Current Activity';
     if (btnOpenServer) btnOpenServer.hidden = true;
     if (btnCopyServer) btnCopyServer.hidden = true;
@@ -2595,7 +3063,14 @@
     drawerNameEl.textContent = label;
     const roleLabel = a.role || 'agent';
     drawerRoleEl.textContent = t.isElf ? `${roleLabel} · elf` : roleLabel;
-    drawerModelEl.textContent = a.model ? `| ${a.model}` : '';
+    const tokSummary =
+      a.tokens && a.tokens.total > 0
+        ? `${formatTokenCount(a.tokens.total)} tok (in ${formatTokenCount(a.tokens.input)} / out ${formatTokenCount(a.tokens.output)} / cache ${formatTokenCount(a.tokens.cacheRead)})`
+        : '';
+    const modelParts = [];
+    if (a.model) modelParts.push(a.model);
+    if (tokSummary) modelParts.push(tokSummary);
+    drawerModelEl.textContent = modelParts.length > 0 ? `| ${modelParts.join(' · ')}` : '';
 
     const statusLabel =
       a.status === 'grilling'
@@ -2684,6 +3159,11 @@
         drawerConvEl.title = `Conversation ID: ${a.conversationId}`;
         drawerConvEl.className = `conv-chip${isThisOpen ? ' is-open' : ''}`;
         drawerConvEl.hidden = false;
+      } else if (a.isDemo) {
+        drawerConvEl.textContent = 'Demo (simulated)';
+        drawerConvEl.title = 'Simulated agent running inside the 45-second choreographed Demo Mode';
+        drawerConvEl.className = 'conv-chip is-standby';
+        drawerConvEl.hidden = false;
       } else {
         drawerConvEl.textContent = 'Standby (no live chat)';
         drawerConvEl.title = 'This standby character has no active Antigravity conversation';
@@ -2694,7 +3174,8 @@
 
     if (drawerOutputBoxEl && drawerOutputListEl) {
       const ticker = Array.isArray(appState.activeState?.ticker) ? appState.activeState.ticker : [];
-      const targetName = String(a.name || a.displayName || '').trim().replace(/^@+/, '').toLowerCase();
+      const targetName = String(a.name || '').trim().replace(/^@+/, '').toLowerCase();
+      const targetDisplay = String(a.displayName || '').trim().replace(/^@+/, '').toLowerCase();
       const agentEvents = ticker
         .filter((ev) => {
           if (a.conversationId && ev.convId) {
@@ -2704,7 +3185,7 @@
             return false;
           }
           const evName = String(ev.agent || '').trim().replace(/^@+/, '').toLowerCase();
-          return Boolean(targetName && evName === targetName);
+          return Boolean(evName && ((targetName && evName === targetName) || (targetDisplay && evName === targetDisplay)));
         })
         .slice(0, 6);
 
@@ -2914,6 +3395,7 @@
 
   function openServerInspectDrawer(serverId) {
     appState.selectedAgentId = null;
+    appState.selectedTokenPoster = false;
     appState.selectedServerId = serverId;
     appState.lastServersRenderKey = '';
     const servers = getActiveLocalServers();
@@ -2997,9 +3479,77 @@
     }
   }
 
+  function updateTokenPosterDrawer(state) {
+    const src = state || appState.activeState || appState.liveData;
+    const usage = getActiveTokenUsage(src);
+
+    drawerAvatarEl.style.background = 'linear-gradient(135deg, #991b1b, #d97706)';
+    drawerAvatarEl.textContent = 'TK';
+    drawerNameEl.textContent = 'Token Tally Poster';
+    drawerRoleEl.textContent = 'wall poster';
+    drawerModelEl.textContent = usage.turns > 0 ? `| ${usage.turns} turns` : '';
+
+    drawerStatusEl.textContent = usage.total > 0 ? `${formatTokenCount(usage.total)} Total` : 'Standby';
+    drawerStatusEl.className = `status-pill ${usage.total > 0 ? 'status-working' : 'status-idle'}`;
+    drawerStageEl.textContent = `Agents: ${usage.byAgent.length}`;
+
+    if (drawerProjectEl) {
+      if (src?.projectName) {
+        drawerProjectEl.textContent = src.projectName;
+        drawerProjectEl.hidden = false;
+      } else {
+        drawerProjectEl.hidden = true;
+      }
+    }
+    if (drawerConvEl) drawerConvEl.hidden = true;
+
+    if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Running Total Breakdown';
+    if (usage.total > 0) {
+      drawerActivityEl.textContent = `Total: ${usage.total.toLocaleString()} tokens (In: ${formatTokenCount(usage.input)} | Cache: ${formatTokenCount(usage.cacheRead)} | Out: ${formatTokenCount(usage.output)})`;
+    } else {
+      drawerActivityEl.textContent = 'No transcript token counts yet. As agents think and call tools, their token totals appear here and on the wall poster.';
+    }
+    drawerToolEl.hidden = true;
+    if (drawerStepsEl) drawerStepsEl.hidden = true;
+
+    if (drawerOutputBoxEl && drawerOutputListEl) {
+      if (usage.byAgent.length > 0) {
+        drawerOutputListEl.textContent = '';
+        for (const item of usage.byAgent) {
+          const li = document.createElement('li');
+          li.className = 'drawer-output-item';
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'drawer-output-text';
+          nameSpan.textContent = `${item.displayName}: ${item.total.toLocaleString()} tok (in ${formatTokenCount(item.input)} / cache ${formatTokenCount(item.cacheRead)} / out ${formatTokenCount(item.output)})`;
+          li.appendChild(nameSpan);
+          drawerOutputListEl.appendChild(li);
+        }
+        drawerOutputBoxEl.hidden = false;
+      } else {
+        drawerOutputBoxEl.hidden = true;
+      }
+    }
+
+    if (btnOpenConv) btnOpenConv.hidden = true;
+    if (btnCloseConv) btnCloseConv.hidden = true;
+    if (btnOpenServer) btnOpenServer.hidden = true;
+    if (btnCopyServer) btnCopyServer.hidden = true;
+    drawerEl.hidden = false;
+  }
+
+  function openTokenPosterDrawer() {
+    appState.selectedAgentId = null;
+    appState.selectedServerId = null;
+    appState.selectedTokenPoster = true;
+    appState.lastServersRenderKey = '';
+    if (appState.activeState) renderLocalServerPills(appState.activeState);
+    updateTokenPosterDrawer(appState.activeState || appState.liveData);
+  }
+
   function closeInspectDrawer() {
     appState.selectedAgentId = null;
     appState.selectedServerId = null;
+    appState.selectedTokenPoster = false;
     appState.lastServersRenderKey = '';
     if (appState.activeState) renderLocalServerPills(appState.activeState);
     drawerEl.hidden = true;
@@ -3437,6 +3987,331 @@
       text: '#e2e8f0',
       sketchText: '#334155',
     };
+  }
+
+  function formatTokenCompact(raw) {
+    const n = Number(raw) || 0;
+    if (n <= 0) return '0';
+    if (n >= 1000000) {
+      const m = n / 1000000;
+      return `${m >= 10 ? Math.round(m) : m.toFixed(1)}M`;
+    }
+    if (n >= 1000) {
+      const k = n / 1000;
+      return `${k >= 10 ? Math.round(k) : k.toFixed(1)}k`;
+    }
+    return String(Math.round(n));
+  }
+
+  function formatTokenCount(raw) {
+    const n = Number(raw) || 0;
+    if (n <= 0) return '0';
+    if (n >= 1000000) {
+      const m = n / 1000000;
+      return `${m >= 10 ? m.toFixed(1) : m.toFixed(2)}M`;
+    }
+    if (n >= 1000) {
+      const k = n / 1000;
+      return `${k >= 100 ? Math.round(k) : k.toFixed(1)}k`;
+    }
+    return String(Math.round(n));
+  }
+
+  function getActiveTokenUsage(state) {
+    const src = state || appState.activeState || appState.liveData;
+    const tu = src?.tokenUsage;
+    if (tu && typeof tu === 'object' && Array.isArray(tu.byAgent)) {
+      return tu;
+    }
+    return { total: 0, input: 0, cacheRead: 0, output: 0, turns: 0, byAgent: [] };
+  }
+
+  function formatPosterAgentLabel(displayName, maxChars) {
+    const clean = String(displayName || 'agent').trim();
+    if (clean.length <= maxChars) return clean;
+    const shortened = clean
+      .replace(/^@coordinator$/, '@coord')
+      .replace(/^cuj-researcher$/i, 'cuj-res')
+      .replace(/^agent-architect$/i, 'arch')
+      .replace(/^stage-demo-verifier$/i, 'demo')
+      .replace(/^e2e-verifier$/i, 'e2e-qa')
+      .replace(/^ui-auditor$/i, 'ui-qa')
+      .replace(/^deck-auditor$/i, 'deck')
+      .replace(/^@frontend-ui$/i, '@front')
+      .replace(/^@agent-backend$/i, '@back');
+    if (shortened.length <= maxChars) return shortened;
+    return `${shortened.slice(0, Math.max(2, maxChars - 1))}.`;
+  }
+
+  const MARKER_INKS = ['#1d4ed8', '#15803d', '#9a3412', '#6b21a8', '#0f766e', '#be123c'];
+
+  function drawTokenPoster(c, layout, state, time, isSelected, isHovered) {
+    const box = layout?.tokenPoster;
+    if (!box || box.w < 54 || box.h < 50) return null;
+
+    const usage = getActiveTokenUsage(state);
+    const { x, y, w, h } = box;
+    const compact = w < 138 || h < 98;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+
+    c.save();
+    setSketchOutlines(c, false);
+
+    // Slight natural hand-taped tilt on the workshop wall
+    c.translate(cx, cy);
+    c.rotate(-0.016);
+    c.translate(-w / 2, -h / 2);
+
+    // Soft wall drop shadow
+    c.fillStyle = appState.sketchMode ? 'rgba(51, 65, 85, 0.14)' : 'rgba(2, 6, 23, 0.48)';
+    roundRectPath(c, 3, 4, w, h, 3);
+    c.fill();
+
+    // Warm cream chart-paper poster body
+    const paperGrad = c.createLinearGradient(0, 0, 0, h);
+    paperGrad.addColorStop(0, '#fefce8');
+    paperGrad.addColorStop(0.55, '#fdf6dc');
+    paperGrad.addColorStop(1, '#f6e8c1');
+    c.fillStyle = paperGrad;
+    roundRectPath(c, 0, 0, w, h, 2.5);
+    c.fill();
+
+    // Subtle curled paper border & hover/selected highlight
+    c.strokeStyle = isSelected
+      ? '#fbbf24'
+      : isHovered
+        ? '#f59e0b'
+        : appState.sketchMode
+          ? '#334155'
+          : 'rgba(120, 86, 44, 0.55)';
+    c.lineWidth = isSelected || isHovered ? 2 : 1.1;
+    roundRectPath(c, 0, 0, w, h, 2.5);
+    c.stroke();
+
+    // Faint blue chart-paper horizontal guide lines
+    c.strokeStyle = 'rgba(59, 130, 246, 0.12)';
+    c.lineWidth = 0.75;
+    const ruleStart = compact ? 18 : 25;
+    const ruleStep = compact ? 11 : 13.5;
+    for (let ry = ruleStart; ry < h - 8; ry += ruleStep) {
+      c.beginPath();
+      c.moveTo(5, ry);
+      c.lineTo(w - 5, ry);
+      c.stroke();
+    }
+
+    // Two translucent masking-tape strips holding the top corners
+    const tapeW = compact ? 18 : 24;
+    const tapeH = compact ? 6 : 8;
+    c.save();
+    c.translate(9, 2);
+    c.rotate(-0.38);
+    c.fillStyle = 'rgba(253, 224, 71, 0.62)';
+    c.fillRect(-tapeW / 2, -tapeH / 2, tapeW, tapeH);
+    c.strokeStyle = 'rgba(180, 135, 30, 0.35)';
+    c.lineWidth = 0.6;
+    c.strokeRect(-tapeW / 2, -tapeH / 2, tapeW, tapeH);
+    c.restore();
+
+    c.save();
+    c.translate(w - 9, 2);
+    c.rotate(0.36);
+    c.fillStyle = 'rgba(253, 224, 71, 0.62)';
+    c.fillRect(-tapeW / 2, -tapeH / 2, tapeW, tapeH);
+    c.strokeStyle = 'rgba(180, 135, 30, 0.35)';
+    c.lineWidth = 0.6;
+    c.strokeRect(-tapeW / 2, -tapeH / 2, tapeW, tapeH);
+    c.restore();
+
+    // Tiny red pushpin at top-center
+    c.fillStyle = '#dc2626';
+    c.beginPath();
+    c.arc(w / 2, 4.5, compact ? 2.2 : 2.8, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    c.beginPath();
+    c.arc(w / 2 - 0.7, 3.8, compact ? 0.7 : 0.9, 0, Math.PI * 2);
+    c.fill();
+
+    // Marker-pen header
+    const padX = compact ? 5 : 7;
+    const headerFontPx = compact ? 9 : 11.5;
+    c.font = `700 ${headerFontPx}px ${SKETCH_FONT}`;
+    c.fillStyle = '#991b1b';
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    c.fillText(compact ? 'TOKENS' : 'TOKEN TALLY', w / 2, compact ? 7 : 8.5);
+
+    // Wobbly hand-drawn marker underline under header
+    const underY = compact ? 17.5 : 22;
+    c.strokeStyle = 'rgba(153, 27, 27, 0.82)';
+    c.lineWidth = compact ? 1.3 : 1.7;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(padX + 4, underY);
+    c.quadraticCurveTo(w * 0.32, underY - 1.3, w * 0.55, underY + 0.5);
+    c.quadraticCurveTo(w * 0.78, underY + 1.3, w - padX - 4, underY - 0.5);
+    c.stroke();
+
+    // Column anchors for wide tabular In / Out / Cache layout
+    const colCchX = w - padX;
+    const colGap = Math.max(27, Math.min(34, Math.round(w * 0.175)));
+    const colOutX = colCchX - colGap;
+    const colInX = colOutX - colGap;
+
+    let listTop = underY + (compact ? 2.5 : 4);
+    if (!compact) {
+      // Hand-lettered column header row: Agent | In | Out | Cch
+      c.font = `700 8.5px ${SKETCH_FONT}`;
+      c.fillStyle = 'rgba(51, 65, 85, 0.82)';
+      c.textBaseline = 'top';
+      c.textAlign = 'left';
+      c.fillText('Agent', padX + 5, listTop);
+      c.textAlign = 'right';
+      c.fillText('In', colInX, listTop);
+      c.fillText('Out', colOutX, listTop);
+      c.fillText('Cch', colCchX, listTop);
+      listTop += 11.5;
+    }
+
+    // Reserve footer band for running totals (In / Out / Cch + Grand Total)
+    const footerH = compact ? 24 : 33;
+    const listBottom = h - footerH - 2;
+    const availH = Math.max(11, listBottom - listTop);
+    const rowFontPx = compact ? 8 : 9.2;
+    const rowH = compact ? 10.5 : 13;
+    const maxRows = Math.max(1, Math.floor(availH / rowH));
+    const agents = Array.isArray(usage.byAgent) ? usage.byAgent : [];
+
+    if (agents.length === 0) {
+      c.font = `600 ${rowFontPx}px ${SKETCH_FONT}`;
+      c.fillStyle = 'rgba(30, 58, 138, 0.72)';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(compact ? 'Ready...' : 'Ready to tally!', w / 2, listTop + availH * 0.45);
+    } else {
+      const hasOverflow = agents.length > maxRows;
+      const visibleCount = hasOverflow ? Math.max(1, maxRows - 1) : Math.min(agents.length, maxRows);
+      const nameColW = compact ? w - padX * 2 - 34 : Math.max(38, colInX - (padX + 7) - 24);
+      const maxLabelChars = compact ? 6 : Math.max(6, Math.floor(nameColW / 5.1));
+
+      for (let i = 0; i < visibleCount; i += 1) {
+        const item = agents[i];
+        const ry = listTop + i * rowH;
+        const ink = MARKER_INKS[hashString(item.name || item.displayName || String(i)) % MARKER_INKS.length];
+        const isWorking = item.status === 'working' || item.status === 'grilling';
+
+        // Tiny marker ink dot (pulses when agent is actively generating)
+        const dotX = padX + 2;
+        const dotY = ry + rowH * 0.46;
+        c.fillStyle = ink;
+        c.globalAlpha = isWorking ? 0.65 + 0.35 * Math.sin(time * 5 + i) : 0.85;
+        c.beginPath();
+        c.arc(dotX, dotY, compact ? 1.4 : 1.8, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 1;
+
+        c.font = `700 ${rowFontPx}px ${SKETCH_FONT}`;
+        c.fillStyle = ink;
+        c.textAlign = 'left';
+        c.textBaseline = 'top';
+        const shortName = formatPosterAgentLabel(item.displayName || item.name, maxLabelChars);
+        c.fillText(shortName, padX + (compact ? 5 : 6.5), ry + 0.5);
+
+        c.textAlign = 'right';
+        if (compact) {
+          c.fillText(formatTokenCompact(item.total), w - padX, ry + 0.5);
+        } else {
+          c.fillText(formatTokenCompact(item.input), colInX, ry + 0.5);
+          c.fillText(formatTokenCompact(item.output), colOutX, ry + 0.5);
+          c.fillText(formatTokenCompact(item.cacheRead), colCchX, ry + 0.5);
+        }
+      }
+
+      if (hasOverflow) {
+        const hiddenCount = agents.length - visibleCount;
+        const ry = listTop + visibleCount * rowH;
+        c.font = `600 ${Math.max(7.5, rowFontPx - 0.8)}px ${SKETCH_FONT}`;
+        c.fillStyle = 'rgba(71, 85, 105, 0.86)';
+        c.textAlign = 'left';
+        c.textBaseline = 'top';
+        c.fillText(`+${hiddenCount} more`, padX + 4, ry + 0.5);
+      }
+    }
+
+    // Hand-drawn marker separator above TOTAL
+    const sepY = h - footerH;
+    c.strokeStyle = 'rgba(30, 41, 59, 0.72)';
+    c.lineWidth = compact ? 1.1 : 1.5;
+    c.beginPath();
+    c.moveTo(padX, sepY);
+    c.quadraticCurveTo(w * 0.5, sepY + 1.0, w - padX, sepY - 0.4);
+    c.stroke();
+
+    if (compact) {
+      // Compact footer: Line 1 = In/Out/Cch mini summary, Line 2 = highlighted TOT
+      c.font = `700 7.2px ${SKETCH_FONT}`;
+      c.fillStyle = '#334155';
+      c.textAlign = 'center';
+      c.textBaseline = 'top';
+      c.fillText(
+        `I:${formatTokenCompact(usage.input)} O:${formatTokenCompact(usage.output)} C:${formatTokenCompact(usage.cacheRead)}`,
+        w / 2,
+        sepY + 2
+      );
+
+      const hlY = sepY + 11.5;
+      c.fillStyle = 'rgba(250, 204, 21, 0.46)';
+      c.fillRect(padX - 1, hlY, w - padX * 2 + 2, 11);
+
+      c.font = `800 9px ${SKETCH_FONT}`;
+      c.textBaseline = 'middle';
+      c.fillStyle = '#0f172a';
+      c.textAlign = 'left';
+      c.fillText('TOT', padX + 1, hlY + 5.5);
+      c.fillStyle = '#991b1b';
+      c.textAlign = 'right';
+      c.fillText(formatTokenCount(usage.total), w - padX - 1, hlY + 5.5);
+    } else {
+      // Wide footer: Line 1 = column sums (In / Out / Cch), Line 2 = yellow-highlighted TOTAL
+      const sumY = sepY + 3;
+      c.font = `700 8.8px ${SKETCH_FONT}`;
+      c.fillStyle = '#1e293b';
+      c.textBaseline = 'top';
+      c.textAlign = 'left';
+      c.fillText('Sum', padX + 2, sumY);
+      c.textAlign = 'right';
+      c.fillText(formatTokenCompact(usage.input), colInX, sumY);
+      c.fillText(formatTokenCompact(usage.output), colOutX, sumY);
+      c.fillText(formatTokenCompact(usage.cacheRead), colCchX, sumY);
+
+      // Translucent yellow highlighter swipe behind grand TOTAL
+      const hlY = sepY + 15.5;
+      const hlH = 14.5;
+      c.fillStyle = 'rgba(250, 204, 21, 0.46)';
+      c.beginPath();
+      c.moveTo(padX - 1, hlY + 1.2);
+      c.lineTo(w - padX + 1, hlY);
+      c.lineTo(w - padX + 2, hlY + hlH);
+      c.lineTo(padX - 2, hlY + hlH - 0.8);
+      c.closePath();
+      c.fill();
+
+      c.font = `800 11px ${SKETCH_FONT}`;
+      c.textBaseline = 'middle';
+      const totalMidY = hlY + hlH * 0.52;
+      c.fillStyle = '#0f172a';
+      c.textAlign = 'left';
+      c.fillText('TOTAL', padX + 2, totalMidY);
+      c.fillStyle = '#991b1b';
+      c.textAlign = 'right';
+      c.fillText(formatTokenCount(usage.total), w - padX - 1, totalMidY);
+    }
+
+    c.restore();
+
+    return { x, y, w, h };
   }
 
   function drawLocalServerRack(c, layout, servers, time, selectedServerId, hoveredServerId) {
@@ -4656,61 +5531,50 @@
       });
       c.globalAlpha = 1;
     } else if (stageId === 'deck') {
-      // Mode-adaptive Stage 5 monitor: Live Stage Demo (stage65) OR Pitch Slide Screen (2h/sprint) + red-ribbon launch gift box
+      // Stage 5 Live Demo monitor: Alberta civic header bar, pulsing LIVE dot, status bars + red-ribbon launch gift box
       const sw = w * 0.46;
       const sh = 18 * scale;
       c.fillStyle = '#0f172a';
       roundRectPath(c, -w * 0.42, -sh - 4, sw, sh, 3);
       c.fill();
       c.strokeStyle = isActive
-        ? (useDeckMode ? '#fbbf24' : '#38bdf8')
+        ? '#38bdf8'
         : isDone
           ? '#4ade80'
           : '#64748b';
       c.lineWidth = 1.5;
       c.stroke();
 
-      if (useDeckMode) {
-        // Mini pitch slide graphic inside screen (2h / sprint / post-show deck)
-        c.fillStyle = '#fbbf24';
-        c.fillRect(-w * 0.42 + 4, -sh - 1, sw * 0.55, 2.6 * scale);
-        c.fillStyle = '#38bdf8';
-        c.fillRect(-w * 0.42 + 4, -sh + 4, sw * 0.32, 7 * scale);
-        c.fillStyle = '#4ade80';
-        c.fillRect(-w * 0.42 + 4 + sw * 0.38, -sh + 5.5, sw * 0.42, 5.5 * scale);
-      } else {
-        // Live Stage Demo monitor (stage65): Alberta civic header bar, pulsing ON AIR dot, ascending L3->L4->L5 ladder bars
-        const sx = -w * 0.42 + 3;
-        const sy = -sh - 1.5;
-        const innerW = sw - 6;
+      const sx = -w * 0.42 + 3;
+      const sy = -sh - 1.5;
+      const innerW = sw - 6;
 
-        // Alberta civic blue top bar
-        c.fillStyle = '#0070c4';
-        c.fillRect(sx, sy, innerW, 3.2 * scale);
+      // Alberta civic blue top bar
+      c.fillStyle = '#0070c4';
+      c.fillRect(sx, sy, innerW, 3.2 * scale);
 
-        // Pulsing ON AIR / LIVE beacon dot on upper-right of header
-        const pulse = isActive ? 0.55 + 0.45 * Math.sin(time * 6) : 0.9;
-        c.fillStyle = isDone ? '#4ade80' : '#ef4444';
-        c.globalAlpha = pulse;
-        c.beginPath();
-        c.arc(sx + innerW - 2.6 * scale, sy + 1.6 * scale, 1.5 * scale, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = 1;
+      // Pulsing LIVE beacon dot on upper-right of header
+      const pulse = isActive ? 0.55 + 0.45 * Math.sin(time * 6) : 0.9;
+      c.fillStyle = isDone ? '#4ade80' : '#ef4444';
+      c.globalAlpha = pulse;
+      c.beginPath();
+      c.arc(sx + innerW - 2.6 * scale, sy + 1.6 * scale, 1.5 * scale, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 1;
 
-        // Ascending Ambition Ladder steps (L3 -> L4 -> L5)
-        const baseY = -sh + 12.2 * scale;
-        const stepColors = ['#fbbf24', '#38bdf8', '#4ade80'];
-        const stepHeights = [3.6 * scale, 5.8 * scale, 8.0 * scale];
-        const stepW = Math.max(3, (innerW - 8) / 3);
-        for (let i = 0; i < 3; i += 1) {
-          const lift = isActive ? 0.8 + 0.2 * Math.sin(time * 5 + i * 1.1) : 1;
-          const bh = stepHeights[i] * lift;
-          c.fillStyle = stepColors[i];
-          c.globalAlpha = isActive || isDone ? 0.96 : 0.72;
-          c.fillRect(sx + 1 + i * (stepW + 2.5), baseY - bh, stepW, bh);
-        }
-        c.globalAlpha = 1;
+      // Live workflow telemetry bars
+      const baseY = -sh + 12.2 * scale;
+      const stepColors = ['#fbbf24', '#38bdf8', '#4ade80'];
+      const stepHeights = [3.6 * scale, 5.8 * scale, 8.0 * scale];
+      const stepW = Math.max(3, (innerW - 8) / 3);
+      for (let i = 0; i < 3; i += 1) {
+        const lift = isActive ? 0.8 + 0.2 * Math.sin(time * 5 + i * 1.1) : 1;
+        const bh = stepHeights[i] * lift;
+        c.fillStyle = stepColors[i];
+        c.globalAlpha = isActive || isDone ? 0.96 : 0.72;
+        c.fillRect(sx + 1 + i * (stepW + 2.5), baseY - bh, stepW, bh);
       }
+      c.globalAlpha = 1;
 
       // Gift-wrapped red-ribbon launch box on right
       const gx = w * 0.14;
@@ -6619,6 +7483,14 @@
 
       // Draw both festive zones (each strictly clipped to its own room) + connecting doorway
       drawWorkshopStage(activeCtx, layout, appState.time, activeStageId, workingStages, grillingStages, completedStages);
+      lastTokenPosterHitbox = drawTokenPoster(
+        activeCtx,
+        layout,
+        state,
+        appState.time,
+        appState.selectedTokenPoster,
+        appState.hoveredTokenPoster
+      );
       lastServerHitboxes = drawLocalServerRack(
         activeCtx,
         layout,
@@ -6678,14 +7550,13 @@
         }
 
         // 2. Workstations + crisp desk label pills in front of workers' lower torso/legs
-        const useDeckMode = isDeckPresentationMode(state);
         for (const st of row) {
           const desk = layout.desks[st.id];
           const isGrilling = grillingStages.has(st.id);
           const stageVisual = stageVisualById[st.id] || {};
           const isActive = workingStages.has(st.id) || isGrilling || (st.id === activeStageId && !stageVisual.isDone);
           const stMeta = getStageMeta(state, st.id);
-          drawWorkstation(activeCtx, st.id, stMeta.deskLabel, desk.x, desk.y, desk.w, layout.scale, isActive, appState.time, isGrilling, stageVisual, useDeckMode);
+          drawWorkstation(activeCtx, st.id, stMeta.deskLabel, desk.x, desk.y, desk.w, layout.scale, isActive, appState.time, isGrilling, stageVisual);
         }
 
         // 3. Staggered worker name badge pills cleanly below the desk label (0 overlap even with 3 swarm builders!)
@@ -6792,18 +7663,27 @@
     return null;
   }
 
+  function isHitTokenPoster(x, y) {
+    const hb = lastTokenPosterHitbox;
+    if (!hb) return false;
+    return x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h;
+  }
+
   canvas.addEventListener('pointermove', (ev) => {
     const pt = getCanvasCoords(ev);
     const hitId = findHitActor(pt.x, pt.y);
     const hitServerId = hitId ? null : findHitServer(pt.x, pt.y);
+    const hitPoster = !hitId && !hitServerId && isHitTokenPoster(pt.x, pt.y);
     appState.hoveredAgentId = hitId;
     appState.hoveredServerId = hitServerId;
-    canvas.style.cursor = hitId || hitServerId ? 'pointer' : 'default';
+    appState.hoveredTokenPoster = hitPoster;
+    canvas.style.cursor = hitId || hitServerId || hitPoster ? 'pointer' : 'default';
   });
 
   canvas.addEventListener('pointerleave', () => {
     appState.hoveredAgentId = null;
     appState.hoveredServerId = null;
+    appState.hoveredTokenPoster = false;
     canvas.style.cursor = 'default';
   });
 
@@ -6830,6 +7710,10 @@
       openServerInspectDrawer(hitServerId);
       return;
     }
+    if (isHitTokenPoster(pt.x, pt.y)) {
+      openTokenPosterDrawer();
+      return;
+    }
     closeInspectDrawer();
   });
 
@@ -6845,6 +7729,11 @@
     if (hitServerId) {
       ev.preventDefault();
       openServerInspectDrawer(hitServerId);
+      return;
+    }
+    if (isHitTokenPoster(pt.x, pt.y)) {
+      ev.preventDefault();
+      openTokenPosterDrawer();
     }
   });
 
@@ -6970,6 +7859,59 @@
     });
   }
 
+  function formatStopwatch(ms) {
+    const totalSecs = Math.max(0, Math.floor(ms / 1000));
+    const hrs = Math.floor(totalSecs / 3600);
+    const mins = Math.floor((totalSecs % 3600) / 60);
+    const secs = totalSecs % 60;
+    const mm = String(mins).padStart(2, '0');
+    const ss = String(secs).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function renderStopwatch() {
+    if (!stopwatchTimeEl) return;
+    const now = performance.now();
+    const totalMs = appState.stopwatchRunning
+      ? appState.stopwatchElapsedMs + (now - appState.stopwatchLastTickMs)
+      : appState.stopwatchElapsedMs;
+    stopwatchTimeEl.textContent = formatStopwatch(totalMs);
+    if (btnStopwatch) {
+      btnStopwatch.classList.toggle('is-active', appState.stopwatchRunning);
+      btnStopwatch.setAttribute('aria-pressed', String(appState.stopwatchRunning));
+      btnStopwatch.title = appState.stopwatchRunning
+        ? 'Pause manual stopwatch'
+        : 'Start manual stopwatch';
+    }
+  }
+
+  setInterval(() => {
+    if (appState.stopwatchRunning) renderStopwatch();
+  }, 500);
+
+  if (btnStopwatch) {
+    btnStopwatch.addEventListener('click', () => {
+      const now = performance.now();
+      if (appState.stopwatchRunning) {
+        appState.stopwatchElapsedMs += now - appState.stopwatchLastTickMs;
+        appState.stopwatchRunning = false;
+      } else {
+        appState.stopwatchLastTickMs = now;
+        appState.stopwatchRunning = true;
+      }
+      renderStopwatch();
+    });
+  }
+
+  if (btnStopwatchReset) {
+    btnStopwatchReset.addEventListener('click', () => {
+      appState.stopwatchRunning = false;
+      appState.stopwatchElapsedMs = 0;
+      appState.stopwatchLastTickMs = 0;
+      renderStopwatch();
+    });
+  }
+
   function syncToggleButtons() {
     btnDemo.classList.toggle('is-active', appState.demoMode);
     btnDemo.setAttribute('aria-pressed', String(appState.demoMode));
@@ -6985,6 +7927,7 @@
       btnSketch.setAttribute('aria-pressed', String(appState.sketchMode));
     }
     document.body.classList.toggle('sketch-mode', appState.sketchMode);
+    renderStopwatch();
   }
 
   btnDemo.addEventListener('click', () => {

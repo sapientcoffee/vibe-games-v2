@@ -38,22 +38,23 @@ Complete these checks before the show starts (never echo API keys or `.env` file
 
 ---
 
-## 3. Track A: Running with `vibe-games-v2` Plugin (`stage65` Mode)
+## 3. Track A: Running with `vibe-games-v2` Plugin (Unified Workflow)
 
-As soon as the winning group is announced and the 65-minute clock starts:
+As soon as the winning group is announced and you are ready to build:
 
 ```text
-/vibe-sprint stage65 <paste winning group name, 3 personas, and their constraints>
+/vibe-sprint <paste winning group name, 3 personas, and their constraints>
 ```
 
-What happens automatically:
-1. Probes the laptop's working Gemini model into `.env.local` via `scripts/probe_gemini_env.mjs` and opens `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` with the **65:00 countdown** and **Ambition Ladder pill**.
-2. Runs 1 fast public-data citation pass (`search_web`), renders a compact **Ambition Ladder Blueprint**, and asks **2 fast clicks** (Hero Arc + Signature Futurism/Constraint Hook).
-3. Launches `run_workflow` in `stage65` mode (`nextjs_genai` single-server `:3000`, 2 slices, skips non-scoring slides):
-   - **Slice 1** lands on `http://127.0.0.1:3000` before mid-sprint check-in.
-   - **Slice 2** adds the L4 Proactive Trigger + L5 Agent-to-Agent Protocol + Companion Personas + Real Constraints + 3-Tab Receipts/Path-to-Real Drawer.
-   - **Phase 3.5 & 4** polish projector legibility, harden the live demo path, and write **`docs/DEMO_SCRIPT.md`** (your 6-minute cue card).
-4. Optional post-show: after the event ends, you can run `/vibe-deck-html` if you want a recap deck for LinkedIn or GitHub Pages.
+What happens automatically (one unified, time-agnostic pipeline; manage your clock on the room display or via Christmas Stage's manual stopwatch):
+1. Hardlinks pre-warmed Next.js cache + probes the laptop's working Gemini model into `.env.local` via `scripts/probe_gemini_env.mjs` and opens `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready` + manual stopwatch).
+2. Runs 1 fast public-data citation pass (`search_web`), renders a compact inline Blueprint card, and asks **2 fast clicks** (Hero Arc + Signature Wow Hook / Constraint).
+3. Launches `run_workflow` (Next.js App Router + `@google/genai` + `zod` + `framer-motion` on `:3000`, zero slide deck generation):
+   - **Phase 1 (Contract Lock & 5-Way Plan Review)** writes `docs/SPEC.md`, `docs/DESIGN.md`, `src/lib/schemas.ts`, and `src/lib/fixtures.ts`, then fans out 5 parallel `rubric-judge` specialists (`model="flash"`) to catch and patch critical gaps before coding starts.
+   - **Phase 2 (Parallel Split Build)** runs **Track A (Mock-First Complete UI)** live on `http://127.0.0.1:3000` immediately || **Track B (Live Gemini Agent & SSE `/api/agent`)** hot-enabling the `Live` toggle on join with zero UI rewrite.
+   - **Phase 3 (6-Way Parallel Audit & Polish)** runs `ui-auditor` + 5 parallel `rubric-judge` specialists concurrently and folds all visual, rubric, and `docs/FEEDBACK.md` notes into one surgical polish pass.
+   - **Phase 4 (Demo Hardening)** verifies build, Tailwind v4 CSS, `/api/health`, Replay + Live `/api/agent`, `Alt+R` Reset Demo, and writes **`docs/DEMO_SCRIPT.md`** (4-beat cue card + simulated judge feedback + tough Q&A prep).
+4. Optional standalone skills (outside this workflow): `/vibe-e2e`, `/vibe-deploy-cloud-run`, or `/vibe-deck-html` if ever needed post-event.
 
 ---
 
@@ -73,11 +74,11 @@ Winning group & personas:
 1. Run a quick web search (20-30s) strictly for accurate public government program names, eligibility rules, jurisdictional boundaries (provincial vs federal/municipal/private), and real public URLs (e.g., alberta.ca / canada.ca) so every citation on screen is authentic public data.
 2. Create ONLY two lean docs:
    - docs/SPEC.md (<= 80 lines): Single-server Next.js App Router contract (GET /api/health returning status, live_ready, provider, model_id; POST /api/agent running @google/genai tool orchestration + zod schemas with 100% deterministic Replay Mode parity), shared Zod data definitions, Real vs. Mocked ledger, and core data-testid hooks.
-   - docs/DESIGN.md (<= 60 lines): "Remove the Walls" UX (NOT a blank chatbot or legacy menu portal). Aim to visibly climb the Ambition Ladder live: L3 Complete Transaction -> L4 Government Comes to You First -> L5 Your Agent Talks to Theirs. Lock Alberta-calibrated civic palette (#0070c4 interactive blue, #004f84 hover, #0081a2 brand teal, #333333 ink, #ffffff/#f1f1f1 surfaces, Light + Dark modes, ALPHA prototype strip noting fictional personas & public data, zero official government crests), projector legibility (body >= 15px, large tabular-nums KPIs, lucide-react icons only, zero emoji chrome, zero nested Cardocalypse boxes), and a collapsible 3-tab "Show Your Receipts" drawer:
+   - docs/DESIGN.md (<= 60 lines): "Remove the Walls" UX (NOT a blank chatbot or legacy menu portal). Aim to visibly demonstrate end-to-end transaction completion, proactive outreach, and agent-to-agent delegation (keep `L3 -> L4 -> L5` / "Ambition Ladder" strictly out of the citizen-facing UI; let the live workflows speak for themselves). Lock Alberta-calibrated civic palette (#0070c4 interactive blue, #004f84 hover, #0081a2 brand teal, #333333 ink, #ffffff/#f1f1f1 surfaces, Light + Dark modes, ALPHA prototype strip noting fictional personas & public data, zero official government crests), projector legibility (body >= 15px, large tabular-nums KPIs, lucide-react icons only, zero emoji chrome, zero nested Cardocalypse boxes), and a collapsible 3-tab "Show Your Receipts" drawer:
      Tab 1: Official Receipts, Public Sources & Honest Boundaries (what it cannot do yet)
      Tab 2: Real vs. Mocked Ledger
      Tab 3: Path to Real Blueprint (Shared Zod Schema, Cross-Ministry Data Flow, Legal Authority/Consent, Open Agent API Manifest).
-Do NOT write app code yet; finish SPEC.md and DESIGN.md cleanly first.
+Do NOT write app code yet; finish SPEC.md and DESIGN.md cleanly first, then run an adversarial rubric review against all 5 judge lenses (Ambition, Useful, Trustworthy, Path to Real, Wow) and patch any critical plan gaps before coding.
 ```
 
 ### Step 2 (Minutes 5-22): Slice 1 Walking Skeleton + Hero L3-L4 Live Before Mid-Sprint Check-In
@@ -85,7 +86,7 @@ Do NOT write app code yet; finish SPEC.md and DESIGN.md cleanly first.
 Build Slice 1 strictly following docs/SPEC.md and docs/DESIGN.md so our Hero Persona works end-to-end on http://127.0.0.1:3000 BEFORE the mid-sprint check-in:
 - Use ONLY pre-installed packages (next, react, react-dom, typescript, tailwindcss, lucide-react, framer-motion, clsx, tailwind-merge, @google/genai, zod). Never hardcode MODEL_ID; read process.env.MODEL_ID with graceful fallback and never print API keys.
 - Build src/lib/schemas.ts (Zod shared data definitions), src/lib/fixtures.ts (deterministic Replay Mode parity + public citations + Real vs. Mocked ledger), src/lib/agent.ts (@google/genai tool orchestration with graceful 429/error handling), src/app/api/health/route.ts, and src/app/api/agent/route.ts.
-- Build the projector-legible UI with inline SVG favicon, ALPHA fictional-persona disclaimer strip, single-row header (Ambition Ladder badge, Live/Replay toggle, "Show Your Receipts" drawer trigger, Reset Demo button + Alt+R shortcut, Light/Dark toggle), Hero Persona pre-loaded above the fold completing a real Level 3-4 multi-ministry transaction with framer-motion status cascade, HITL single-consent confirmation, stamped receipt, and the collapsible 3-tab Receipts & Path-to-Real drawer.
+- Build the projector-legible UI with inline SVG favicon, ALPHA fictional-persona disclaimer strip, single-row header (clean service title, Live/Replay toggle, "Show Your Receipts" drawer trigger, Reset Demo button + Alt+R shortcut, Light/Dark toggle; zero "L3 -> L4 -> L5" or "Ambition Ladder" rubric badges in citizen-facing chrome), Hero Persona pre-loaded above the fold completing a real multi-ministry transaction with framer-motion status cascade, HITL single-consent confirmation, stamped receipt, and the collapsible 3-tab Receipts & Path-to-Real drawer.
 - Verify with `npx tsc --noEmit` and `npm run build`, then start the server on http://127.0.0.1:3000 so I can test live now.
 ```
 
@@ -102,7 +103,7 @@ Now build Slice 2 to push this into undeniable Level 4 -> Level 5 "Remove the Wa
 ### Step 4 (Minutes 48-58): T-10m Polish, Demo Hardening & 6-Minute Cue Card
 ```text
 We are entering the final 10 minutes. Feature freeze now:
-1. Audit projector readability (body >= 15px, crisp contrast in Light & Dark, zero horizontal overflow, zero console errors, zero HTTP 500s).
+1. Run an adversarial rubric review of the live implementation against all 5 judge lenses (Ambition, Useful, Trustworthy, Path to Real, Wow) alongside projector readability checks (body >= 15px, crisp contrast in Light & Dark, zero horizontal overflow, zero console errors, zero HTTP 500s) and close any critical scoring gaps.
 2. Verify our exact live demo flow works end-to-end in BOTH Live Gemini mode and instant Replay fallback mode, and verify Reset Demo (Alt+R) returns cleanly to the opening screen.
 3. Write a crisp 1-page docs/DEMO_SCRIPT.md cue card structured around the exact 6-minute stage rubric:
    - 0:00-0:30 Who & What (Persona, constraint, Ambition Ladder level reached)
@@ -118,7 +119,7 @@ Leave the app built, running cleanly on http://127.0.0.1:3000, and reset to the 
 
 | Segment | Time | What to Show on Screen | Judge Lens Hit |
 | :--- | :--- | :--- | :--- |
-| **1. Who & What** | `0:30` | Point to the Persona Switcher & Ambition Ladder pill (`L3 -> L4 -> L5`). Name the person, their real constraint, and state out loud the level you are proving live. | **Ambition** |
+| **1. Who & What** | `0:30` | Point to the Persona Switcher. Name the person, their real constraint, and state out loud what the service is about to do for them. | **Ambition** |
 | **2. Run It Live** | `4:00` | Click through **L3** (work finished across ministries with one consent, not explained) -> trigger **L4** (government comes to them first) -> flip to **L5** (Citizen's Personal Agent transacts with Government's Agent with explicit limits, revoke control, and receipt) -> toggle a **Real-Constraint mode** (battery, voice, language, or boundary seam) on a companion persona. | **Ambition + Useful + Wow** |
 | **3. Show Your Receipts** | `1:00` | Open the **Show Your Receipts** drawer and walk the 3 tabs in 20 seconds each: **(1)** Verifiable receipts, public `alberta.ca` sources & Honest Boundaries, **(2)** Real vs. Mocked ledger, **(3)** Path to Real (shared Zod schema, cross-ministry flow, legal authority, open Agent API). | **Trustworthy + Path to Real** |
 | **4. The Big Idea** | `0:30` | Close on the citizen impact if shipped across Alberta's 3.7M+ Alberta.ca Accounts: *"Why build a better door when we can remove the walls?"* | **Wow (People's Choice Vote)** |

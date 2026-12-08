@@ -101,7 +101,7 @@ Never default to a blank text box on the left and a permanent `380px` JSON devel
 
 ### Critical 3-Second Above-the-Fold & Live Projector Rules (`1280x720`)
 - Land immediately on **Scenario / Persona #1 pre-loaded** with real domain data visible above `y = 720px`.
-- Provide a **1-click Persona / Scenario Switcher** right in the workspace sub-bar, an unmistakable **Ambition Ladder Pill (`L3 Done -> L4 Proactive -> L5 Agent-to-Agent`)**, and an unobtrusive **`Reset Demo` button (`data-testid="demo-reset-btn"`, shortcut `Alt+R`)** so stage presenters can reset cleanly in one second.
+- Provide a **1-click Persona / Scenario Switcher** right in the workspace sub-bar and an unobtrusive **`Reset Demo` button (`data-testid="demo-reset-btn"`, shortcut `Alt+R`)** so stage presenters can reset cleanly in one second. Do **not** render internal competition rubric labels like `L3 -> L4 -> L5`, `Level 3/4/5`, or `Ambition Ladder` pills/badges in the citizen-facing UI; use authentic, plain-language service copy and let the live workflows speak for themselves.
 - **Live Projector Legibility (`stage65`)**: Keep base body text `>= 15px` (never microscopic `11-12px` copy in main workflows), KPI numbers `28-36px` (`tabular-nums`), primary action buttons `>= 44px` tall in high-contrast `#0070c4`, and keep any optional follow-up prompt secondary below the structured artifact.
 
 ## Step 4: Core High-Craft React 19 Component Patterns

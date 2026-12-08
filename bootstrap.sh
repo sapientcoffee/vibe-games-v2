@@ -243,13 +243,13 @@ if [[ "$STAGE_MODE" -eq 1 ]]; then
 cat <<'EOF'
 
 ======================================================================
-🏁 Vibe Games 65-Minute Stage Pre-Flight Checklist
+🏁 Vibe Games Pre-Flight Checklist (Fast Stage Setup)
 ======================================================================
   1. Confirm pre-installed Next.js stack (next, react, tailwindcss, lucide-react, framer-motion, clsx, tailwind-merge, @google/genai, zod).
-  2. Probe working Gemini model: node scripts/probe_gemini_env.mjs --write-env .env.local
-  3. Active chat model: confirm Medium effort and enable Turbo mode so parallel Slice 1/2 builds finish before mid-sprint check-in.
-  4. Optional stage view: click [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) for the live 65:00 countdown + Ambition Ladder pill.
-  5. Start the 65m clock: run '/vibe-sprint stage65 <winning group & personas>' (Next.js + @google/genai + L3->L4->L5 climb + 6-min Demo Script, skips non-scoring slides).
+  2. Probe working Gemini model: node scripts/probe_gemini_env.mjs --seed-stage65 --write-env .env.local
+  3. Active chat model: confirm Medium effort and enable Turbo mode so parallel Track A/B builds and 5-way rubric reviews stay fast.
+  4. Optional stage view: click [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) for the unified 5-stage workshop, token tally, local server monitor, and manual stopwatch.
+  5. Launch the unified workflow: run '/vibe-sprint <winning group & personas>' (Contract Lock + 5x rubric-judge -> Mock-First UI || Live Gemini Agent -> 6-way Audit & Polish -> Demo Hardening + docs/DEMO_SCRIPT.md).
   6. Stock-Antigravity backup: see STAGE_PLAYBOOK.md in this repo if plugins are disabled on the event machine.
 ======================================================================
 EOF
@@ -257,14 +257,14 @@ else
 cat <<'EOF'
 
 ======================================================================
-🏁 Vibe Games Pre-Sprint Checklist
+🏁 Vibe Games Pre-Flight Checklist
 ======================================================================
-  1. Target app repo: initialize git and configure 'git remote add origin <url>'.
+  1. Target app repo: initialize git and configure 'git remote add origin <url>' if publishing later.
   2. Live credentials: verify GOOGLE_CLOUD_PROJECT (with Vertex ADC) or GEMINI_API_KEY is exported, plus 'gh auth status'.
-  3. Active chat model: confirm Medium effort (not XHigh/Max) and enable Turbo mode so builds and deck generation stay fast (subagents inherit automatically; Slice 2 /swarm handles worker effort pinning automatically).
-  4. Clean plugins: temporarily disable unrelated global documentation or indexing plugins before a timed sprint so they do not inject extra index.md files, validation scripts, or '../' links.
-  5. Optional stage view: click the Vibe Games sidecar pill (or toggle it in the Antigravity Hub side panel) for live 65m/2h timer + slice telemetry.
-  6. Start the clock: run '/vibe-sprint stage65 <winning group>' (65-min Next.js live stage mode), '/vibe-sprint <mystery use case>' (2-hour full pipeline + deck), or '/vibe-sprint sprint <idea>' (30-min express mode).
+  3. Active chat model: confirm Medium effort (not XHigh/Max) and enable Turbo mode (all 6 subagents declare model: inherit, and the 5-way rubric-judge panel defaults to flash inside run_workflow).
+  4. Clean plugins: temporarily disable unrelated global documentation or indexing plugins before a live run so they do not inject extra files or links.
+  5. Optional stage view: click [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) (or toggle it in the Antigravity Hub side panel) for the unified 5-stage workshop, local server discovery, token tally, and manual stopwatch.
+  6. Launch the unified workflow: run '/vibe-sprint <winning group & personas>' (optional standalone follow-ups outside the workflow: /vibe-e2e, /vibe-deploy-cloud-run, /vibe-deck-html).
 ======================================================================
 EOF
 fi

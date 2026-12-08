@@ -194,14 +194,21 @@ function isPathInside(candidate, root) {
   return normCand === normRoot || normCand.startsWith(normRoot + path.sep);
 }
 
+function isTrashPath(p) {
+  if (typeof p !== 'string' || !p) return false;
+  const norm = p.replace(/\\/g, '/');
+  return /(?:^|\/)(?:\.local\/share\/Trash|\.Trash|Trash\/files)(?:\/|$)/i.test(norm);
+}
+
 function findEnclosingProjectDir(startDir, resolveCanonical = defaultCanonicalProjectRoot) {
   if (typeof startDir !== 'string' || !startDir.trim() || !path.isAbsolute(startDir)) return '';
+  if (isTrashPath(startDir)) return '';
   const homeDir = path.resolve(os.homedir());
   const tmpDir = path.resolve(os.tmpdir());
   let cursor = path.resolve(startDir);
 
   for (let depth = 0; depth < 6; depth += 1) {
-    if (cursor === '/' || cursor === homeDir || cursor === tmpDir) break;
+    if (cursor === '/' || cursor === homeDir || cursor === tmpDir || isTrashPath(cursor)) break;
     const markers = [
       '.git',
       'package.json',
@@ -707,6 +714,25 @@ function httpGetJson(port, urlPath, host = '127.0.0.1', timeoutMs = HTTP_PROBE_T
   });
 }
 
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+function parseTimestampMs(value, fallbackMs = 0) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallbackMs;
+}
+
 function readPreviewFilesForProject(projectRoot) {
   if (!projectRoot || !path.isAbsolute(projectRoot)) return null;
   const resolved = path.resolve(projectRoot);
@@ -722,7 +748,7 @@ function readPreviewFilesForProject(projectRoot) {
       if (!stat.isFile()) continue;
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed;
+        return { data: parsed, mtimeMs: stat.mtimeMs };
       }
     } catch {
       // Missing or malformed preview file is non-fatal
@@ -761,6 +787,7 @@ function readStagePreviewHints(projectRoot) {
               projectName: path.basename(projectRoot) || projectRoot,
               architecture: typeof comp.architecture === 'string' ? comp.architecture : '',
               modelId: typeof comp.modelId === 'string' ? comp.modelId : '',
+              mtimeMs: stat.mtimeMs,
             });
           }
         } catch {
@@ -855,36 +882,73 @@ export async function discoverLocalServers({
   }
 
   // Merge .vibe-preview.json & .vibe-stage.json metadata for known projects
-  const previewProbeJobs = [];
+  const previewProbeJobsByPort = new Map();
+  const upsertPreviewProbeJob = (candidate) => {
+    const prev = previewProbeJobsByPort.get(candidate.port);
+    if (!prev) {
+      previewProbeJobsByPort.set(candidate.port, candidate);
+      return;
+    }
+    if (candidate.priority !== prev.priority) {
+      if (candidate.priority > prev.priority) {
+        previewProbeJobsByPort.set(candidate.port, candidate);
+      }
+      return;
+    }
+    if (candidate.timestampMs > prev.timestampMs) {
+      previewProbeJobsByPort.set(candidate.port, candidate);
+    }
+  };
+
   for (const rawRoot of knownProjectRoots) {
     if (typeof rawRoot !== 'string' || !path.isAbsolute(rawRoot)) continue;
     const projectRoot = resolveCanonical(rawRoot);
     if (!projectRoot) continue;
     const projectName = path.basename(projectRoot) || projectRoot;
 
-    const previewData = readPreviewFilesForProject(projectRoot);
-    if (previewData) {
+    const previewFile = readPreviewFilesForProject(projectRoot);
+    const previewData = previewFile?.data || null;
+    const previewActive =
+      previewData &&
+      (typeof previewData.status !== 'string' || previewData.status.trim().toLowerCase() === 'running');
+    if (previewActive) {
+      const previewTimestampMs = parseTimestampMs(previewData.started_at, previewFile?.mtimeMs || 0);
       for (const [portKey, pidKey, role] of [
         ['frontend_port', 'frontend_pid', 'frontend'],
         ['backend_port', 'backend_pid', 'backend'],
       ]) {
         const p = Number(previewData[portKey]);
         if (!Number.isInteger(p) || p <= 0 || p > 65535 || p === excludePort) continue;
+        const rawPid = Number(previewData[pidKey]);
+        const previewPid = Number.isInteger(rawPid) && rawPid > 0 ? rawPid : null;
+        const pidAlive = previewPid ? isPidAlive(previewPid) : null;
+
         const existing = byPort.get(p);
         if (existing) {
+          // Never let a stale .vibe-preview.json from another project steal ownership
+          // from a live /proc or lsof process on the same port.
+          const sameProject = existing.projectRoot === projectRoot;
+          const exactPidMatch = Boolean(previewPid && existing.pid && previewPid === existing.pid);
+          if (!sameProject && !(existing.inferredProject && exactPidMatch)) {
+            continue;
+          }
           existing.isPreview = true;
           existing.previewRole = role;
           existing.frontendMode = typeof previewData.frontend_mode === 'string' ? previewData.frontend_mode : '';
           if (previewData.health && typeof previewData.health === 'object') {
             existing.previewHealth = previewData.health;
           }
-          existing.projectRoot = projectRoot;
-          existing.projectName = projectName;
-          existing.inferredProject = false;
+          if (existing.inferredProject && exactPidMatch) {
+            existing.projectRoot = projectRoot;
+            existing.projectName = projectName;
+            existing.inferredProject = false;
+          }
         } else {
-          previewProbeJobs.push({
+          // Skip stale preview files whose recorded PID is no longer alive
+          if (previewPid && !pidAlive) continue;
+          upsertPreviewProbeJob({
             port: p,
-            pid: Number(previewData[pidKey]) || null,
+            pid: previewPid,
             role,
             frontendMode: typeof previewData.frontend_mode === 'string' ? previewData.frontend_mode : '',
             healthPath: typeof previewData.health_path === 'string' ? previewData.health_path : '/api/health',
@@ -892,6 +956,8 @@ export async function discoverLocalServers({
             projectRoot,
             projectName,
             source: 'live_preview',
+            priority: previewPid ? 3 : 2,
+            timestampMs: previewTimestampMs,
           });
         }
       }
@@ -900,12 +966,14 @@ export async function discoverLocalServers({
     const stageHints = readStagePreviewHints(projectRoot);
     for (const hint of stageHints) {
       if (hint.port === excludePort) continue;
-      if (byPort.has(hint.port)) {
-        const existing = byPort.get(hint.port);
-        existing.isPreview = true;
-        if (!existing.previewRole) existing.previewRole = hint.role;
-      } else if (!previewProbeJobs.some((j) => j.port === hint.port)) {
-        previewProbeJobs.push({
+      const existing = byPort.get(hint.port);
+      if (existing) {
+        if (existing.projectRoot === hint.projectRoot) {
+          existing.isPreview = true;
+          if (!existing.previewRole) existing.previewRole = hint.role;
+        }
+      } else {
+        upsertPreviewProbeJob({
           port: hint.port,
           pid: null,
           role: hint.role,
@@ -915,10 +983,14 @@ export async function discoverLocalServers({
           projectRoot: hint.projectRoot,
           projectName: hint.projectName,
           source: 'stage_hint',
+          priority: 1,
+          timestampMs: hint.mtimeMs || 0,
         });
       }
     }
   }
+
+  const previewProbeJobs = Array.from(previewProbeJobsByPort.values());
 
   // Verify preview/stage-hint ports are genuinely listening (never show stale stopped servers)
   if (previewProbeJobs.length > 0) {

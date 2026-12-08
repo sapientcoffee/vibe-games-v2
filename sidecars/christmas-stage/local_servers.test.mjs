@@ -252,3 +252,103 @@ test('discoverLocalServers detects an ad-hoc child webserver process via /proc w
   }
 });
 
+test('discoverLocalServers does not let a stale .vibe-preview.json from another project steal a live server port', async () => {
+  const projectNew = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-new-'));
+  const projectOld = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-old-'));
+  const scriptPath = path.join(projectNew, 'mock-next.mjs');
+  fs.writeFileSync(
+    scriptPath,
+    [
+      "import http from 'node:http';",
+      "const srv = http.createServer((req, res) => {",
+      "  if (req.url === '/api/health') {",
+      "    res.writeHead(200, { 'Content-Type': 'application/json' });",
+      "    res.end(JSON.stringify({ status: 'ok', live_ready: true, model_id: 'gemini-4-neon' }));",
+      "    return;",
+      "  }",
+      "  res.writeHead(200, { 'Content-Type': 'text/plain' });",
+      "  res.end('ok');",
+      "});",
+      "srv.listen(0, '127.0.0.1', () => {",
+      "  console.log('PORT=' + srv.address().port);",
+      "});",
+    ].join('\n'),
+    'utf8',
+  );
+
+  const child = spawn(process.execPath, [scriptPath, 'next-server'], {
+    cwd: projectNew,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  let port = 0;
+  try {
+    port = await new Promise((resolve, reject) => {
+      let buf = '';
+      const timer = setTimeout(() => reject(new Error('Child server timed out')), 4000);
+      child.stdout.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        const m = buf.match(/PORT=(\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number.parseInt(m[1], 10));
+        }
+      });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Child exited early with ${code}`));
+      });
+    });
+
+    // Write valid preview file for projectNew AND stale preview file on the same port for projectOld
+    fs.writeFileSync(
+      path.join(projectNew, '.vibe-preview.json'),
+      JSON.stringify({
+        status: 'running',
+        project_dir: projectNew,
+        started_at: '2026-12-08T01:00:00Z',
+        frontend_mode: 'next_start',
+        frontend_port: port,
+        frontend_pid: child.pid,
+      }),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(projectOld, '.vibe-preview.json'),
+      JSON.stringify({
+        status: 'running',
+        project_dir: projectOld,
+        started_at: '2026-12-07T22:00:00Z',
+        frontend_mode: 'next_start',
+        frontend_port: port,
+        frontend_pid: 99999999,
+      }),
+      'utf8',
+    );
+
+    // Order projectOld AFTER projectNew (the exact order that used to overwrite projectRoot)
+    const found = await discoverLocalServers({
+      knownProjectRoots: [projectNew, projectOld],
+      excludePort: 4321,
+      resolveCanonical: (p) => path.resolve(p),
+      allowInferredProject: false,
+      probeHealth: true,
+    });
+
+    const match = found.find((s) => s.port === port);
+    assert.ok(match, `Expected live server on port ${port} to be discovered`);
+    assert.equal(match.projectRoot, projectNew);
+    assert.equal(match.projectName, path.basename(projectNew));
+    assert.equal(match.isPreview, true);
+    assert.equal(match.pid, child.pid);
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((resolve) => {
+      child.once('exit', resolve);
+      setTimeout(resolve, 500);
+    });
+    fs.rmSync(projectNew, { recursive: true, force: true });
+    fs.rmSync(projectOld, { recursive: true, force: true });
+  }
+});
+
