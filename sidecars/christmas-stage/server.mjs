@@ -285,6 +285,7 @@ function inferStageFromText(text) {
     lower.includes('docs/spec.md') ||
     lower.includes('docs/design.md') ||
     lower.includes('04_slices') ||
+    lower.includes('docs/slices.md') ||
     lower.includes('03_prd') ||
     lower.includes('05_plan')
   ) {
@@ -309,8 +310,7 @@ function inferStageFromText(text) {
     lower.includes('vibe-voice-live') ||
     lower.includes('vibe-deploy-cloud-run') ||
     lower.includes('npm run build') ||
-    lower.includes('slice 1') ||
-    lower.includes('slice 2')
+    /\bslice[\s-]*[1-5]\b/.test(lower)
   ) {
     return 'build';
   }
@@ -1500,6 +1500,7 @@ function inspectProjectStages(projectRoot, liveAgents) {
       fileHasContent(path.join(projectRoot, 'docs', '03_SPEC.md')) ||
       fileHasContent(path.join(projectRoot, 'docs', '03_PRD.md'));
     const hasSlices =
+      fileHasContent(path.join(projectRoot, 'docs', 'SLICES.md')) ||
       fileHasContent(path.join(projectRoot, 'docs', '04_SLICES.md')) ||
       fileHasContent(path.join(projectRoot, 'docs', '05_PLAN.md'));
     if (hasStageSpec) {
@@ -1514,7 +1515,9 @@ function inspectProjectStages(projectRoot, liveAgents) {
     } else if (fileHasContent(path.join(projectRoot, 'docs', '03B_DESIGN.md'))) {
       artifacts.plan.push('docs/03B_DESIGN.md');
     }
-    if (fileHasContent(path.join(projectRoot, 'docs', '04_SLICES.md'))) {
+    if (fileHasContent(path.join(projectRoot, 'docs', 'SLICES.md'))) {
+      artifacts.plan.push('docs/SLICES.md');
+    } else if (fileHasContent(path.join(projectRoot, 'docs', '04_SLICES.md'))) {
       artifacts.plan.push('docs/04_SLICES.md');
     } else if (fileHasContent(path.join(projectRoot, 'docs', '05_PLAN.md'))) {
       artifacts.plan.push('docs/05_PLAN.md');
@@ -1644,7 +1647,75 @@ function inspectProjectStages(projectRoot, liveAgents) {
     };
   }
 
-  // Extract optional competition metadata (.vibe-stage.json or inferred slice count from docs/04_SLICES.md)
+  // Extract optional competition metadata (.vibe-stage.json or inferred slice count from docs/SLICES.md / docs/04_SLICES.md)
+  const sanitizeSlicesList = (rawList) => {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    for (const item of rawList.slice(0, 5)) {
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof item.id === 'string' ? sanitizeText(item.id, 24) : '';
+      const title = typeof item.title === 'string' ? sanitizeText(item.title, 48) : '';
+      if (!id && !title) continue;
+      const execRaw = String(item.execution || '').toLowerCase();
+      const statusRaw = String(item.status || 'pending').toLowerCase();
+      out.push({
+        id: id || `slice-${out.length + 1}`,
+        title: title || id || `Slice ${out.length + 1}`,
+        kind: typeof item.kind === 'string' ? sanitizeText(item.kind, 20) : '',
+        wave: Number.isFinite(Number(item.wave)) ? Math.max(1, Number(item.wave)) : 1,
+        execution: execRaw === 'parallel' ? 'parallel' : 'serial',
+        status: ['pending', 'working', 'done', 'failed'].includes(statusRaw) ? statusRaw : 'pending',
+        dependsOn: Array.isArray(item.dependsOn)
+          ? item.dependsOn
+              .filter((d) => typeof d === 'string' && d.trim())
+              .slice(0, 5)
+              .map((d) => sanitizeText(d, 24))
+          : [],
+      });
+    }
+    return out;
+  };
+
+  const inferSlicesFromDocs = () => {
+    const candidates = [
+      path.join(projectRoot, 'docs', 'SLICES.md'),
+      path.join(projectRoot, 'docs', '04_SLICES.md'),
+    ];
+    for (const slicesFile of candidates) {
+      if (!fileHasContent(slicesFile)) continue;
+      try {
+        const text = fs.readFileSync(slicesFile, 'utf8');
+        const matches = text.match(/^#{2,3}\s+Slice\s+[1-9]\b[^\n]*/gim);
+        if (matches && matches.length >= 2) {
+          const capped = matches.slice(0, 5);
+          return {
+            totalSlices: capped.length,
+            slices: capped.map((heading, idx) => {
+              const cleanTitle = sanitizeText(
+                heading
+                  .replace(/^#{2,3}\s+Slice\s+[1-9]\b[:\s-]*/i, '')
+                  .replace(/\(`[^`]+`\)\s*$/, ''),
+                48,
+              );
+              return {
+                id: `slice-${idx + 1}`,
+                title: cleanTitle || `Slice ${idx + 1}`,
+                kind: '',
+                wave: idx + 1,
+                execution: 'serial',
+                status: 'pending',
+                dependsOn: [],
+              };
+            }),
+          };
+        }
+      } catch {
+        // Optional slice inference
+      }
+    }
+    return null;
+  };
+
   let competition = null;
   if (
     explicitStageData &&
@@ -1653,6 +1724,28 @@ function inspectProjectStages(projectRoot, liveAgents) {
     !Array.isArray(explicitStageData.competition)
   ) {
     const rawComp = explicitStageData.competition;
+    const sanitizedSlices = sanitizeSlicesList(rawComp.slices);
+    let totalSlices = Number.isFinite(Number(rawComp.totalSlices))
+      ? Math.max(0, Number(rawComp.totalSlices))
+      : 0;
+    let finalSlices = sanitizedSlices;
+    if (totalSlices === 0 && sanitizedSlices.length > 0) {
+      totalSlices = sanitizedSlices.length;
+    } else if (totalSlices === 0 && hasProjectDir) {
+      const inferred = inferSlicesFromDocs();
+      if (inferred) {
+        totalSlices = inferred.totalSlices;
+        finalSlices = inferred.slices;
+      }
+    }
+    const maxWaveInSlices = finalSlices.reduce((acc, s) => Math.max(acc, s.wave || 1), 0);
+    const totalWaves = Number.isFinite(Number(rawComp.totalWaves)) && Number(rawComp.totalWaves) > 0
+      ? Number(rawComp.totalWaves)
+      : maxWaveInSlices;
+    const parallelActive = Number.isFinite(Number(rawComp.parallelActive))
+      ? Math.max(0, Number(rawComp.parallelActive))
+      : finalSlices.filter((s) => s.status === 'working').length;
+
     competition = {
       appName: typeof rawComp.appName === 'string' ? sanitizeText(rawComp.appName, 48) : '',
       architecture: typeof rawComp.architecture === 'string' ? sanitizeText(rawComp.architecture, 24) : '',
@@ -1660,31 +1753,32 @@ function inspectProjectStages(projectRoot, liveAgents) {
       stageGroup: typeof rawComp.stageGroup === 'string' ? sanitizeText(rawComp.stageGroup, 32) : '',
       currentSlice: Number.isFinite(Number(rawComp.currentSlice)) ? Number(rawComp.currentSlice) : 0,
       completedSlices: Number.isFinite(Number(rawComp.completedSlices)) ? Number(rawComp.completedSlices) : 0,
-      totalSlices: Number.isFinite(Number(rawComp.totalSlices)) ? Number(rawComp.totalSlices) : 0,
+      totalSlices,
+      currentWave: Number.isFinite(Number(rawComp.currentWave)) ? Math.max(0, Number(rawComp.currentWave)) : 0,
+      totalWaves,
+      parallelActive,
+      slices: finalSlices,
       previewUrl: typeof rawComp.previewUrl === 'string' ? sanitizeText(rawComp.previewUrl, 80) : '',
       previewStatus: typeof rawComp.previewStatus === 'string' ? sanitizeText(rawComp.previewStatus, 24) : '',
     };
   } else if (hasProjectDir) {
-    const slicesFile = path.join(projectRoot, 'docs', '04_SLICES.md');
-    if (fileHasContent(slicesFile)) {
-      try {
-        const text = fs.readFileSync(slicesFile, 'utf8');
-        const matches = text.match(/^#{2,3}\s+Slice\s+[1-9]\b/gim);
-        if (matches && matches.length >= 2) {
-          competition = {
-            appName: path.basename(projectRoot),
-            architecture: '',
-            modelId: '',
-            currentSlice: 0,
-            completedSlices: 0,
-            totalSlices: Math.min(5, matches.length),
-            previewUrl: '',
-            previewStatus: '',
-          };
-        }
-      } catch {
-        // Optional slice inference
-      }
+    const inferred = inferSlicesFromDocs();
+    if (inferred) {
+      competition = {
+        appName: path.basename(projectRoot),
+        architecture: '',
+        modelId: '',
+        stageGroup: '',
+        currentSlice: 0,
+        completedSlices: 0,
+        totalSlices: inferred.totalSlices,
+        currentWave: 0,
+        totalWaves: 0,
+        parallelActive: 0,
+        slices: inferred.slices,
+        previewUrl: '',
+        previewStatus: '',
+      };
     }
   }
 

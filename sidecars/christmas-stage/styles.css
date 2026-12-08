@@ -775,12 +775,25 @@ body {
 .competition-slice-pill {
   border-color: rgba(56, 189, 248, 0.45);
   color: #bae6fd;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.competition-slice-pill:hover {
+  border-color: rgba(56, 189, 248, 0.8);
+  background: rgba(56, 189, 248, 0.16);
 }
 
 .competition-slice-pill.has-preview {
   border-color: rgba(34, 197, 94, 0.55);
   background: rgba(34, 197, 94, 0.14);
   color: #bbf7d0;
+}
+
+.competition-slice-pill.has-preview:hover {
+  border-color: rgba(74, 222, 128, 0.85);
+  background: rgba(34, 197, 94, 0.22);
 }
 
 .stage-progress-pill.has-progress {

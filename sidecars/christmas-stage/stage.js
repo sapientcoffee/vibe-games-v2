@@ -396,6 +396,7 @@
     hoveredServerId: null,
     selectedTokenPoster: false,
     hoveredTokenPoster: false,
+    selectedSlicePlan: false,
     openConversationId: null,
     openConversationAgentId: null,
     width: 1280,
@@ -1993,8 +1994,51 @@
       }));
 
     const { doneSteps, inProgressSteps } = buildDemoStepSummaries(demoAgents);
-    const demoCurrentSlice = t < 15 ? 0 : t < 22.5 ? 1 : 2;
-    const demoCompletedSlices = t < 22.5 ? 0 : t < 28 ? 1 : 2;
+    const demoSlices = [
+      {
+        id: 'slice-1',
+        title: 'App Shell & Hero Flow',
+        kind: 'ui_shell',
+        wave: 1,
+        execution: 'parallel',
+        status: t < 15 ? 'pending' : t < 18.5 ? 'working' : 'done',
+        dependsOn: [],
+      },
+      {
+        id: 'slice-2',
+        title: 'Live Gemini Agent & SSE API',
+        kind: 'backend_api',
+        wave: 1,
+        execution: 'parallel',
+        status: t < 15 ? 'pending' : t < 22.5 ? 'working' : 'done',
+        dependsOn: [],
+      },
+      {
+        id: 'slice-3',
+        title: 'Receipts & Path-to-Real Drawer',
+        kind: 'ui_module',
+        wave: 1,
+        execution: 'parallel',
+        status: t < 15 ? 'pending' : t < 22.5 ? 'working' : 'done',
+        dependsOn: [],
+      },
+      {
+        id: 'slice-4',
+        title: 'Handshake, Personas & Wiring',
+        kind: 'integration',
+        wave: 2,
+        execution: 'serial',
+        status: t < 22.5 ? 'pending' : t < 28 ? 'working' : 'done',
+        dependsOn: ['slice-1', 'slice-2', 'slice-3'],
+      },
+    ];
+    const demoCompletedSlices = demoSlices.filter((s) => s.status === 'done').length;
+    const demoWorkingSlices = demoSlices.filter((s) => s.status === 'working');
+    const demoCurrentSlice =
+      demoWorkingSlices.length > 0
+        ? demoSlices.findIndex((s) => s.id === demoWorkingSlices[0].id) + 1
+        : demoCompletedSlices;
+    const demoCurrentWave = t < 15 ? 0 : t < 22.5 ? 1 : 2;
 
     return {
       mode: 'demo',
@@ -2027,7 +2071,11 @@
         stageGroup: 'Agentic Gov',
         currentSlice: demoCurrentSlice,
         completedSlices: demoCompletedSlices,
-        totalSlices: 2,
+        totalSlices: demoSlices.length,
+        currentWave: demoCurrentWave,
+        totalWaves: 2,
+        parallelActive: demoWorkingSlices.length,
+        slices: demoSlices,
         previewUrl: 'http://127.0.0.1:3000',
         previewStatus: t >= 18 ? 'running' : 'starting',
       },
@@ -2557,25 +2605,53 @@
       stageProgressEl.title = `${doneCount} of ${STAGES.length} competition stages completed`;
     }
 
-    // Dynamic track / preview progress pill
+    // Dynamic slice / wave / preview progress pill
     const comp = state && state.competition && typeof state.competition === 'object' ? state.competition : null;
     if (sliceProgressPillEl) {
       if (comp && comp.totalSlices > 0) {
         const activeSlice = Math.max(0, Number(comp.currentSlice) || 0);
         const doneSlices = Math.max(0, Number(comp.completedSlices) || 0);
         const totalSlices = Number(comp.totalSlices) || 0;
+        const currentWave = Math.max(0, Number(comp.currentWave) || 0);
+        const totalWaves = Math.max(0, Number(comp.totalWaves) || 0);
+        const compSlices = Array.isArray(comp.slices) ? comp.slices : [];
+        const parallelActive = Math.max(
+          0,
+          Number.isFinite(Number(comp.parallelActive))
+            ? Number(comp.parallelActive)
+            : compSlices.filter((s) => s && s.status === 'working').length,
+        );
         const previewLive = comp.previewStatus === 'running';
         const sliceNum = activeSlice > 0 ? activeSlice : doneSlices;
-        const baseText =
-          doneSlices >= totalSlices && totalSlices > 0
-            ? `✓ ${totalSlices}/${totalSlices} slices`
-            : sliceNum > 0
-              ? `Slice ${sliceNum}/${totalSlices}`
-              : `${totalSlices} slices`;
+        const wavePrefix = totalWaves > 1 && currentWave > 0 ? `W${currentWave}/${totalWaves} · ` : '';
+
+        let baseText;
+        if (doneSlices >= totalSlices && totalSlices > 0) {
+          baseText = `✓ ${totalSlices}/${totalSlices} slices`;
+        } else if (parallelActive > 1) {
+          baseText = `${wavePrefix}${doneSlices}/${totalSlices} slices (${parallelActive}∥)`;
+        } else if (sliceNum > 0) {
+          baseText = `${wavePrefix}Slice ${sliceNum}/${totalSlices}`;
+        } else {
+          baseText = totalWaves > 1 ? `${totalSlices} slices · ${totalWaves}w` : `${totalSlices} slices`;
+        }
+
         sliceProgressPillEl.textContent = previewLive ? `${baseText} · Preview` : baseText;
         sliceProgressPillEl.classList.toggle('has-preview', previewLive);
         const archNote = comp.architecture ? ` (${comp.architecture}${comp.modelId && comp.modelId !== 'none' ? ` / ${comp.modelId}` : ''})` : '';
-        sliceProgressPillEl.title = `${doneSlices}/${totalSlices} vertical slices merged${archNote}${previewLive && comp.previewUrl ? ` - Live Preview: ${comp.previewUrl}` : ''}`;
+        const waveNote = totalWaves > 0 ? ` across ${totalWaves} wave${totalWaves === 1 ? '' : 's'}` : '';
+        const tooltipLines = [
+          `${doneSlices}/${totalSlices} slices complete${waveNote}${archNote}${previewLive && comp.previewUrl ? ` - Live Preview: ${comp.previewUrl}` : ''}`,
+        ];
+        if (compSlices.length > 0) {
+          for (const sl of compSlices) {
+            const icon = sl.status === 'done' ? '✓' : sl.status === 'working' ? '⚡' : '○';
+            const modeTag = sl.execution === 'parallel' ? 'parallel' : 'serial';
+            tooltipLines.push(`${icon} W${sl.wave || 1} [${modeTag}] ${sl.title || sl.id}`);
+          }
+          tooltipLines.push('Click to inspect Slice & Wave Plan');
+        }
+        sliceProgressPillEl.title = tooltipLines.join('\n');
         sliceProgressPillEl.hidden = false;
       } else {
         sliceProgressPillEl.hidden = true;
@@ -2632,6 +2708,8 @@
       }
     } else if (appState.selectedTokenPoster) {
       updateTokenPosterDrawer(state);
+    } else if (appState.selectedSlicePlan) {
+      updateSlicePlanDrawer(state);
     }
   }
 
@@ -3050,6 +3128,7 @@
   function updateInspectDrawer(actor) {
     appState.selectedServerId = null;
     appState.selectedTokenPoster = false;
+    appState.selectedSlicePlan = false;
     if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Current Activity';
     if (btnOpenServer) btnOpenServer.hidden = true;
     if (btnCopyServer) btnCopyServer.hidden = true;
@@ -3396,6 +3475,7 @@
   function openServerInspectDrawer(serverId) {
     appState.selectedAgentId = null;
     appState.selectedTokenPoster = false;
+    appState.selectedSlicePlan = false;
     appState.selectedServerId = serverId;
     appState.lastServersRenderKey = '';
     const servers = getActiveLocalServers();
@@ -3540,16 +3620,117 @@
   function openTokenPosterDrawer() {
     appState.selectedAgentId = null;
     appState.selectedServerId = null;
+    appState.selectedSlicePlan = false;
     appState.selectedTokenPoster = true;
     appState.lastServersRenderKey = '';
     if (appState.activeState) renderLocalServerPills(appState.activeState);
     updateTokenPosterDrawer(appState.activeState || appState.liveData);
   }
 
+  function updateSlicePlanDrawer(state) {
+    const src = state || appState.activeState || appState.liveData;
+    const comp = src && src.competition && typeof src.competition === 'object' ? src.competition : null;
+    if (!comp || !(comp.totalSlices > 0)) {
+      closeInspectDrawer();
+      return;
+    }
+
+    const doneSlices = Math.max(0, Number(comp.completedSlices) || 0);
+    const totalSlices = Number(comp.totalSlices) || 0;
+    const currentWave = Math.max(0, Number(comp.currentWave) || 0);
+    const totalWaves = Math.max(0, Number(comp.totalWaves) || 0);
+    const compSlices = Array.isArray(comp.slices) ? comp.slices : [];
+    const parallelActive = Math.max(
+      0,
+      Number.isFinite(Number(comp.parallelActive))
+        ? Number(comp.parallelActive)
+        : compSlices.filter((s) => s && s.status === 'working').length,
+    );
+
+    drawerAvatarEl.style.background = 'linear-gradient(135deg, #0369a1, #0f766e)';
+    drawerAvatarEl.textContent = `${totalSlices}S`;
+    drawerNameEl.textContent = 'Slice & Wave Plan';
+    drawerRoleEl.textContent = totalWaves > 0 ? `${totalWaves} wave${totalWaves === 1 ? '' : 's'}` : 'build plan';
+    drawerModelEl.textContent = comp.modelId ? `| ${comp.modelId}` : '';
+
+    const allDone = doneSlices >= totalSlices;
+    drawerStatusEl.textContent = allDone
+      ? `✓ ${totalSlices}/${totalSlices} Done`
+      : parallelActive > 1
+        ? `${parallelActive} Running in Parallel`
+        : parallelActive === 1
+          ? '1 Slice Active'
+          : `${totalSlices} Planned`;
+    drawerStatusEl.className = `status-pill ${allDone ? 'status-done' : parallelActive > 0 ? 'status-working' : 'status-idle'}`;
+    drawerStageEl.textContent =
+      totalWaves > 0 && currentWave > 0 ? `Wave ${currentWave}/${totalWaves}` : `Slices: ${doneSlices}/${totalSlices}`;
+
+    if (drawerProjectEl) {
+      if (src?.projectName) {
+        drawerProjectEl.textContent = src.projectName;
+        drawerProjectEl.hidden = false;
+      } else {
+        drawerProjectEl.hidden = true;
+      }
+    }
+    if (drawerConvEl) drawerConvEl.hidden = true;
+
+    if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Execution Strategy';
+    const previewNote =
+      comp.previewStatus === 'running' && comp.previewUrl ? ` | Live Preview: ${comp.previewUrl}` : '';
+    drawerActivityEl.textContent =
+      `${doneSlices}/${totalSlices} slices complete` +
+      (totalWaves > 0 ? ` across ${totalWaves} wave${totalWaves === 1 ? '' : 's'}` : '') +
+      previewNote;
+    drawerToolEl.hidden = true;
+    if (drawerStepsEl) drawerStepsEl.hidden = true;
+
+    if (drawerOutputBoxEl && drawerOutputListEl) {
+      if (compSlices.length > 0) {
+        drawerOutputListEl.textContent = '';
+        for (const sl of compSlices) {
+          const li = document.createElement('li');
+          li.className = 'drawer-output-item';
+          const textSpan = document.createElement('span');
+          textSpan.className = 'drawer-output-text';
+          const icon = sl.status === 'done' ? '✓' : sl.status === 'working' ? '⚡' : '○';
+          const modeLabel = sl.execution === 'parallel' ? 'parallel' : 'serial';
+          const depNote =
+            Array.isArray(sl.dependsOn) && sl.dependsOn.length > 0
+              ? ` (after ${sl.dependsOn.join(', ')})`
+              : '';
+          textSpan.textContent = `${icon} W${sl.wave || 1} [${modeLabel}] ${sl.title || sl.id}${depNote}`;
+          li.appendChild(textSpan);
+          drawerOutputListEl.appendChild(li);
+        }
+        drawerOutputBoxEl.hidden = false;
+      } else {
+        drawerOutputBoxEl.hidden = true;
+      }
+    }
+
+    if (btnOpenConv) btnOpenConv.hidden = true;
+    if (btnCloseConv) btnCloseConv.hidden = true;
+    if (btnOpenServer) btnOpenServer.hidden = true;
+    if (btnCopyServer) btnCopyServer.hidden = true;
+    drawerEl.hidden = false;
+  }
+
+  function openSlicePlanDrawer() {
+    appState.selectedAgentId = null;
+    appState.selectedServerId = null;
+    appState.selectedTokenPoster = false;
+    appState.selectedSlicePlan = true;
+    appState.lastServersRenderKey = '';
+    if (appState.activeState) renderLocalServerPills(appState.activeState);
+    updateSlicePlanDrawer(appState.activeState || appState.liveData);
+  }
+
   function closeInspectDrawer() {
     appState.selectedAgentId = null;
     appState.selectedServerId = null;
     appState.selectedTokenPoster = false;
+    appState.selectedSlicePlan = false;
     appState.lastServersRenderKey = '';
     if (appState.activeState) renderLocalServerPills(appState.activeState);
     drawerEl.hidden = true;
@@ -7738,6 +7919,15 @@
   });
 
   drawerCloseEl.addEventListener('click', closeInspectDrawer);
+  if (sliceProgressPillEl) {
+    sliceProgressPillEl.addEventListener('click', () => {
+      if (appState.selectedSlicePlan && !drawerEl.hidden) {
+        closeInspectDrawer();
+      } else {
+        openSlicePlanDrawer();
+      }
+    });
+  }
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {

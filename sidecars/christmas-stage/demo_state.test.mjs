@@ -50,16 +50,25 @@ test('stage.js embedded unified Demo Mode models all 5 stages, 5-way rubric-judg
   const judgePlan = sPlanReview.agents.find((a) => a.name === 'rubric-judge');
   assert.ok(judgePlan && judgePlan.status === 'working' && judgePlan.stage === 'plan');
 
-  // Phase 2a: Track A live on :3000 (Mock-First, liveReady: false)
+  // Phase 2a: Wave 1 parallel slices (slice-1 live on :3000 while slice-2 & slice-3 still running in parallel)
   const s2a = buildUnifiedDemoState(19.0, { nowMs: 1_700_000_019_000 });
   const srv3000Mock = s2a.localServers.find((s) => s.port === 3000);
-  assert.ok(srv3000Mock, 'Next.js :3000 should be live during Track A');
+  assert.ok(srv3000Mock, 'Next.js :3000 should be live during Wave 1');
   assert.equal(srv3000Mock.health.liveReady, false);
+  assert.equal(s2a.competition.totalSlices, 4);
+  assert.equal(s2a.competition.totalWaves, 2);
+  assert.equal(s2a.competition.currentWave, 1);
+  assert.equal(s2a.competition.completedSlices, 1);
+  assert.equal(s2a.competition.parallelActive, 2);
+  assert.equal(s2a.competition.slices.length, 4);
 
-  // Phase 2b: Multi-desk overlap (Desk 3 build + Desk 4 e2e active simultaneously)
+  // Phase 2b: Wave 2 serial integration + multi-desk overlap (Desk 3 build + Desk 4 e2e active simultaneously)
   const sOverlap = buildUnifiedDemoState(23.5, { nowMs: 1_700_000_023_500 });
   assert.ok(sOverlap.activeStages.includes('build'));
   assert.ok(sOverlap.activeStages.includes('e2e'));
+  assert.equal(sOverlap.competition.currentWave, 2);
+  assert.equal(sOverlap.competition.completedSlices, 3);
+  assert.equal(sOverlap.competition.parallelActive, 1);
   assert.ok(sOverlap.logSummary.doneSteps.length > 0);
   assert.ok(sOverlap.logSummary.inProgressSteps.length > 0);
 

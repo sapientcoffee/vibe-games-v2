@@ -181,3 +181,126 @@ test('log_stage_event.mjs routes rubric-judge, ui-auditor, and demo verifier to 
   assert.equal(lines[1].stage, 'e2e');
   assert.equal(lines[2].stage, 'deck');
 });
+
+test('server.mjs exposes dynamic 4-slice Wave DAG telemetry and falls back to docs/SLICES.md when totalSlices is 0', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-waves-'));
+  const stateDir = path.join(tmpRoot, 'state');
+  const projWave = path.join(tmpRoot, 'proj-wave-dag');
+  const projFallback = path.join(tmpRoot, 'proj-slices-fallback');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(path.join(projWave, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(projFallback, 'docs'), { recursive: true });
+
+  fs.writeFileSync(
+    path.join(projWave, 'docs', 'SLICES.md'),
+    '# Slices\n## Slice 1: Shell\n## Slice 2: API\n## Slice 3: Drawer\n## Slice 4: Integration\n',
+  );
+  fs.writeFileSync(
+    path.join(projWave, '.vibe-stage.json'),
+    JSON.stringify({
+      currentStage: 'build',
+      competition: {
+        architecture: 'nextjs_genai',
+        modelId: 'gemini-4-neon',
+        currentSlice: 2,
+        completedSlices: 1,
+        totalSlices: 4,
+        currentWave: 1,
+        totalWaves: 2,
+        parallelActive: 2,
+        slices: [
+          { id: 'slice-1', title: 'Shell & Hero', kind: 'ui_shell', wave: 1, execution: 'parallel', status: 'done', dependsOn: [] },
+          { id: 'slice-2', title: 'Live Agent API', kind: 'backend_api', wave: 1, execution: 'parallel', status: 'working', dependsOn: [] },
+          { id: 'slice-3', title: 'Receipts Drawer', kind: 'ui_module', wave: 1, execution: 'parallel', status: 'working', dependsOn: [] },
+          { id: 'slice-4', title: 'Integration Wiring', kind: 'integration', wave: 2, execution: 'serial', status: 'pending', dependsOn: ['slice-1', 'slice-2', 'slice-3'] },
+        ],
+        previewUrl: 'http://127.0.0.1:3000',
+        previewStatus: 'running',
+      },
+    }),
+  );
+
+  // Fallback project has .vibe-stage.json with totalSlices=0 and docs/SLICES.md with 3 slices
+  fs.writeFileSync(
+    path.join(projFallback, 'docs', 'SLICES.md'),
+    '# Plan\n## Slice 1: Hero Shell\n## Slice 2: Live Agent\n## Slice 3: Handshake Integration\n',
+  );
+  fs.writeFileSync(
+    path.join(projFallback, '.vibe-stage.json'),
+    JSON.stringify({
+      currentStage: 'plan',
+      competition: { architecture: 'nextjs_genai', totalSlices: 0, completedSlices: 0 },
+    }),
+  );
+
+  const port = 14392;
+  const serverProc = await startTempStageServer(port, stateDir, tmpRoot);
+  t.after(() => {
+    serverProc.kill('SIGTERM');
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  const waveState = await fetchJson(
+    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(projWave)}`,
+  );
+  assert.equal(waveState.competition.totalSlices, 4);
+  assert.equal(waveState.competition.completedSlices, 1);
+  assert.equal(waveState.competition.currentWave, 1);
+  assert.equal(waveState.competition.totalWaves, 2);
+  assert.equal(waveState.competition.parallelActive, 2);
+  assert.equal(waveState.competition.slices.length, 4);
+  assert.equal(waveState.competition.slices[3].execution, 'serial');
+  assert.deepEqual(waveState.competition.slices[3].dependsOn, ['slice-1', 'slice-2', 'slice-3']);
+  assert.ok(waveState.stageStatus.plan.artifacts.includes('docs/SLICES.md'));
+
+  const fallbackState = await fetchJson(
+    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(projFallback)}`,
+  );
+  assert.equal(fallbackState.competition.totalSlices, 3);
+  assert.equal(fallbackState.competition.slices.length, 3);
+  assert.equal(fallbackState.competition.slices[0].title, 'Hero Shell');
+});
+
+test('log_stage_event.mjs routes dynamic slice-3..slice-5 workers to build desk', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-slice-hook-'));
+  const stateDir = path.join(tmpRoot, 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  await runHook(
+    {
+      hookEventName: 'PreToolUse',
+      conversationId: 'conv-slice-3',
+      rootConversationId: 'conv-root-2',
+      workspacePaths: [tmpRoot],
+      toolName: 'write_file',
+      toolArgs: { Path: path.join(tmpRoot, 'src', 'components', 'ReceiptsDrawer.tsx') },
+      lastUserInput: '[vibe-role: slice-3-audit_drawer] Build Receipts & Audit Drawer module',
+    },
+    stateDir,
+    tmpRoot,
+  );
+
+  await runHook(
+    {
+      hookEventName: 'PreToolUse',
+      conversationId: 'conv-slice-4',
+      rootConversationId: 'conv-root-2',
+      workspacePaths: [tmpRoot],
+      toolName: 'edit_file',
+      toolArgs: { Path: path.join(tmpRoot, 'src', 'app', 'page.tsx') },
+      lastUserInput: '[vibe-role: slice-4-integration] Wire Wave 1 modules into page.tsx',
+    },
+    stateDir,
+    tmpRoot,
+  );
+
+  const lines = fs
+    .readFileSync(path.join(stateDir, 'events.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].stage, 'build');
+  assert.equal(lines[1].stage, 'build');
+});

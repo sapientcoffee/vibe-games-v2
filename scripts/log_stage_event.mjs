@@ -54,6 +54,7 @@ const PLAN_KEYWORDS = [
   '03b_design',
   'docs/spec.md',
   'design.md',
+  'docs/slices.md',
   '04_slices',
   '03_prd',
   '05_plan',
@@ -569,7 +570,7 @@ function slugify(input) {
   return slug || 'subagent';
 }
 
-const VIBE_ROLE_TAG_RE = /^\s*\[vibe-role:\s*([a-z0-9][a-z0-9 _-]{1,32})\]\s*/i;
+const VIBE_ROLE_TAG_RE = /^\s*\[vibe-role:\s*([a-z0-9][a-z0-9 _-]{1,40})\]\s*/i;
 
 function extractVibeRoleTag(lastUserInput) {
   const match = String(lastUserInput || '').match(VIBE_ROLE_TAG_RE);
@@ -583,6 +584,9 @@ function stripVibeRoleTag(text) {
 
 function inferStageFromRoleTag(roleSlug, lastUserInput = '') {
   if (!roleSlug) return null;
+  if (/^slice-[1-5](?:-|_|$)/.test(roleSlug)) {
+    return 'build';
+  }
   if (roleSlug === 'rubric-judge' || roleSlug.startsWith('rubric-judge-')) {
     const lowerInput = String(lastUserInput || '').toLowerCase();
     if (roleSlug.endsWith('-plan') || lowerInput.includes('plan_review') || lowerInput.includes('plan review')) {

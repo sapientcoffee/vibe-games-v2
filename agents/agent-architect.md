@@ -37,9 +37,11 @@ Inspect `docs/01_BRIEF.md`, `docs/02_CUJ.md`, any researched Top Issues bundle, 
    - Never hardcode `MODEL_ID` in committed source; read from `.env`.
    - Explicit local Vite CORS: `allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"]` (never `"*"`).
    - `GET /api/health` returning `{"status": "ok", "live_ready": <bool>, "provider": "vertex"|"aistudio"|"fixture_only"|"none", "model_id": "<env or none>"}` (never `/healthz` or any path ending in `z`).
-6. **Dynamic Vertical Slice Sizing (`N = 2 to 5` Slices for Test-While-Building)**:
-   - Compute and justify optimal vertical slice count `N` (`2` for 30m sprint or focused utility; `3..4` typical for 2-hour competition; `5` max for complex multi-surface builds).
-   - Every single slice `1..N` MUST leave the app bootable and demoable on `main` via `scripts/live_preview.py`, include a **3-step Human Test Checklist** (including a **5-Second Squint & Stranger Test**), and preserve strict disjoint ownership (`backend/` vs `frontend/`).
+6. **Dynamic Vertical Slice Sizing (`N = 2 to 5` Slices across Parallel/Serial Waves)**:
+   - Compute and justify optimal vertical slice count `N` (`2` in 1 parallel wave for focused single-surface utilities; `3..4` across 2 waves for typical multi-module civic apps; `5` max across 2-3 waves for complex multi-route/multimodal builds).
+   - Assign explicit, disjoint `owned_paths` to slices scheduled in the same parallel wave (avoid claiming a shared folder like `src/components` on Wave 1 `ui_shell` when sibling `ui_module` slices own files inside `src/components/`).
+   - Enforce **Import Safety**: Wave 1 slices may import only Phase 1 contracts (`src/lib/schemas.ts`, `src/lib/fixtures.ts`) and their own files; any `integration` slice wiring sibling modules into `src/app/page.tsx` MUST declare `depends_on` so it executes serially in a later wave.
+   - Every wave MUST leave the app bootable and demoable on `main` via `scripts/live_preview.py`, include crisp human acceptance checks (including a **5-Second Squint & Stranger Test**), and restrict `npm run build` to at most one preview-booting slice per parallel wave.
 
 # Strict Constraints
 

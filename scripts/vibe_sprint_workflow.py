@@ -3,8 +3,8 @@
 Executed by AGY's native `run_workflow` tool with top-level await.
 Single Next.js App Router + @google/genai + zod + framer-motion pipeline
 (no time-bucket modes, no freeze timers, no slide-deck generation):
-  Phase 1 - Contract Lock, Typed Scaffold & 5-Way Parallel Plan Rubric Review
-  Phase 2 - Parallel Split Build: Mock-First UI || Live Gemini Agent (hot-enable)
+  Phase 1 - Contract Lock, Dynamic Slice DAG Plan (N=2..5) & 5-Way Plan Review
+  Phase 2 - Dependency-Aware Parallel/Serial Wave Build with Early Live Preview
   Phase 3 - 6-Way Parallel Audit (ui-auditor || 5x rubric-judge) & Targeted Polish
   Phase 4 - Demo Hardening & Live Cue Card (docs/DEMO_SCRIPT.md)
   Phase 5 - Build Summary & Rubric Scorecard
@@ -15,6 +15,8 @@ Reads inputs from `args`:
   - theme_pack (str, default "alberta-civic"): "alberta-civic" | "alberta-editorial" | "alberta-operations" | "alberta-human-services"
   - ux_archetype (str, optional): "proactive_life_event_hub" | "dual_agent_handshake" | "constraint_adaptive_concierge" | "triage_decision_desk" | "guided_intake_packet" | "document_policy_audit" | "operations_command_board" | "scenario_impact_simulator"
   - stage_group (str, optional): Short audience-voted group label for Christmas Stage
+  - slice_count (str | int, default "auto"): "auto" (optimal N=2..5) or explicit cap 2..5
+  - max_parallel_slices (int, default 3): Max concurrent slice workers per wave (1..4)
   - interactive_checkpoint (bool, optional): Pause after Phase 2 live preview for manual testing/FEEDBACK.md before Polish & Demo Hardening
   - rubric_model (str, default "flash"): Model tier for the 5-way parallel rubric-judge panel ("flash" | "flash_lite" | "inherit" | "pro")
   - decisions (dict): Locked scoping decisions from Phase 0
@@ -24,6 +26,7 @@ Reads inputs from `args`:
 """
 
 from datetime import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -42,6 +45,8 @@ app_name = str(raw_args.get("app_name") or "Vibe App").strip()
 app_idea = str(raw_args.get("app_idea") or "").strip()
 stage_group = str(raw_args.get("stage_group") or "").strip()
 interactive_checkpoint = bool(raw_args.get("interactive_checkpoint", False))
+requested_slice_count = raw_args.get("slice_count", "auto")
+requested_max_parallel = raw_args.get("max_parallel_slices", 3)
 
 architecture_track = "nextjs_genai"
 
@@ -92,6 +97,28 @@ live_preview_script = str(plugin_root / "scripts" / "live_preview.py")
 capture_ui_audit_script = str(plugin_root / "scripts" / "capture_ui_audit.py")
 probe_gemini_script = str(plugin_root / "scripts" / "probe_gemini_env.mjs")
 
+
+def _load_slice_scheduler():
+    candidates = [plugin_root / "scripts" / "slice_scheduler.py"]
+    if "__file__" in globals():
+        candidates.append(Path(__file__).resolve().parent / "slice_scheduler.py")
+    for cand in candidates:
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("vibe_slice_scheduler", str(cand))
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+    raise FileNotFoundError(
+        f"Missing required slice_scheduler.py (checked: {', '.join(str(c) for c in candidates)})"
+    )
+
+
+slice_scheduler = _load_slice_scheduler()
+build_execution_waves = slice_scheduler.build_execution_waves
+build_stage_slices_payload = slice_scheduler.build_stage_slices_payload
+render_slices_markdown = slice_scheduler.render_slices_markdown
+
 decisions_json = json.dumps(decisions, indent=2, sort_keys=True)
 
 DEFAULT_MODEL_ID = "gemini-4-neon"
@@ -130,6 +157,45 @@ RESEARCH_SCHEMA = {
     "additionalProperties": False,
 }
 
+SLICE_PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "rationale": {"type": "string"},
+        "slices": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "kind": {
+                        "type": "string",
+                        "enum": ["ui_shell", "backend_api", "ui_module", "integration"],
+                    },
+                    "depends_on": {"type": "array", "items": {"type": "string"}},
+                    "owned_paths": {"type": "array", "items": {"type": "string"}},
+                    "boots_preview": {"type": "boolean"},
+                    "goal": {"type": "string"},
+                    "acceptance_checks": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": [
+                    "id",
+                    "title",
+                    "kind",
+                    "depends_on",
+                    "owned_paths",
+                    "boots_preview",
+                    "goal",
+                    "acceptance_checks",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["rationale", "slices"],
+    "additionalProperties": False,
+}
+
 CONTRACT_LOCK_SCHEMA = {
     "type": "object",
     "properties": {
@@ -158,6 +224,7 @@ CONTRACT_LOCK_SCHEMA = {
         "spec_line_count": {"type": "integer"},
         "design_line_count": {"type": "integer"},
         "tsc_ok": {"type": "boolean"},
+        "slice_plan": SLICE_PLAN_SCHEMA,
         "summary": {"type": "string"},
     },
     "required": [
@@ -166,21 +233,23 @@ CONTRACT_LOCK_SCHEMA = {
         "spec_line_count",
         "design_line_count",
         "tsc_ok",
+        "slice_plan",
         "summary",
     ],
     "additionalProperties": False,
 }
 
-TRACK_WORKER_SCHEMA = {
+SLICE_WORKER_SCHEMA = {
     "type": "object",
     "properties": {
+        "slice_id": {"type": "string"},
         "owner": {"type": "string"},
         "files_changed": {"type": "array", "items": {"type": "string"}},
         "tests_passed": {"type": "boolean"},
         "live_smoke": {"type": "string"},
         "summary": {"type": "string"},
     },
-    "required": ["owner", "files_changed", "tests_passed", "live_smoke", "summary"],
+    "required": ["slice_id", "owner", "files_changed", "tests_passed", "live_smoke", "summary"],
     "additionalProperties": False,
 }
 
@@ -486,32 +555,50 @@ def tlog(message, level="info"):
 
 
 active_model_id = DEFAULT_MODEL_ID
+active_slice_schedule = None
+active_slice_status = {}
 
 
 def write_stage_meta(
     current_stage,
     current_slice=0,
     completed_slices=0,
-    total_slices=2,
+    total_slices=0,
     preview_status="stopped",
     preview_url="",
     stages_override=None,
+    slice_schedule=None,
+    slice_status_by_id=None,
+    current_wave=0,
 ):
     """Write gitignored .vibe-stage.json for Christmas Stage progress tracking."""
     stage_path = Path(workspace_dir) / ".vibe-stage.json"
+    sched = slice_schedule if slice_schedule is not None else active_slice_schedule
+    status_map = slice_status_by_id if slice_status_by_id is not None else active_slice_status
+
+    comp_payload = {
+        "appName": app_name,
+        "architecture": architecture_track,
+        "modelId": active_model_id,
+        "stageGroup": stage_group,
+        "currentSlice": current_slice,
+        "completedSlices": completed_slices,
+        "totalSlices": total_slices,
+        "previewUrl": preview_url or "http://127.0.0.1:3000",
+        "previewStatus": preview_status,
+    }
+    if isinstance(sched, dict) and sched.get("slices"):
+        comp_payload.update(
+            build_stage_slices_payload(
+                sched,
+                status_by_id=status_map,
+                current_wave=current_wave,
+            )
+        )
+
     payload = {
         "currentStage": current_stage,
-        "competition": {
-            "appName": app_name,
-            "architecture": architecture_track,
-            "modelId": active_model_id,
-            "stageGroup": stage_group,
-            "currentSlice": current_slice,
-            "completedSlices": completed_slices,
-            "totalSlices": total_slices,
-            "previewUrl": preview_url or "http://127.0.0.1:3000",
-            "previewStatus": preview_status,
-        },
+        "competition": comp_payload,
     }
     if isinstance(stages_override, dict):
         payload["stages"] = stages_override
@@ -1092,14 +1179,15 @@ def run_fast_dom_sanity_check(url, source_label="dom-audit"):
 
 
 # ===========================================================================
-# Phase 1: Contract Lock, Typed Scaffold & 5-Way Parallel Plan Rubric Review
+# Phase 1: Contract Lock, Typed Scaffold, Slice DAG Plan & Plan Review
 # ===========================================================================
-phase("🔍 1. Contract Lock, Scaffold & Plan Review")
+phase("🔍 1. Contract Lock, Slice Plan & Plan Review")
 p1_start = time.monotonic()
 p1_started_at = now_clock()
-write_stage_meta("plan", current_slice=0, completed_slices=0, total_slices=2)
+write_stage_meta("plan", current_slice=0, completed_slices=0, total_slices=0)
 tlog(
-    f"Starting Phase 1 (Contract Lock & Typed Scaffold) for '{app_name}' (stack=nextjs_genai, rubric_model={RUBRIC_MODEL})",
+    f"Starting Phase 1 (Contract Lock & Dynamic Slice Plan) for '{app_name}' "
+    f"(stack=nextjs_genai, slice_count={requested_slice_count}, max_parallel={requested_max_parallel}, rubric_model={RUBRIC_MODEL})",
     "start",
 )
 
@@ -1177,7 +1265,26 @@ spec_prompt = (
     "verifiable receipt), Real-Constraint mode data that meaningfully alters UX/density/tone, Honest Boundaries (what government cannot do "
     "vs. federal/municipal/lawyer/private), Real vs. Mocked ledger entries, and Path-to-Real blueprint (shared Zod schema, cross-ministry "
     "data flow, legal authority/consent, Alberta.ca Account identity reuse, Open Agent API / MCP manifest). "
-    "Track A will wire the entire UI straight to src/lib/fixtures.ts so Replay mode boots immediately!\n\n"
+    "UI slices will wire directly to src/lib/fixtures.ts so Replay mode boots immediately!\n\n"
+    "6. Also design the optimal `slice_plan` JSON returned via finish (balancing fast parallel build speed AND early live testing on :3000):\n"
+    + (
+        f"   - User explicitly requested slice_count={requested_slice_count} (target this slice count within 2..5).\n"
+        if requested_slice_count not in (None, "", "auto", 0)
+        else "   - Choose the optimal N between 2 and 5 based on app complexity:\n"
+        "     * N=2 (1 parallel wave): focused single-surface app (slice-1 ui_shell complete UI || slice-2 backend_api Live Agent & SSE API).\n"
+        "     * N=3 or N=4 (2 waves): richer multi-module civic app (Wave 1 parallel: slice-1 ui_shell App Shell + Hero Flow with boots_preview=true || "
+        "slice-2 backend_api Live Gemini Agent & API || slice-3 standalone ui_module such as ReceiptsDrawer or Voice/Simulator panel -> "
+        "Wave 2 serial integration slice wiring Wave 1 modules into src/app/page.tsx + completing Handshake/Proactive/companion personas).\n"
+        "     * N=5 (2-3 waves): only for genuinely complex multi-surface/multimodal apps with multiple distinct API routes and heavy UI panels.\n"
+    )
+    + "   - STRICT PARALLEL SAFETY RULES (verified & enforced by Python DAG scheduler):\n"
+    "     * Give every slice explicit, DISJOINT `owned_paths` (if slice-1 ui_shell and slice-3 ui_module run in the same wave, give slice-1 explicit "
+    "file paths like ['src/app/layout.tsx', 'src/app/globals.css', 'src/app/page.tsx', 'src/components/HeroWorkspace.tsx'] instead of the entire 'src/components' directory!).\n"
+    "     * IMPORT SAFETY: A Wave 1 slice may ONLY import Phase 1 contracts (src/lib/schemas.ts, src/lib/fixtures.ts) and its own owned_paths - "
+    "NEVER import a component owned by a sibling Wave 1 slice! Any slice that composes sibling ui_module components into src/app/page.tsx MUST list "
+    "those slices in `depends_on` so it runs serially in a later wave.\n"
+    "     * Set `boots_preview: true` on slice-1 (ui_shell) so :3000 boots early in Wave 1 while sibling slices keep coding; set `boots_preview: false` on backend_api and standalone ui_module slices.\n"
+    "     * Give every slice 1-3 crisp `acceptance_checks` for human testing on http://127.0.0.1:3000.\n\n"
     "Verification (single prefix-safe command; do NOT run git commit - committed atomically in Python):\n"
     "- If node_modules/typescript exists, run: npx tsc --noEmit\n"
     "- Fix any TypeScript errors in src/lib/schemas.ts or src/lib/fixtures.ts before calling finish.\n"
@@ -1200,10 +1307,43 @@ ux_archetype = str(spec_res.get("ux_archetype") or requested_ux_archetype or "pr
 if ux_archetype not in VALID_UX_ARCHETYPES:
     ux_archetype = requested_ux_archetype or "proactive_life_event_hub"
 
+active_slice_schedule = build_execution_waves(
+    spec_res.get("slice_plan"),
+    app_name=app_name,
+    max_parallel=requested_max_parallel,
+    requested_slice_count=requested_slice_count,
+)
+active_slice_status = {s["id"]: "pending" for s in active_slice_schedule["slices"]}
+
+slices_md_path = Path(workspace_dir) / "docs" / "SLICES.md"
+slices_md_path.parent.mkdir(parents=True, exist_ok=True)
+slices_md_path.write_text(render_slices_markdown(active_slice_schedule, app_name=app_name), encoding="utf-8")
+
+write_stage_meta(
+    "plan",
+    slice_schedule=active_slice_schedule,
+    slice_status_by_id=active_slice_status,
+    current_wave=0,
+)
+wave_topology_summary = " -> ".join(
+    f"W{w['wave']}[{' || '.join(w['slice_ids'])}]" if w["execution"] == "parallel" else f"W{w['wave']}[{w['slice_ids'][0]}]"
+    for w in active_slice_schedule["waves"]
+)
+tlog(
+    f"Dynamic Slice DAG locked: {active_slice_schedule['total_slices']} slice(s) across "
+    f"{active_slice_schedule['total_waves']} wave(s): {wave_topology_summary}",
+    "warn" if active_slice_schedule.get("fallback_used") else "ok",
+)
+if active_slice_schedule.get("fallback_used"):
+    tlog(f"Slice scheduler fallback: {active_slice_schedule.get('fallback_reason')}", "warn")
+for adj in active_slice_schedule.get("adjustments") or []:
+    tlog(f"Slice scheduler adjustment: {adj}", "info")
+
 # Gate 1: 5-Way Parallel Adversarial Plan Review (zero extra synthesis LLM hop)
 plan_files_to_audit = [
     f"{workspace_dir}/docs/SPEC.md",
     f"{workspace_dir}/docs/DESIGN.md",
+    f"{workspace_dir}/docs/SLICES.md",
     f"{workspace_dir}/src/lib/schemas.ts",
     f"{workspace_dir}/src/lib/fixtures.ts",
 ]
@@ -1316,15 +1456,17 @@ tlog(
 )
 
 # ===========================================================================
-# Phase 2: Parallel Split Build (Track A Mock-First UI || Track B Live Agent)
+# Phase 2: Dependency-Aware Wave Build (Parallel Disjoint || Serial Integration)
 # ===========================================================================
-phase("⚡ 2. Parallel Split: Mock-First UI || Live Gemini Agent")
+phase(
+    f"⚡ 2. Dynamic Wave Build ({active_slice_schedule['total_slices']} Slices / "
+    f"{active_slice_schedule['total_waves']} Wave{'s' if active_slice_schedule['total_waves'] != 1 else ''})"
+)
 p2_start = time.monotonic()
 p2_started_at = now_clock()
-write_stage_meta("build", current_slice=1, completed_slices=0, total_slices=2, preview_status="starting")
 tlog(
-    f"Starting Phase 2 Parallel Split for '{app_name}' "
-    "(Track A Mock-First Complete UI boots :3000 first || Track B Live Gemini Agent hot-enables Live toggle)",
+    f"Starting Phase 2 Dynamic Wave Build for '{app_name}': {wave_topology_summary} "
+    f"(max_parallel={active_slice_schedule['max_parallel']})",
     "start",
 )
 
@@ -1334,241 +1476,417 @@ next_install_note = (
     else "- If node_modules is missing, run: npm install --prefer-offline\n"
 )
 
-track_a_prompt = (
-    "[vibe-role: slice-1-frontend]\n"
-    f"Build Track A (Mock-First Complete UI) for '{app_name}' (archetype={ux_archetype}, theme={theme_pack}) in {workspace_dir}.\n"
-    "You are building the COMPLETE projector-ready UI in ONE pass wired directly to src/lib/fixtures.ts "
-    "(so Replay mode boots live on http://127.0.0.1:3000 immediately with zero second UI rewrite!).\n\n"
-    "STRICT OWNERSHIP BOUNDARY:\n"
-    "- You own src/components/, src/app/page.tsx, src/app/layout.tsx, and src/app/globals.css ONLY.\n"
-    "- Do NOT edit src/lib/, src/app/api/, postcss.config.mjs, package.json, or docs/.\n"
-    "- Do NOT run git add or git commit (committed deterministically in Python).\n\n"
-    f"Step 1 - Read locked contracts first: docs/SPEC.md, docs/DESIGN.md, src/lib/schemas.ts, src/lib/fixtures.ts, and {ui_skill_path}\n\n"
-    "Step 2 - Build the complete projector-ready UI wired to src/lib/fixtures.ts + hot-enabling Live Agent:\n"
+has_later_integration = any(
+    s["kind"] == "integration" or s["wave"] > 1 for s in active_slice_schedule["slices"]
+)
+
+UI_CRAFT_CONTRACT = (
     f"{next_install_note}"
     "- Use ONLY pre-installed packages: react, tailwindcss, lucide-react, framer-motion, clsx, tailwind-merge.\n"
     f"- Keep `@import \"tailwindcss\";` and `@import \"../styles/themes/{theme_pack}.css\";` in src/app/globals.css, "
     "and ENFORCE `html { font-size: 16px; }` with `body { font-size: 15px; }` so Tailwind rem utilities never shrink!\n"
     "- STRICTLY DISALLOW sub-12px classes (`text-[11px]`, `text-[10px]`, `text-[9px]`) anywhere in JSX/CSS; smallest allowed badge/label class is `text-xs` (12px at 16px root).\n"
     "- Use Tailwind responsive grid utilities (`grid-cols-*`) for structured layout (verified by automated post-build CSS assertion).\n"
-    "- Include an inline data-URI SVG favicon in src/app/layout.tsx so /favicon.ico never 404s.\n"
-    "- Frame around 'Remove the Walls' (NOT a blank chatbot or legacy portal!): Alpha prototype strip (fictional personas & public data only, ZERO official GoA crests), "
-    "single-row header <= 58px with clean service title, Live/Replay toggle (`data-testid='mode-live-button'` & `data-testid='mode-fixture-button'`), "
-    "Show Your Receipts trigger (`data-testid='audit-drawer-toggle'` and `data-testid='receipts-drawer-toggle'`), Reset Demo button (`data-testid='demo-reset-btn'` + `Alt+R` hotkey), and Light/Dark toggle (`data-testid='theme-toggle'`).\n"
     "- AUTHENTIC CITIZEN-FACING COPY: Do NOT display internal competition rubric labels like 'L3 -> L4 -> L5', 'Level 3/4/5', or 'Ambition Ladder' badges/pills anywhere in the UI. Use plain, realistic civic headings and let the live workflows speak for themselves.\n"
-    "- LIVE AGENT HOT-ENABLE CONTRACT (CRITICAL):\n"
-    "  - Default to Replay mode wired directly to src/lib/fixtures.ts so every button, persona, and workflow works IMMEDIATELY.\n"
-    "  - Poll `GET /api/health` on mount and every 3 seconds while `agent_status === 'connecting'` or `!live_ready`.\n"
-    "  - While connecting: show a clear 'Connecting Live Agent...' indicator on/beside the Live toggle (never throw console errors or HTTP 500s if clicked early; stay smoothly on Replay).\n"
-    "  - The instant `GET /api/health` returns `{ live_ready: true, agent_status: 'ready' }`, hot-enable the Live toggle automatically so Live requests call `POST /api/agent` (supporting SSE `text/event-stream` incremental updates OR JSON matching src/lib/schemas.ts) with ZERO UI rewrite!\n"
-    "- Complete end-to-end choreography in ONE pass using framer-motion:\n"
-    "  1. 1-click Persona Switcher covering ALL personas in src/lib/fixtures.ts + functional Real-Constraint Mode toggle (that visibly adapts layout density, payload, tone, or language).\n"
-    "  2. End-to-end cross-ministry completion cascade with HITL single-consent approval and stamped receipt.\n"
-    "  3. Proactive Life-Event Trigger card ready for 1-tap citizen consent.\n"
-    "  4. Citizen-Agent <-> Gov-Agent Protocol Handshake split-stage view (scoped consent, limits, instant Revoke, verifiable receipt).\n"
-    "  5. Collapsible 3-tab Show Your Receipts & Path-to-Real Drawer (Tab 1: Receipts, Public Sources & Honest Boundaries + `data-testid='tool-trace-card'`; Tab 2: Real vs. Mocked Ledger; Tab 3: Alberta Path-to-Real Blueprint with live Zod schema, cross-ministry flow, legal authority, & Open Agent API manifest).\n"
-    "- Projector legibility: body >= 15px, large tabular-nums KPIs (28-36px), primary CTAs >= 44px, ZERO raw emoji icons in chrome, ZERO nested Cardocalypse boxes, GoA sentence-case headings.\n\n"
-    "Step 3 - Verify TypeScript & production build (single prefix-safe commands):\n"
-    "- npx tsc --noEmit\n"
-    "- npm run build\n"
-    "- If npm run build hits a transient error strictly inside src/lib/agent.ts or src/app/api/ due to concurrent Track B editing, do NOT edit Track B files; finish cleanly noting it in summary so post-join rebuild compiles both.\n"
-    "- Set owner='track_a_ui', live_smoke='mock_first_ready'.\n\n"
-    f"{SHARED_HYGIENE}"
+    "- Projector legibility: body >= 15px, large tabular-nums KPIs (28-36px), primary CTAs >= 44px, ZERO raw emoji icons in chrome, ZERO nested Cardocalypse boxes, GoA sentence-case headings.\n"
 )
 
-track_b_prompt = (
-    "[vibe-role: slice-1-backend]\n"
-    f"Build Track B (Live Gemini Agent & API) concurrently for '{app_name}' (verified model={active_model_id}) in {workspace_dir}.\n"
-    "Track A is building the full UI against src/lib/schemas.ts and src/lib/fixtures.ts; once you finish, the Live toggle hot-enables with zero UI rewrite!\n\n"
-    "STRICT OWNERSHIP BOUNDARY:\n"
-    "- You own src/lib/agent.ts, src/app/api/agent/route.ts, src/app/api/health/route.ts, and any companion src/app/api/*/route.ts ONLY.\n"
-    "- Do NOT edit src/lib/schemas.ts, src/lib/fixtures.ts, src/components/, src/app/page.tsx, src/app/layout.tsx, src/app/globals.css, postcss.config.mjs, or docs/.\n"
-    "- Do NOT run `npm run build` (reserved for Track A / Python post-join so `.next/` is never concurrently corrupted) and do NOT run git commit.\n\n"
-    "Step 1 - Read locked contracts first: docs/SPEC.md, src/lib/schemas.ts, and src/lib/fixtures.ts.\n\n"
-    "Step 2 - Implement Live Gemini Agent, typed Zod tool calling, SSE streaming & Health hot-enable:\n"
-    f"{next_install_note}"
-    "- Create src/lib/agent.ts using `@google/genai` reading process.env.MODEL_ID (never hardcoded!), supporting BOTH Vertex AI "
-    "(`GOOGLE_GENAI_USE_VERTEXAI=TRUE` + `GOOGLE_CLOUD_PROJECT` + `GOOGLE_CLOUD_LOCATION`) and AI Studio (`GEMINI_API_KEY`).\n"
-    "- Implement all typed Zod-validated function-calling tools for cross-ministry completion, Proactive Trigger, and Agent-to-Agent Protocol Handshake "
-    "(including scoped consent grant, spending/authority limits, instant revoke handling, authentic public citations, and verifiable receipts), "
-    "with automatic graceful fallback to deterministic Replay parity on HTTP 429, timeout, or missing credentials (never throwing unhandled 500s).\n"
-    "- Create src/app/api/agent/route.ts supporting BOTH SSE streaming (`text/event-stream` emitting typed tool-trace, status, and final receipt events incrementally when `Accept: text/event-stream` or `stream: true`) "
-    "AND clean JSON responses, covering both Live Gemini mode and deterministic Replay mode with 100% schema parity against src/lib/schemas.ts.\n"
-    "- Update src/app/api/health/route.ts to return HTTP 200 JSON `{ status: 'ok', live_ready, agent_status: 'ready', provider, model_id }` "
-    "(checking process.env / .env.local safely without ever printing secrets) so Track A's UI immediately flips from 'Connecting Live Agent...' to live!\n\n"
-    "Step 3 - Type-check & run a fast Live Gemini/Vertex smoke test (single prefix-safe commands, NEVER echo secrets or API keys):\n"
-    "- npx tsc --noEmit\n"
-    "- Run ONE live Gemini/Vertex smoke check exercising `@google/genai` with the configured `.env.local` model and a typed tool declaration "
-    "(e.g. a small script in `/tmp/vibe_agent_smoke.mjs` run with `node /tmp/vibe_agent_smoke.mjs`, treating 429 as `quota_deferred (429)` without retry loops).\n"
-    "- Set owner='track_b_agent', live_smoke='passed (' + provider + '/' + model + ')' or 'quota_deferred (429)' or 'fixture_only'.\n\n"
-    f"{SHARED_HYGIENE}"
-)
 
-track_a_state = {
-    "booted": False,
+def build_slice_prompt(slice_def, wave_def, open_feedback_text, prior_slice_summaries):
+    """Build a tailored, ownership-safe prompt for one slice worker in a wave."""
+    sid = slice_def["id"]
+    s_idx = slice_def["index"]
+    s_kind = slice_def["kind"]
+    w_num = wave_def["wave"]
+    owned_csv = ", ".join(slice_def["owned_paths"])
+    sibling_paths = []
+    for peer in wave_def["slices"]:
+        if peer["id"] != sid:
+            sibling_paths.extend(peer["owned_paths"])
+    sibling_guard = (
+        f"- Sibling slices are running IN PARALLEL in Wave {w_num}; NEVER create, edit, or import from their owned paths: {', '.join(sibling_paths)}.\n"
+        if sibling_paths
+        else ""
+    )
+
+    if slice_def["allow_inline_build"]:
+        build_step = (
+            "Step 3 - Verify TypeScript & production build (single prefix-safe commands):\n"
+            "- npx tsc --noEmit\n"
+            "- npm run build\n"
+            "- If npm run build hits a transient error strictly inside a sibling slice's path due to concurrent Wave execution, "
+            "do NOT edit sibling files; finish cleanly noting it in summary so Python's post-wave build compiles everything together.\n"
+        )
+    else:
+        build_step = (
+            "Step 3 - Verify TypeScript ONLY (single prefix-safe command; do NOT run `npm run build` so `.next/` is never concurrently corrupted):\n"
+            "- npx tsc --noEmit\n"
+            "- If tsc flags a transient error strictly inside a sibling slice's file, do NOT edit sibling files; finish cleanly noting it in summary.\n"
+        )
+
+    prior_context = ""
+    if prior_slice_summaries:
+        lines = [
+            f"  - {item['slice_id']} ({item['title']}): files={', '.join(item['files_changed'][:8]) or 'see owned_paths'} | {item['summary']}"
+            for item in prior_slice_summaries
+        ]
+        prior_context = "Completed slices from earlier waves (available to import & wire):\n" + "\n".join(lines) + "\n\n"
+
+    feedback_block = (
+        f"Active human & DOM testing feedback from docs/FEEDBACK.md (address relevant items in your owned files):\n{open_feedback_text}\n\n"
+        if open_feedback_text and w_num > 1
+        else ""
+    )
+
+    checks_block = "\n".join(f"  - {c}" for c in slice_def["acceptance_checks"])
+
+    if s_kind == "ui_shell":
+        scope_note = (
+            "You are building the COMPLETE projector-ready UI in ONE pass wired directly to src/lib/fixtures.ts "
+            "(single-wave plan: include all personas, Real-Constraint toggle, Proactive Trigger, Agent Handshake, and 3-tab Receipts drawer)."
+            if not has_later_integration
+            else "You are building the bootable Wave 1 App Shell + Hero End-to-End Flow wired directly to src/lib/fixtures.ts so http://127.0.0.1:3000 goes LIVE immediately! "
+            "Leave clean layout regions/state hooks for Wave 2 integration without importing any unbuilt sibling Wave 1 modules."
+        )
+        kind_instructions = (
+            f"{scope_note}\n"
+            f"{UI_CRAFT_CONTRACT}"
+            "- Include an inline data-URI SVG favicon in src/app/layout.tsx so /favicon.ico never 404s.\n"
+            "- Frame around 'Remove the Walls' (NOT a blank chatbot or legacy portal!): Alpha prototype strip (fictional personas & public data only, ZERO official GoA crests), "
+            "single-row header <= 58px with clean service title, Live/Replay toggle (`data-testid='mode-live-button'` & `data-testid='mode-fixture-button'`), "
+            "Show Your Receipts trigger (`data-testid='audit-drawer-toggle'` and `data-testid='receipts-drawer-toggle'`), Reset Demo button (`data-testid='demo-reset-btn'` + `Alt+R` hotkey), and Light/Dark toggle (`data-testid='theme-toggle'`).\n"
+            "- LIVE AGENT HOT-ENABLE CONTRACT (CRITICAL):\n"
+            "  - Default to Replay mode wired directly to src/lib/fixtures.ts so every button, persona, and workflow works IMMEDIATELY.\n"
+            "  - Poll `GET /api/health` on mount and every 3 seconds while `agent_status === 'connecting'` or `!live_ready`.\n"
+            "  - While connecting: show a clear 'Connecting Live Agent...' indicator on/beside the Live toggle (never throw console errors or HTTP 500s if clicked early; stay smoothly on Replay).\n"
+            "  - The instant `GET /api/health` returns `{ live_ready: true, agent_status: 'ready' }`, hot-enable the Live toggle automatically so Live requests call `POST /api/agent` (supporting SSE `text/event-stream` OR JSON matching src/lib/schemas.ts) with ZERO UI rewrite!\n"
+            + (
+                "- Complete end-to-end choreography in ONE pass using framer-motion:\n"
+                "  1. 1-click Persona Switcher covering ALL personas in src/lib/fixtures.ts + functional Real-Constraint Mode toggle.\n"
+                "  2. End-to-end cross-ministry completion cascade with HITL single-consent approval and stamped receipt.\n"
+                "  3. Proactive Life-Event Trigger card ready for 1-tap citizen consent.\n"
+                "  4. Citizen-Agent <-> Gov-Agent Protocol Handshake split-stage view (scoped consent, limits, instant Revoke, verifiable receipt).\n"
+                "  5. Collapsible 3-tab Show Your Receipts & Path-to-Real Drawer (Tab 1: Receipts, Public Sources & Honest Boundaries + `data-testid='tool-trace-card'`; Tab 2: Real vs. Mocked Ledger; Tab 3: Alberta Path-to-Real Blueprint).\n"
+                if not has_later_integration
+                else "- Deliver the Hero Persona's full end-to-end transaction cascade, HITL single-consent approval, stamped receipt, and Live/Replay toggle cleanly above the fold at 1280x720.\n"
+            )
+            + f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='mock_first_ready'.\n"
+        )
+    elif s_kind == "backend_api":
+        kind_instructions = (
+            f"{next_install_note}"
+            "- Create/update src/lib/agent.ts using `@google/genai` reading process.env.MODEL_ID (never hardcoded!), supporting BOTH Vertex AI "
+            "(`GOOGLE_GENAI_USE_VERTEXAI=TRUE` + `GOOGLE_CLOUD_PROJECT` + `GOOGLE_CLOUD_LOCATION`) and AI Studio (`GEMINI_API_KEY`).\n"
+            "- Implement all typed Zod-validated function-calling tools for cross-ministry completion, Proactive Trigger, and Agent-to-Agent Protocol Handshake "
+            "(including scoped consent grant, authority/spending limits, instant revoke handling, authentic public citations, and verifiable receipts), "
+            "with automatic graceful fallback to deterministic Replay parity on HTTP 429, timeout, or missing credentials (never throwing unhandled 500s).\n"
+            "- Implement src/app/api/agent/route.ts supporting BOTH SSE streaming (`text/event-stream` emitting typed tool-trace, status, and final receipt events incrementally when `Accept: text/event-stream` or `stream: true`) "
+            "AND clean JSON responses, covering both Live Gemini mode and deterministic Replay mode with 100% schema parity against src/lib/schemas.ts.\n"
+            "- Update src/app/api/health/route.ts to return HTTP 200 JSON `{ status: 'ok', live_ready, agent_status: 'ready', provider, model_id }` "
+            "(checking process.env / .env.local safely without ever printing secrets) so the UI immediately flips from 'Connecting Live Agent...' to live!\n"
+            "- Run ONE fast live Gemini/Vertex smoke check exercising `@google/genai` with the configured `.env.local` model and a typed tool declaration "
+            "(e.g. a small script in `/tmp/vibe_agent_smoke.mjs` run with `node /tmp/vibe_agent_smoke.mjs`, treating 429 as `quota_deferred (429)` without retry loops).\n"
+            f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='passed (' + provider + '/' + model + ')' or 'quota_deferred (429)' or 'fixture_only'.\n"
+        )
+    elif s_kind == "ui_module":
+        kind_instructions = (
+            f"{UI_CRAFT_CONTRACT}"
+            "- Build clean, self-contained, strongly typed React 19 client component(s) in your owned paths importing types & fixture data ONLY from `@/lib/schemas` and `@/lib/fixtures`.\n"
+            "- Export clear, well-typed props interfaces and default/named exports so the subsequent integration slice can mount your component in `src/app/page.tsx` with zero edits to your file.\n"
+            "- Preserve required `data-testid` hooks relevant to your module (e.g., `tool-trace-card` inside Receipts Drawer, accessible `aria-*` attributes, Light & Dark theme parity via CSS variables).\n"
+            f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='module_ready'.\n"
+        )
+    else:  # integration
+        kind_instructions = (
+            f"{UI_CRAFT_CONTRACT}"
+            "- Wire all completed Wave 1 standalone modules (Receipts Drawer, Handshake Stage, Voice/Constraint panels, etc.) cleanly into `src/app/page.tsx` and complete every remaining interactive workflow:\n"
+            "  1. 1-click Persona Switcher covering ALL personas in src/lib/fixtures.ts + functional Real-Constraint Mode toggle (visibly adapting layout density, payload, tone, or language).\n"
+            "  2. End-to-end cross-ministry completion cascade + HITL single-consent confirmation + stamped receipt.\n"
+            "  3. Proactive Life-Event Trigger card ready for 1-tap citizen consent.\n"
+            "  4. Citizen-Agent <-> Gov-Agent Protocol Handshake split-stage view (scoped consent, limits, instant Revoke, verifiable receipt).\n"
+            "  5. Collapsible 3-tab Show Your Receipts & Path-to-Real Drawer (`data-testid='audit-drawer-toggle'`, `data-testid='receipts-drawer-toggle'`, `data-testid='tool-trace-card'`).\n"
+            "- Ensure Replay mode and Live SSE `/api/agent` mode both flow through the exact same UI state cleanly, and Reset Demo (`Alt+R` + `data-testid='demo-reset-btn'`) restores Scenario #1 cleanly.\n"
+            f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='integration_ready'.\n"
+        )
+
+    return (
+        f"[vibe-role: slice-{s_idx}-{s_kind}]\n"
+        f"Execute Wave {w_num} / Slice {s_idx} of {active_slice_schedule['total_slices']}: '{slice_def['title']}' ({sid}, kind={s_kind}) "
+        f"for '{app_name}' (archetype={ux_archetype}, theme={theme_pack}, verified model={active_model_id}) in {workspace_dir}.\n\n"
+        f"SLICE GOAL:\n{slice_def['goal']}\n\n"
+        f"ACCEPTANCE CHECKS:\n{checks_block}\n\n"
+        "STRICT OWNERSHIP BOUNDARY:\n"
+        f"- You OWN and may write ONLY these paths: {owned_csv}\n"
+        f"{sibling_guard}"
+        "- Do NOT edit src/lib/schemas.ts, src/lib/fixtures.ts, postcss.config.mjs, package.json, or docs/.\n"
+        "- Do NOT run git add or git commit (committed deterministically in Python at each wave barrier).\n\n"
+        f"{prior_context}"
+        f"{feedback_block}"
+        f"Step 1 - Read locked contracts first: docs/SPEC.md, docs/DESIGN.md, docs/SLICES.md, src/lib/schemas.ts, src/lib/fixtures.ts, and {ui_skill_path}\n\n"
+        f"Step 2 - Implement '{slice_def['title']}':\n"
+        f"{kind_instructions}\n"
+        f"{build_step}\n"
+        f"{SHARED_HYGIENE}"
+    )
+
+
+build_runtime = {
+    "preview_booted": False,
     "preview_ok": False,
     "preview_url": "http://127.0.0.1:3000",
+    "health_ok": False,
+    "health_payload": {},
     "css_ok": False,
     "css_info": {},
-    "dom_checked": False,
-    "finished_at": 0.0,
+    "css_assert_verdict": "⚠️ NOT RUN",
 }
-track_b_state = {"finished_at": 0.0}
+all_slice_results = []
+prior_slice_summaries = []
+live_smoke_status = "unknown"
+p2_commit_sha = "uncommitted"
 
+for wave_def in active_slice_schedule["waves"]:
+    w_num = wave_def["wave"]
+    w_slices = wave_def["slices"]
+    w_exec = wave_def["execution"]
+    w_start = time.monotonic()
+    open_feedback_wave = read_active_feedback()
 
-async def run_build_track(track_id):
-    if track_id == "track_a":
+    for s in w_slices:
+        active_slice_status[s["id"]] = "working"
+    write_stage_meta(
+        "build",
+        preview_status="running" if build_runtime["preview_ok"] else "starting",
+        preview_url=build_runtime["preview_url"],
+        slice_schedule=active_slice_schedule,
+        slice_status_by_id=active_slice_status,
+        current_wave=w_num,
+    )
+    wave_launch_label = ", ".join(f"{s['id']} ({s['title']})" for s in w_slices)
+    tlog(
+        f"Wave {w_num}/{active_slice_schedule['total_waves']} ({w_exec.upper()}): launching {wave_launch_label}",
+        "start",
+    )
+
+    wave_early_preview = {"booted_here": False, "finished_at": 0.0, "css_ok": False, "dom_checked": False}
+    wave_finish_times = {}
+
+    async def run_slice_worker(slice_def):
+        sid = slice_def["id"]
+        s_idx = slice_def["index"]
+        prompt_text = build_slice_prompt(slice_def, wave_def, open_feedback_wave, prior_slice_summaries)
         res = await run_timed_agent(
-            track_a_prompt,
-            schema=TRACK_WORKER_SCHEMA,
-            role="Track A: Mock-First Complete UI",
+            prompt_text,
+            schema=SLICE_WORKER_SCHEMA,
+            role=f"W{w_num} S{s_idx}: {slice_def['title']}",
             type_name="self",
             workspace="inherit",
             model="inherit",
         )
-        track_a_state["finished_at"] = time.monotonic()
+        wave_finish_times[sid] = time.monotonic()
         tlog(
-            f"Track A (Mock-First Complete UI) complete in {format_duration(res.get('_elapsed_secs', 0.0))} "
-            f"(tests_passed={res['tests_passed']}): {res['summary']}",
+            f"Wave {w_num} Slice {s_idx} ({sid}: {slice_def['title']}) complete in "
+            f"{format_duration(res.get('_elapsed_secs', 0.0))} "
+            f"(tests_passed={res['tests_passed']}, live_smoke={res['live_smoke']}): {res['summary']}",
             "ok" if res["tests_passed"] else "warn",
         )
-        if (Path(workspace_dir) / ".next" / "BUILD_ID").is_file():
-            ta_css_ok, ta_css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
-            track_a_state["css_ok"] = ta_css_ok
-            track_a_state["css_info"] = ta_css_info
+        active_slice_status[sid] = "done"
+
+        # Fast-path early preview boot: when Wave 1's designated inline builder finishes first
+        # during a parallel wave, start :3000 immediately while sibling slices keep coding!
+        if (
+            slice_def["allow_inline_build"]
+            and len(w_slices) > 1
+            and (Path(workspace_dir) / ".next" / "BUILD_ID").is_file()
+        ):
+            ep_css_ok, ep_css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
+            wave_early_preview["css_ok"] = ep_css_ok
+            build_runtime["css_ok"] = ep_css_ok
+            build_runtime["css_info"] = ep_css_info
             tlog(
-                f"Track A 2s post-build Tailwind v4 CSS check: {'PASS' if ta_css_ok else 'WARN'} "
-                f"({ta_css_info.get('sample_file', 'n/a')}, grid_cols={ta_css_info.get('has_grid_cols')})",
-                "ok" if ta_css_ok else "warn",
+                f"Slice {s_idx} early 2s Tailwind v4 CSS check: {'PASS' if ep_css_ok else 'WARN'} "
+                f"({ep_css_info.get('sample_file', 'n/a')}, grid_cols={ep_css_info.get('has_grid_cols')})",
+                "ok" if ep_css_ok else "warn",
             )
-            ta_prev_ok, ta_prev_info = manage_live_preview("start")
-            ta_url = ta_prev_info.get("frontend_url") or "http://127.0.0.1:3000"
-            track_a_state["booted"] = ta_prev_ok
-            track_a_state["preview_ok"] = ta_prev_ok
-            track_a_state["preview_url"] = ta_url
+            ep_ok, ep_info = manage_live_preview("reload" if build_runtime["preview_booted"] else "start")
+            ep_url = ep_info.get("frontend_url") or build_runtime["preview_url"]
+            build_runtime["preview_booted"] = build_runtime["preview_booted"] or ep_ok
+            build_runtime["preview_ok"] = ep_ok
+            build_runtime["preview_url"] = ep_url
+            wave_early_preview["booted_here"] = ep_ok
+            wave_early_preview["finished_at"] = wave_finish_times[sid]
             write_stage_meta(
                 "build",
-                current_slice=1,
-                completed_slices=1,
-                total_slices=2,
-                preview_status="running" if ta_prev_ok else "degraded",
-                preview_url=ta_url,
+                preview_status="running" if ep_ok else "degraded",
+                preview_url=ep_url,
+                slice_schedule=active_slice_schedule,
+                slice_status_by_id=active_slice_status,
+                current_wave=w_num,
             )
-            if ta_prev_ok:
+            if ep_ok:
                 tlog(
-                    f"MOCK-FIRST UI LIVE NOW ({ta_url}) - Replay Mode ready while Track B Live Agent connects! "
-                    "Test now and append any course-corrections to docs/FEEDBACK.md",
+                    f"EARLY LIVE PREVIEW READY ({ep_url}) after {sid} while sibling Wave {w_num} slices finish! "
+                    "Test now and append any tweaks to docs/FEEDBACK.md",
                     "metric",
                 )
-                run_fast_dom_sanity_check(ta_url, source_label="dom-audit Track A")
-                track_a_state["dom_checked"] = True
+                run_fast_dom_sanity_check(ep_url, source_label=f"dom-audit {sid}")
+                wave_early_preview["dom_checked"] = True
+        else:
+            write_stage_meta(
+                "build",
+                preview_status="running" if build_runtime["preview_ok"] else "starting",
+                preview_url=build_runtime["preview_url"],
+                slice_schedule=active_slice_schedule,
+                slice_status_by_id=active_slice_status,
+                current_wave=w_num,
+            )
         return res
 
-    res = await run_timed_agent(
-        track_b_prompt,
-        schema=TRACK_WORKER_SCHEMA,
-        role="Track B: Live Gemini Agent & API",
-        type_name="self",
-        workspace="inherit",
-        model="inherit",
-    )
-    track_b_state["finished_at"] = time.monotonic()
-    tlog(
-        f"Track B (Live Gemini Agent & API) complete in {format_duration(res.get('_elapsed_secs', 0.0))} "
-        f"(tests_passed={res['tests_passed']}, live_smoke={res['live_smoke']}): {res['summary']}",
-        "ok" if res["tests_passed"] else "warn",
-    )
-    return res
+    if len(w_slices) > 1:
+        wave_results = await parallel(w_slices, run_slice_worker)
+    else:
+        wave_results = [await run_slice_worker(w_slices[0])]
 
-
-track_results = await parallel(["track_a", "track_b"], run_build_track)
-build_tracks_ok = all(r["tests_passed"] for r in track_results)
-live_smoke_status = next(
-    (r["live_smoke"] for r in track_results if r["owner"] == "track_b_agent"),
-    "unknown",
-)
-
-needs_join_build = (
-    not (Path(workspace_dir) / ".next" / "BUILD_ID").is_file()
-    or track_b_state["finished_at"] >= (track_a_state["finished_at"] - 1.0)
-    or not track_a_state["css_ok"]
-)
-if needs_join_build:
-    tlog("Running post-join Next.js production build to hot-enable Track B Live Agent routes", "info")
-    ensure_nextjs_postcss_config()
-    join_build_ok, join_build_tail = run_nextjs_build_in_python()
-    if not join_build_ok:
-        tlog("Post-join Next.js build hit compile error; invoking 1-shot Integration Build Fixer", "warn")
-        await agent(
-            (
-                "[vibe-role: stage-build-fixer]\n"
-                f"Fix ONLY the Next.js TypeScript/build error below after joining Track A UI and Track B Live Agent in {workspace_dir}.\n"
-                "Preserve all locked contracts in src/lib/schemas.ts, Track A UI flows, and Track B Live Agent routes.\n"
-                f"Build error tail:\n{join_build_tail}\n\n"
-                "Run `npx tsc --noEmit` and `npm run build` as single prefix-safe commands until green. Do NOT git commit.\n"
-                f"{SHARED_HYGIENE}"
-            ),
-            schema=UI_POLISH_SCHEMA,
-            role="Integration Build Fixer",
-            type_name="self",
-            workspace="inherit",
-            model="inherit",
+    all_slice_results.extend(wave_results)
+    for s_def, s_res in zip(w_slices, wave_results):
+        prior_slice_summaries.append(
+            {
+                "slice_id": s_def["id"],
+                "title": s_def["title"],
+                "kind": s_def["kind"],
+                "files_changed": list(s_res.get("files_changed") or []),
+                "summary": str(s_res.get("summary") or ""),
+            }
         )
+        if s_def["kind"] == "backend_api" and s_res.get("live_smoke"):
+            live_smoke_status = str(s_res["live_smoke"])
 
-css_ok, css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
-css_assert_verdict = (
-    f"✅ PASS (`{css_info.get('sample_file', '.next/static/css/*.css')}`, `grid-cols-*` verified)"
-    if css_ok
-    else f"⚠️ WARN ({css_info.get('reason', 'Tailwind utilities missing')})"
-)
-tlog(f"Post-join 2s Tailwind v4 CSS assertion: {css_assert_verdict}", "ok" if css_ok else "warn")
-if not css_ok:
-    append_feedback_items([f"Tailwind v4 CSS assertion failed: {css_info.get('reason')}"], source_label="css-assert")
-
-p2_commit_sha, _ = commit_paths_in_python(
-    [
-        ".gitignore",
-        ".env.example",
-        "package.json",
-        "tsconfig.json",
-        "next.config.ts",
-        "next.config.mjs",
-        "next.config.js",
-        "postcss.config.mjs",
-        "src",
-        "app",
-        "public",
-        "docs/FEEDBACK.md",
-    ],
-    "feat: complete mock-first UI and hot-enable live Gemini agent",
-)
-
-preview_ok, preview_info = manage_live_preview("reload" if track_a_state["booted"] else "start")
-preview_url = preview_info.get("frontend_url") or track_a_state["preview_url"] or "http://127.0.0.1:3000"
-health_ok, health_payload = fetch_local_health(preview_url) if preview_ok else (False, {})
-if health_ok:
-    tlog(
-        f"Live Agent HOT-ENABLED on {preview_url}/api/health "
-        f"(live_ready={health_payload.get('live_ready')}, agent_status={health_payload.get('agent_status')}, "
-        f"provider={health_payload.get('provider')}, model={health_payload.get('model_id')})",
-        "ok" if health_payload.get("agent_status") == "ready" else "info",
+    # Wave Barrier: compile if non-builder siblings finished after early preview, verify CSS, commit & reload preview
+    latest_non_builder_ts = max(
+        (wave_finish_times.get(s["id"], 0.0) for s in w_slices if not s["allow_inline_build"]),
+        default=0.0,
     )
-if preview_ok and not track_a_state["dom_checked"]:
-    run_fast_dom_sanity_check(preview_url, source_label="dom-audit Phase 2")
+    needs_wave_build = (
+        not (Path(workspace_dir) / ".next" / "BUILD_ID").is_file()
+        or latest_non_builder_ts >= (wave_early_preview["finished_at"] - 1.0)
+        or not build_runtime["css_ok"]
+        or not wave_def["has_inline_builder"]
+    )
+    if needs_wave_build:
+        tlog(f"Wave {w_num} barrier: running deterministic Next.js production build", "info")
+        ensure_nextjs_postcss_config()
+        w_build_ok, w_build_tail = run_nextjs_build_in_python()
+        if not w_build_ok:
+            tlog(f"Wave {w_num} Next.js build hit compile error; invoking 1-shot Integration Build Fixer", "warn")
+            await agent(
+                (
+                    "[vibe-role: stage-build-fixer]\n"
+                    f"Fix ONLY the Next.js TypeScript/build error below after Wave {w_num} ({', '.join(wave_def['slice_ids'])}) in {workspace_dir}.\n"
+                    "Preserve all locked contracts in src/lib/schemas.ts and completed slice features.\n"
+                    f"Build error tail:\n{w_build_tail}\n\n"
+                    "Run `npx tsc --noEmit` and `npm run build` as single prefix-safe commands until green. Do NOT git commit.\n"
+                    f"{SHARED_HYGIENE}"
+                ),
+                schema=UI_POLISH_SCHEMA,
+                role=f"Wave {w_num} Build Fixer",
+                type_name="self",
+                workspace="inherit",
+                model="inherit",
+            )
 
-write_stage_meta(
-    "build",
-    current_slice=2,
-    completed_slices=2,
-    total_slices=2,
-    preview_status="running" if preview_ok else "degraded",
-    preview_url=preview_url,
-)
+    css_ok, css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
+    build_runtime["css_ok"] = css_ok
+    build_runtime["css_info"] = css_info
+    css_assert_verdict = (
+        f"✅ PASS (`{css_info.get('sample_file', '.next/static/css/*.css')}`, `grid-cols-*` verified)"
+        if css_ok
+        else f"⚠️ WARN ({css_info.get('reason', 'Tailwind utilities missing')})"
+    )
+    build_runtime["css_assert_verdict"] = css_assert_verdict
+    tlog(f"Wave {w_num} 2s Tailwind v4 CSS assertion: {css_assert_verdict}", "ok" if css_ok else "warn")
+    if not css_ok:
+        append_feedback_items([f"Wave {w_num} Tailwind v4 CSS assertion failed: {css_info.get('reason')}"], source_label=f"css-assert-w{w_num}")
+
+    p2_commit_sha, _ = commit_paths_in_python(
+        [
+            ".gitignore",
+            ".env.example",
+            "package.json",
+            "tsconfig.json",
+            "next.config.ts",
+            "next.config.mjs",
+            "next.config.js",
+            "postcss.config.mjs",
+            "src",
+            "app",
+            "public",
+            "docs/FEEDBACK.md",
+        ],
+        f"feat: complete wave {w_num} ({', '.join(wave_def['slice_ids'])})",
+    )
+
+    preview_ok, preview_info = manage_live_preview("reload" if build_runtime["preview_booted"] else "start")
+    build_runtime["preview_booted"] = build_runtime["preview_booted"] or preview_ok
+    build_runtime["preview_ok"] = preview_ok
+    preview_url = preview_info.get("frontend_url") or build_runtime["preview_url"]
+    build_runtime["preview_url"] = preview_url
+    health_ok, health_payload = fetch_local_health(preview_url) if preview_ok else (False, {})
+    build_runtime["health_ok"] = health_ok
+    build_runtime["health_payload"] = health_payload
+    if health_ok:
+        tlog(
+            f"Wave {w_num} Live Preview synced at {preview_url} "
+            f"(live_ready={health_payload.get('live_ready')}, agent_status={health_payload.get('agent_status')}, "
+            f"provider={health_payload.get('provider')}, model={health_payload.get('model_id')})",
+            "ok" if health_payload.get("agent_status") == "ready" else "info",
+        )
+    if preview_ok and (not wave_early_preview["dom_checked"] or needs_wave_build):
+        run_fast_dom_sanity_check(preview_url, source_label=f"dom-audit Wave {w_num}")
+
+    for s in w_slices:
+        active_slice_status[s["id"]] = "done"
+    write_stage_meta(
+        "build",
+        preview_status="running" if preview_ok else "degraded",
+        preview_url=preview_url,
+        slice_schedule=active_slice_schedule,
+        slice_status_by_id=active_slice_status,
+        current_wave=w_num,
+    )
+
+    wave_checks = []
+    for s in w_slices:
+        wave_checks.extend(s.get("acceptance_checks") or [])
+    checklist_preview = " | ".join(wave_checks[:3])
+    tlog(
+        f"Wave {w_num}/{active_slice_schedule['total_waves']} complete in {format_duration(time.monotonic() - w_start)} "
+        f"(commit={p2_commit_sha}, preview={'RUNNING at ' + preview_url if preview_ok else 'DEGRADED'})"
+        + (f" | Test now: {checklist_preview}" if checklist_preview else ""),
+        "ok" if css_ok and preview_ok else "warn",
+    )
+
+preview_ok = build_runtime["preview_ok"]
+preview_url = build_runtime["preview_url"]
+health_ok = build_runtime["health_ok"]
+health_payload = build_runtime["health_payload"]
+css_ok = build_runtime["css_ok"]
+css_info = build_runtime["css_info"]
+css_assert_verdict = build_runtime["css_assert_verdict"]
+
+build_tracks_ok = all(r["tests_passed"] for r in all_slice_results)
 p2_secs = time.monotonic() - p2_start
-phase_timings.append(("⚡ 2. Parallel Split Build", p2_started_at, now_clock(), p2_secs))
+phase_timings.append(
+    (
+        f"⚡ 2. Dynamic Wave Build ({active_slice_schedule['total_slices']}S/{active_slice_schedule['total_waves']}W)",
+        p2_started_at,
+        now_clock(),
+        p2_secs,
+    )
+)
 tlog(
     f"Phase 2 complete in {format_duration(p2_secs)} "
-    f"(tracks_ok={build_tracks_ok}, live_smoke={live_smoke_status}, css_ok={css_ok}, "
+    f"(slices={active_slice_schedule['total_slices']}, waves={active_slice_schedule['total_waves']}, "
+    f"slices_ok={build_tracks_ok}, live_smoke={live_smoke_status}, css_ok={css_ok}, "
     f"commit={p2_commit_sha}, preview={'RUNNING at ' + preview_url if preview_ok else 'DEGRADED'})",
     "ok" if build_tracks_ok and css_ok and preview_ok else "warn",
 )
@@ -1579,6 +1897,7 @@ if interactive_checkpoint:
     checkpoint_md = (
         f"## 🧭 App Live for Interactive Testing & Course-Correction: {app_name}\n\n"
         f"- **Live Preview**: `{preview_url}` (status: `{'RUNNING' if preview_ok else 'check logs'}`)\n"
+        f"- **Slice Plan Executed**: `{active_slice_schedule['total_slices']}` slices across `{active_slice_schedule['total_waves']}` wave(s) (`{wave_topology_summary}`)\n"
         f"- **Live Agent Hot-Enable**: `live_ready={health_payload.get('live_ready')}`, `agent_status={health_payload.get('agent_status')}`, `model={health_payload.get('model_id', active_model_id)}`\n"
         f"- **Adversarial Plan Review**: {plan_rubric_verdict}\n"
         f"- **Tailwind v4 CSS Check**: {css_assert_verdict}\n"
@@ -1597,12 +1916,10 @@ p3_start = time.monotonic()
 p3_started_at = now_clock()
 write_stage_meta(
     "e2e",
-    current_slice=2,
-    completed_slices=2,
-    total_slices=2,
     preview_status="running" if preview_ok else "degraded",
     preview_url=preview_url,
     stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "working"},
+    current_wave=active_slice_schedule["total_waves"],
 )
 
 open_feedback_p3 = read_active_feedback()
@@ -1821,12 +2138,10 @@ p4_start = time.monotonic()
 p4_started_at = now_clock()
 write_stage_meta(
     "deck",
-    current_slice=2,
-    completed_slices=2,
-    total_slices=2,
     preview_status="running" if preview_ok else "degraded",
     preview_url=preview_url,
     stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "working"},
+    current_wave=active_slice_schedule["total_waves"],
 )
 tlog(f"Starting Phase 4 Demo Hardening & Live Cue Card on {preview_url}", "start")
 
@@ -1883,12 +2198,10 @@ if preview_ok:
 demo_script_path = demo_verify_res.get("demo_script_path") or "docs/DEMO_SCRIPT.md"
 write_stage_meta(
     "deck",
-    current_slice=2,
-    completed_slices=2,
-    total_slices=2,
     preview_status="running" if preview_ok else "degraded",
     preview_url=preview_url,
     stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "done"},
+    current_wave=active_slice_schedule["total_waves"],
 )
 p4_secs = time.monotonic() - p4_start
 phase_timings.append(("🎤 4. Demo Hardening & Cue Card", p4_started_at, now_clock(), p4_secs))
@@ -1912,7 +2225,7 @@ smoke_verdict = (
     else f"❌ FAIL ({len(demo_verify_res['failures'])} issue(s))"
 )
 
-artifact_doc_candidates = ["docs/SPEC.md", "docs/DESIGN.md", "docs/DEMO_SCRIPT.md", "docs/FEEDBACK.md"]
+artifact_doc_candidates = ["docs/SPEC.md", "docs/DESIGN.md", "docs/SLICES.md", "docs/DEMO_SCRIPT.md", "docs/FEEDBACK.md"]
 created_doc_paths = [rel for rel in artifact_doc_candidates if (Path(workspace_dir) / rel).is_file()]
 created_docs_block = "\n".join(
     f"- 📄 `{rel}` (`file://{Path(workspace_dir) / rel}`)" for rel in created_doc_paths
@@ -1927,6 +2240,7 @@ demo_script_abs = str(Path(workspace_dir) / demo_script_path)
 phase_elapsed_log = ", ".join(f"{name}={secs:.1f}s" for name, _, _, secs in phase_timings)
 tlog(
     f"Build metrics: stack={architecture_track}, theme={theme_pack}, "
+    f"slices={active_slice_schedule['total_slices']}/{active_slice_schedule['total_waves']}w, "
     f"plan_rubric={plan_review_res['summary']}, impl_rubric={impl_rubric_res['summary']}, "
     f"total={total_secs:.1f}s ({format_duration(total_secs)}), phases=[{phase_elapsed_log}]",
     "metric",
@@ -1943,6 +2257,7 @@ summary_md = (
     f"- **Stack**: `nextjs_genai` (`@google/genai` + `zod` + `framer-motion`) "
     f"| **Model**: `{active_model_id}` "
     f"| **Alberta UI Theme**: `{theme_pack}` (`{ux_archetype}`)\n"
+    f"- **Slice Plan**: `{active_slice_schedule['total_slices']}` slices across `{active_slice_schedule['total_waves']}` wave(s) (`{wave_topology_summary}`)\n"
     f"- **Live App Preview**: `{preview_url}` (status: `{'RUNNING' if preview_ok else 'check /tmp/vibe_preview_*.log'}`)\n\n"
     "### ⏱️ Phase Timing Benchmark\n"
     "| Phase | Started | Finished | Wall-Clock Time |\n"
