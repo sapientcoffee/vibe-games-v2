@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""Persistent live preview manager for Vibe Games Test-While-Building workflows.
+"""Persistent 3-service live preview manager for Vibe Games Test-While-Building.
 
-Keeps the latest verified slice on `main` running smoothly on stable preview ports
-(default frontend 5173, backend 8000) so the human competitor can click through and
-test the live app uninterrupted while background agents implement the next vertical
-slice. When `frontend/dist/index.html` exists, serves an isolated snapshot directory
-(`frontend/.vibe-preview-dist`) via `vite preview` so mid-slice edits or builds in
-`frontend/src` and `frontend/dist` never disrupt `:5173`.
+Keeps verified services running smoothly on stable preview ports:
+  - backend/         -> :8000 (FastAPI shared state & dynamic OpenAPI hub)
+  - alberta-direct/  -> :8080 (ADK 2.x interactive `adk web` + API server)
+  - frontend/        -> :3000 (Citizen Portal in polyglot/Next.js mode, :5173 for legacy Vite)
+
+Supports `--service {all,backend,adk,frontend}` with file-locked `.vibe-preview.json`
+state merging so each Wave 1 parallel slice can boot or reload its own server
+immediately without interrupting sibling services (e.g., reloading `:3000` never
+drops `:8000` in-memory CITIZEN_STATE or `:8080` ADK trace sessions).
+
+When `frontend/dist/index.html` exists, serves an isolated snapshot directory
+(`frontend/.vibe-preview-dist`) via `vite preview` so mid-slice edits or rebuilds
+in `frontend/src` and `frontend/dist` never disrupt `:3000`.
 
 Commands:
   start   Start (or restart) persistent detached preview servers and wait for readiness
-  reload  Refresh snapshot dist and atomically restart preview servers after a slice lands
-  status  Inspect running preview PIDs, ports, and GET /api/health status
-  stop    Cleanly stop preview server process groups (with /proc + lsof port-owner fallback)
+  reload  Refresh snapshot dist and atomically restart target service(s)
+  status  Inspect running preview PIDs, ports, and health endpoints
+  stop    Cleanly stop target preview server process groups
 """
 
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -31,7 +39,15 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
+
+
+VALID_SERVICES = ("all", "backend", "adk", "frontend")
 
 
 def state_files_for_project(project_dir: Path) -> tuple[Path, Path]:
@@ -39,6 +55,36 @@ def state_files_for_project(project_dir: Path) -> tuple[Path, Path]:
     resolved = project_dir.resolve()
     digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
     return resolved / ".vibe-preview.json", Path("/tmp") / f"vibe_live_preview_{digest}.json"
+
+
+def lock_file_for_project(project_dir: Path) -> Path:
+    resolved = project_dir.resolve()
+    digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
+    return Path("/tmp") / f"vibe_live_preview_{digest}.lock"
+
+
+@contextmanager
+def project_state_lock(project_dir: Path) -> Iterator[None]:
+    """Serialize concurrent per-service start/reload state updates across parallel Wave 1 slices."""
+    lock_path = lock_file_for_project(project_dir)
+    fh = None
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = lock_path.open("a+", encoding="utf-8")
+        if fcntl is not None:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        if fh is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                fh.close()
+            except OSError:
+                pass
 
 
 def probe_port(port: int | None) -> bool:
@@ -137,7 +183,6 @@ def _pid_belongs_to_project(pid: int, project_dir: Path) -> bool:
             pass
         return False
 
-    # macOS / BSD fallback using lsof cwd and ps command line
     if shutil.which("lsof"):
         try:
             proc = subprocess.run(
@@ -184,7 +229,6 @@ def _find_linux_listening_pids(port: int) -> set[int]:
                 if len(parts) < 10:
                     continue
                 local_addr, state, inode = parts[1], parts[3], parts[9]
-                # 0A == TCP_LISTEN
                 if state == "0A" and local_addr.upper().endswith(f":{hex_port}") and inode != "0":
                     inodes.add(inode)
         except OSError:
@@ -217,7 +261,6 @@ def _find_linux_listening_pids(port: int) -> set[int]:
 
 
 def _find_lsof_listening_pids(port: int) -> set[int]:
-    """Fallback port->PID lookup for macOS or systems without /proc/net/tcp."""
     if not shutil.which("lsof"):
         return set()
     try:
@@ -282,13 +325,19 @@ def unlink_state(state_paths: tuple[Path, Path]) -> None:
             pass
 
 
+def _py_kit_bin(tool_name: str) -> Path | None:
+    cache_root = Path(os.environ.get("VIBE_CACHE_DIR") or (Path.home() / ".cache" / "vibe-games-v2")).expanduser()
+    candidate = cache_root / "py-kit" / ".venv" / "bin" / tool_name
+    return candidate if candidate.is_file() else None
+
+
 def detect_python_asgi_target(backend_dir: Path) -> str:
     for rel_path, target in (
+        ("server.py", "server:app"),
         ("main.py", "main:app"),
         ("app/fast_api_app.py", "app.fast_api_app:app"),
         ("app/main.py", "app.main:app"),
         ("src/main.py", "src.main:app"),
-        ("server.py", "server:app"),
         ("app.py", "app:app"),
     ):
         if (backend_dir / rel_path).is_file():
@@ -320,6 +369,9 @@ def resolve_backend(project_dir: Path, port: int, explicit_cmd: str) -> tuple[Pa
             return backend_dir, f"{venv_uvicorn} {asgi} --host 127.0.0.1 --port {port}"
         if shutil.which("uv") and ((backend_dir / "pyproject.toml").is_file() or (backend_dir / "uv.lock").is_file()):
             return backend_dir, f"uv run uvicorn {asgi} --host 127.0.0.1 --port {port}"
+        py_kit_uvicorn = _py_kit_bin("uvicorn")
+        if py_kit_uvicorn is not None:
+            return backend_dir, f"{py_kit_uvicorn} {asgi} --host 127.0.0.1 --port {port}"
         if shutil.which("uvicorn"):
             return backend_dir, f"uvicorn {asgi} --host 127.0.0.1 --port {port}"
         return backend_dir, f"python3 -m uvicorn {asgi} --host 127.0.0.1 --port {port}"
@@ -328,6 +380,62 @@ def resolve_backend(project_dir: Path, port: int, explicit_cmd: str) -> tuple[Pa
         return backend_dir, "npm run dev"
 
     return None, ""
+
+
+def resolve_adk(
+    project_dir: Path,
+    port: int,
+    explicit_cmd: str,
+    explicit_dir: str = "",
+) -> tuple[Path | None, str, str]:
+    """Resolve the ADK 2.x agent server (default: alberta-direct/ on :8080).
+
+    Prefers interactive `adk web --host 127.0.0.1 --port <port> .` so developers get
+    BOTH ADK API routes and the visual ADK Web Trace UI in their browser while testing,
+    falling back cleanly to `app.fast_api_app:app` or `adk api_server`.
+    """
+    adk_dir = Path(explicit_dir).expanduser().resolve() if explicit_dir else (project_dir / "alberta-direct")
+    if explicit_cmd:
+        return (adk_dir if adk_dir.is_dir() else project_dir), explicit_cmd, "custom"
+
+    if not adk_dir.is_dir():
+        return None, "", "none"
+
+    has_agent_pkg = (
+        (adk_dir / "app" / "agent.py").is_file()
+        or (adk_dir / "agent.py").is_file()
+        or (adk_dir / "agents").is_dir()
+    )
+    has_fast_api = (adk_dir / "app" / "fast_api_app.py").is_file()
+    if not has_agent_pkg and not has_fast_api:
+        return None, "", "none"
+
+    agents_arg = "agents" if (adk_dir / "agents").is_dir() else "."
+
+    # Prefer `adk web` so both API routes and visual trace debugger work on :8080
+    venv_adk = adk_dir / ".venv" / "bin" / "adk"
+    if venv_adk.is_file() and has_agent_pkg:
+        return adk_dir, f"{venv_adk} web --host 127.0.0.1 --port {port} {agents_arg}", "adk_web"
+    if shutil.which("uv") and ((adk_dir / "pyproject.toml").is_file() or (adk_dir / "uv.lock").is_file()) and has_agent_pkg:
+        return adk_dir, f"uv run adk web --host 127.0.0.1 --port {port} {agents_arg}", "adk_web"
+    py_kit_adk = _py_kit_bin("adk")
+    if py_kit_adk is not None and has_agent_pkg:
+        return adk_dir, f"{py_kit_adk} web --host 127.0.0.1 --port {port} {agents_arg}", "adk_web"
+    if shutil.which("adk") and has_agent_pkg:
+        return adk_dir, f"adk web --host 127.0.0.1 --port {port} {agents_arg}", "adk_web"
+
+    if has_fast_api:
+        venv_uvicorn = adk_dir / ".venv" / "bin" / "uvicorn"
+        if venv_uvicorn.is_file():
+            return adk_dir, f"{venv_uvicorn} app.fast_api_app:app --host 127.0.0.1 --port {port}", "adk_fastapi"
+        if shutil.which("uv") and (adk_dir / "pyproject.toml").is_file():
+            return adk_dir, f"uv run uvicorn app.fast_api_app:app --host 127.0.0.1 --port {port}", "adk_fastapi"
+        py_kit_uvicorn = _py_kit_bin("uvicorn")
+        if py_kit_uvicorn is not None:
+            return adk_dir, f"{py_kit_uvicorn} app.fast_api_app:app --host 127.0.0.1 --port {port}", "adk_fastapi"
+        return adk_dir, f"python3 -m uvicorn app.fast_api_app:app --host 127.0.0.1 --port {port}", "adk_fastapi"
+
+    return None, "", "none"
 
 
 def prepare_frontend_snapshot(frontend_dir: Path) -> Path | None:
@@ -366,7 +474,9 @@ def detect_is_nextjs(app_dir: Path) -> bool:
 
 
 def default_frontend_port_for_project(project_dir: Path) -> int:
-    """Return 3000 for Next.js projects and 5173 for Vite projects."""
+    """Return 3000 for Next.js and polyglot ADK+MCP projects, and 5173 for legacy standalone Vite."""
+    if (project_dir / "alberta-direct").is_dir() or (project_dir / "alberta-gov-plugin").is_dir():
+        return 3000
     frontend_dir = project_dir / "frontend"
     if not frontend_dir.is_dir() and (project_dir / "package.json").is_file():
         frontend_dir = project_dir
@@ -379,10 +489,16 @@ def resolve_frontend(project_dir: Path, port: int, explicit_cmd: str) -> tuple[P
     frontend_dir = project_dir / "frontend"
     if not frontend_dir.is_dir() and (project_dir / "package.json").is_file():
         frontend_dir = project_dir
-    if not frontend_dir.is_dir() or not (frontend_dir / "package.json").is_file():
+    if not frontend_dir.is_dir():
         return None, "", "none"
     if explicit_cmd:
         return frontend_dir, explicit_cmd, "custom"
+
+    if not (frontend_dir / "package.json").is_file():
+        # Lightweight static HTML frontend fallback (e.g., frontend/index.html)
+        if (frontend_dir / "index.html").is_file():
+            return frontend_dir, f"{sys.executable} -m http.server {port} --bind 127.0.0.1", "static_http"
+        return None, "", "none"
 
     if detect_is_nextjs(frontend_dir):
         next_bin = frontend_dir / "node_modules" / ".bin" / "next"
@@ -403,6 +519,12 @@ def resolve_frontend(project_dir: Path, port: int, explicit_cmd: str) -> tuple[P
             frontend_dir,
             f"{vite_bin} preview --outDir {rel_out} --host 127.0.0.1 --port {port} --strictPort",
             "static_preview",
+        )
+    if snap_dir is not None:
+        return (
+            snap_dir,
+            f"{sys.executable} -m http.server {port} --bind 127.0.0.1",
+            "static_http",
         )
     if vite_bin.is_file():
         return frontend_dir, f"{vite_bin} --host 127.0.0.1 --port {port} --strictPort", "dev_hmr"
@@ -429,11 +551,27 @@ def fetch_health(port: int, health_path: str) -> tuple[bool, dict[str, Any] | No
         return False, None, str(exc)
 
 
+def fetch_adk_readiness(port: int, adk_health_path: str) -> tuple[bool, dict[str, Any] | None, str]:
+    """Probe ADK server readiness across /list-apps, /api/health, and /."""
+    candidates = []
+    for p in (adk_health_path, "/list-apps", "/api/health", "/"):
+        if p and p not in candidates:
+            candidates.append(p)
+    last_msg = "n/a"
+    for path in candidates:
+        ok, payload, msg = fetch_health(port, path)
+        last_msg = msg
+        if ok:
+            return True, payload, f"{path}:{msg}"
+    return False, None, last_msg
+
+
 def update_stage_preview_metadata(
     project_dir: Path,
     preview_status: str,
     frontend_url: str | None,
     backend_url: str | None,
+    adk_url: str | None = None,
 ) -> None:
     """Persist preview status into .vibe-stage.json if the file already exists (non-intrusive)."""
     stage_file = project_dir / ".vibe-stage.json"
@@ -452,6 +590,8 @@ def update_stage_preview_metadata(
             comp["previewUrl"] = frontend_url
         if backend_url:
             comp["backendUrl"] = backend_url
+        if adk_url:
+            comp["adkUrl"] = adk_url
         comp["previewUpdatedAt"] = datetime.now(timezone.utc).isoformat()
         tmp = stage_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -488,53 +628,107 @@ def start_detached(cmd: str, cwd: Path, extra_env: dict[str, str], log_path: Pat
     return proc.pid
 
 
+def _target_services(service: str) -> set[str]:
+    if service == "all":
+        return {"backend", "adk", "frontend"}
+    return {service}
+
+
+def _stop_single_service(
+    name: str,
+    pid: int | None,
+    port: int | None,
+    project_dir: Path,
+    stopped: list[str],
+) -> bool:
+    if kill_process_group(pid):
+        stopped.append(name)
+    elif kill_port_owners_for_project(port, project_dir):
+        stopped.append(f"{name}(port)")
+
+    if probe_port(port) and kill_port_owners_for_project(port, project_dir):
+        if name not in stopped and f"{name}(port)" not in stopped:
+            stopped.append(f"{name}(port)")
+
+    return bool(port and probe_port(port))
+
+
 def cmd_stop(
     project_dir: Path,
     state_paths: tuple[Path, Path],
     default_backend_port: int = 8000,
-    default_frontend_port: int = 5173,
+    default_adk_port: int = 8080,
+    default_frontend_port: int = 3000,
+    service: str = "all",
 ) -> dict[str, Any]:
+    targets = _target_services(service)
     prev = read_state(state_paths)
     b_port = prev.get("backend_port") or default_backend_port
+    a_port = prev.get("adk_port") or default_adk_port
     f_port = prev.get("frontend_port") or default_frontend_port
 
     stopped: list[str] = []
-    if kill_process_group(prev.get("frontend_pid")):
-        stopped.append("frontend")
-    elif kill_port_owners_for_project(f_port, project_dir):
-        stopped.append("frontend(port)")
-
-    if kill_process_group(prev.get("backend_pid")):
-        stopped.append("backend")
-    elif kill_port_owners_for_project(b_port, project_dir):
-        stopped.append("backend(port)")
-
-    # Second-chance port sweep if child processes survived the shell wrapper
-    if probe_port(f_port) and kill_port_owners_for_project(f_port, project_dir):
-        if "frontend" not in stopped and "frontend(port)" not in stopped:
-            stopped.append("frontend(port)")
-    if probe_port(b_port) and kill_port_owners_for_project(b_port, project_dir):
-        if "backend" not in stopped and "backend(port)" not in stopped:
-            stopped.append("backend(port)")
-
     still_bound: list[int] = []
-    if probe_port(b_port):
-        still_bound.append(int(b_port))
-    if probe_port(f_port):
-        still_bound.append(int(f_port))
 
-    # CRITICAL: Never unlink PID state files if ports are still bound (e.g. sandboxed PID namespace)!
+    if "frontend" in targets:
+        if _stop_single_service("frontend", prev.get("frontend_pid"), f_port, project_dir, stopped):
+            still_bound.append(int(f_port))
+        else:
+            prev["frontend_pid"] = None
+            prev["frontend_port"] = None
+            prev["frontend_url"] = None
+
+    if "adk" in targets:
+        if _stop_single_service("adk", prev.get("adk_pid"), a_port, project_dir, stopped):
+            still_bound.append(int(a_port))
+        else:
+            prev["adk_pid"] = None
+            prev["adk_port"] = None
+            prev["adk_url"] = None
+
+    if "backend" in targets:
+        if _stop_single_service("backend", prev.get("backend_pid"), b_port, project_dir, stopped):
+            still_bound.append(int(b_port))
+        else:
+            prev["backend_pid"] = None
+            prev["backend_port"] = None
+            prev["backend_url"] = None
+
+    if service != "all":
+        if any(prev.get(k) for k in ("backend_pid", "adk_pid", "frontend_pid")):
+            write_state(state_paths, prev)
+            update_stage_preview_metadata(
+                project_dir,
+                "running",
+                prev.get("frontend_url"),
+                prev.get("backend_url"),
+                prev.get("adk_url"),
+            )
+        elif not still_bound:
+            unlink_state(state_paths)
+            update_stage_preview_metadata(project_dir, "stopped", None, None, None)
+        return {
+            "status": "stopped" if not still_bound else "partial",
+            "service": service,
+            "stopped": stopped,
+            "still_bound_ports": still_bound,
+            "project_dir": str(project_dir),
+        }
+
+    # Full stop: never unlink PID state files if ports are still bound!
     if not still_bound:
         unlink_state(state_paths)
-        update_stage_preview_metadata(project_dir, "stopped", None, None)
+        update_stage_preview_metadata(project_dir, "stopped", None, None, None)
         return {
             "status": "stopped",
+            "service": "all",
             "stopped": stopped,
             "project_dir": str(project_dir),
         }
 
     return {
         "status": "partial",
+        "service": "all",
         "stopped": stopped,
         "still_bound_ports": still_bound,
         "warning": (
@@ -549,45 +743,73 @@ def cmd_start(
     project_dir: Path,
     state_paths: tuple[Path, Path],
     backend_port: int,
+    adk_port: int,
     frontend_port: int,
     health_path: str,
+    adk_health_path: str,
     timeout_secs: int,
     backend_cmd_override: str,
+    adk_cmd_override: str,
+    adk_dir_override: str,
     frontend_cmd_override: str,
+    service: str = "all",
 ) -> tuple[int, dict[str, Any]]:
-    # Stop any prior preview owned by this project first
-    cmd_stop(project_dir, state_paths, backend_port, frontend_port)
+    targets = _target_services(service)
+    # Stop ONLY the requested service(s), keeping untouched sibling servers running!
+    cmd_stop(project_dir, state_paths, backend_port, adk_port, frontend_port, service=service)
+    existing = read_state(state_paths) if service != "all" else {}
 
-    backend_dir, backend_cmd = resolve_backend(project_dir, backend_port, backend_cmd_override)
-    frontend_dir, frontend_cmd, frontend_mode = resolve_frontend(project_dir, frontend_port, frontend_cmd_override)
+    backend_dir, backend_cmd = (
+        resolve_backend(project_dir, backend_port, backend_cmd_override)
+        if "backend" in targets
+        else (None, "")
+    )
+    adk_dir, adk_cmd, adk_mode = (
+        resolve_adk(project_dir, adk_port, adk_cmd_override, adk_dir_override)
+        if "adk" in targets
+        else (None, "", existing.get("adk_mode") or "none")
+    )
+    frontend_dir, frontend_cmd, frontend_mode = (
+        resolve_frontend(project_dir, frontend_port, frontend_cmd_override)
+        if "frontend" in targets
+        else (None, "", existing.get("frontend_mode") or "none")
+    )
 
-    if backend_dir is None and frontend_dir is None:
+    if backend_dir is None and adk_dir is None and frontend_dir is None:
         return 1, {
             "status": "error",
-            "error": f"Neither backend/ nor frontend/ found under {project_dir}",
+            "service": service,
+            "error": f"No runnable target found for service='{service}' under {project_dir}",
         }
 
     conflicts: list[str] = []
     if backend_dir is not None and probe_port(backend_port):
         conflicts.append(f"backend port {backend_port} already in use")
+    if adk_dir is not None and probe_port(adk_port):
+        conflicts.append(f"adk port {adk_port} already in use")
     if frontend_dir is not None and probe_port(frontend_port):
         conflicts.append(f"frontend port {frontend_port} already in use")
     if conflicts:
         return 1, {
             "status": "error",
+            "service": service,
             "error": "Port conflict: " + "; ".join(conflicts),
         }
 
     backend_log = Path("/tmp/vibe_preview_backend.log")
+    adk_log = Path("/tmp/vibe_preview_adk.log")
     frontend_log = Path("/tmp/vibe_preview_frontend.log")
 
     backend_pid: int | None = None
+    adk_pid: int | None = None
     frontend_pid: int | None = None
     shared_env = {
         "VIBE_PROJECT_DIR": str(project_dir.resolve()),
         "BACKEND_PORT": str(backend_port),
+        "ADK_PORT": str(adk_port),
         "FRONTEND_PORT": str(frontend_port),
         "BACKEND_URL": f"http://127.0.0.1:{backend_port}",
+        "ADK_URL": f"http://127.0.0.1:{adk_port}",
     }
 
     if backend_dir is not None:
@@ -596,6 +818,13 @@ def cmd_start(
             backend_dir,
             {**shared_env, "PORT": str(backend_port)},
             backend_log,
+        )
+    if adk_dir is not None:
+        adk_pid = start_detached(
+            adk_cmd,
+            adk_dir,
+            {**shared_env, "PORT": str(adk_port)},
+            adk_log,
         )
     if frontend_dir is not None:
         frontend_pid = start_detached(
@@ -607,22 +836,40 @@ def cmd_start(
 
     deadline = time.monotonic() + timeout_secs
     backend_ready = backend_dir is None
+    adk_ready = adk_dir is None
     frontend_ready = frontend_dir is None
-    health_payload: dict[str, Any] | None = None
+    health_payload: dict[str, Any] | None = existing.get("health")
+    adk_health_payload: dict[str, Any] | None = existing.get("adk_health")
     last_health_msg = "n/a"
+    last_adk_msg = "n/a"
+
+    def _cleanup_started() -> None:
+        kill_process_group(frontend_pid)
+        kill_process_group(adk_pid)
+        kill_process_group(backend_pid)
 
     while time.monotonic() < deadline:
         if backend_pid is not None and not is_pid_alive(backend_pid):
-            kill_process_group(frontend_pid)
+            _cleanup_started()
             return 1, {
                 "status": "error",
+                "service": service,
                 "error": "Backend preview process exited prematurely",
                 "backend_log_tail": read_log_tail(backend_log),
             }
-        if frontend_pid is not None and not is_pid_alive(frontend_pid):
-            kill_process_group(backend_pid)
+        if adk_pid is not None and not is_pid_alive(adk_pid):
+            _cleanup_started()
             return 1, {
                 "status": "error",
+                "service": service,
+                "error": "ADK preview process exited prematurely",
+                "adk_log_tail": read_log_tail(adk_log),
+            }
+        if frontend_pid is not None and not is_pid_alive(frontend_pid):
+            _cleanup_started()
+            return 1, {
+                "status": "error",
+                "service": service,
                 "error": "Frontend preview process exited prematurely",
                 "frontend_log_tail": read_log_tail(frontend_log),
             }
@@ -634,8 +881,15 @@ def cmd_start(
                 backend_ready = True
                 health_payload = payload
 
+        if not adk_ready and probe_port(adk_port):
+            ok_a, payload_a, msg_a = fetch_adk_readiness(adk_port, adk_health_path)
+            last_adk_msg = msg_a
+            if ok_a:
+                adk_ready = True
+                adk_health_payload = payload_a
+
         if not frontend_ready and probe_port(frontend_port):
-            if backend_dir is None and health_path:
+            if backend_dir is None and existing.get("backend_port") is None and health_path:
                 ok_h, payload_h, _ = fetch_health(frontend_port, health_path)
                 if ok_h:
                     health_payload = payload_h
@@ -647,48 +901,72 @@ def cmd_start(
             else:
                 frontend_ready = True
 
-        if backend_ready and frontend_ready:
+        if backend_ready and adk_ready and frontend_ready:
             break
         time.sleep(0.35)
 
-    if not (backend_ready and frontend_ready):
-        kill_process_group(frontend_pid)
-        kill_process_group(backend_pid)
+    if not (backend_ready and adk_ready and frontend_ready):
+        _cleanup_started()
         return 1, {
             "status": "error",
+            "service": service,
             "error": (
                 f"Timed out after {timeout_secs}s waiting for live preview "
-                f"(backend={backend_ready}:{last_health_msg}, frontend={frontend_ready})"
+                f"(backend={backend_ready}:{last_health_msg}, adk={adk_ready}:{last_adk_msg}, frontend={frontend_ready})"
             ),
             "backend_log_tail": read_log_tail(backend_log) if backend_dir else "",
+            "adk_log_tail": read_log_tail(adk_log) if adk_dir else "",
             "frontend_log_tail": read_log_tail(frontend_log) if frontend_dir else "",
         }
 
-    frontend_url = f"http://127.0.0.1:{frontend_port}" if frontend_dir is not None else None
-    backend_url = f"http://127.0.0.1:{backend_port}" if backend_dir is not None else None
+    # Merge started service(s) into preserved existing state
+    final_backend_pid = backend_pid if "backend" in targets else existing.get("backend_pid")
+    final_adk_pid = adk_pid if "adk" in targets else existing.get("adk_pid")
+    final_frontend_pid = frontend_pid if "frontend" in targets else existing.get("frontend_pid")
+
+    final_backend_port = (backend_port if backend_dir is not None else None) if "backend" in targets else existing.get("backend_port")
+    final_adk_port = (adk_port if adk_dir is not None else None) if "adk" in targets else existing.get("adk_port")
+    final_frontend_port = (frontend_port if frontend_dir is not None else None) if "frontend" in targets else existing.get("frontend_port")
+
+    backend_url = f"http://127.0.0.1:{final_backend_port}" if final_backend_port else None
+    adk_url = f"http://127.0.0.1:{final_adk_port}" if final_adk_port else None
+    frontend_url = f"http://127.0.0.1:{final_frontend_port}" if final_frontend_port else None
 
     state = {
         "status": "running",
+        "service": service,
         "project_dir": str(project_dir),
         "started_at": datetime.now(timezone.utc).isoformat(),
         "frontend_mode": frontend_mode,
-        "backend_pid": backend_pid,
-        "frontend_pid": frontend_pid,
-        "backend_port": backend_port if backend_dir is not None else None,
-        "frontend_port": frontend_port if frontend_dir is not None else None,
+        "adk_mode": adk_mode,
+        "backend_pid": final_backend_pid,
+        "adk_pid": final_adk_pid,
+        "frontend_pid": final_frontend_pid,
+        "backend_port": final_backend_port,
+        "adk_port": final_adk_port,
+        "frontend_port": final_frontend_port,
         "backend_url": backend_url,
+        "adk_url": adk_url,
         "frontend_url": frontend_url,
         "health_path": health_path,
+        "adk_health_path": adk_health_path,
         "health": health_payload,
-        "backend_log": str(backend_log) if backend_dir is not None else None,
-        "frontend_log": str(frontend_log) if frontend_dir is not None else None,
+        "adk_health": adk_health_payload,
+        "backend_log": str(backend_log) if final_backend_port else None,
+        "adk_log": str(adk_log) if final_adk_port else None,
+        "frontend_log": str(frontend_log) if final_frontend_port else None,
     }
     write_state(state_paths, state)
-    update_stage_preview_metadata(project_dir, "running", frontend_url, backend_url)
+    update_stage_preview_metadata(project_dir, "running", frontend_url, backend_url, adk_url)
     return 0, state
 
 
-def cmd_status(project_dir: Path, state_paths: tuple[Path, Path], health_path: str) -> tuple[int, dict[str, Any]]:
+def cmd_status(
+    project_dir: Path,
+    state_paths: tuple[Path, Path],
+    health_path: str,
+    adk_health_path: str,
+) -> tuple[int, dict[str, Any]]:
     state = read_state(state_paths)
     if not state:
         return 0, {
@@ -696,13 +974,18 @@ def cmd_status(project_dir: Path, state_paths: tuple[Path, Path], health_path: s
             "project_dir": str(project_dir),
             "frontend_url": None,
             "backend_url": None,
+            "adk_url": None,
         }
 
     b_pid = state.get("backend_pid")
+    a_pid = state.get("adk_pid")
     f_pid = state.get("frontend_pid")
     b_port = state.get("backend_port")
+    a_port = state.get("adk_port")
     f_port = state.get("frontend_port")
+
     b_alive = b_pid is None or is_pid_alive(b_pid) or probe_port(b_port)
+    a_alive = a_pid is None or is_pid_alive(a_pid) or probe_port(a_port)
     f_alive = f_pid is None or is_pid_alive(f_pid) or probe_port(f_port)
 
     health_ok = True
@@ -714,20 +997,27 @@ def cmd_status(project_dir: Path, state_paths: tuple[Path, Path], health_path: s
         if ok_fh:
             health_payload = payload_fh
 
-    running = bool(b_alive and f_alive and health_ok)
+    adk_ok = True
+    adk_payload = None
+    if a_port:
+        adk_ok, adk_payload, _ = fetch_adk_readiness(int(a_port), adk_health_path)
+
+    running = bool(b_alive and a_alive and f_alive and health_ok and adk_ok)
     report = {
         **state,
         "status": "running" if running else "degraded",
         "backend_alive": bool(b_alive),
+        "adk_alive": bool(a_alive),
         "frontend_alive": bool(f_alive),
         "health": health_payload,
+        "adk_health": adk_payload,
     }
     return (0 if running else 1), report
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Manage persistent live preview servers for Vibe Games Test-While-Building."
+        description="Manage persistent 3-service live preview servers for Vibe Games Test-While-Building."
     )
     parser.add_argument(
         "action",
@@ -735,16 +1025,26 @@ def main(argv: list[str] | None = None) -> int:
         help="Preview lifecycle action.",
     )
     parser.add_argument("--project-dir", default=".", help="Target app workspace directory (default: cwd).")
+    parser.add_argument(
+        "--service",
+        choices=list(VALID_SERVICES),
+        default="all",
+        help="Target service to start/reload/stop (default: all). Preserves untouched sibling servers.",
+    )
     parser.add_argument("--backend-port", type=int, default=int(os.environ.get("PREVIEW_BACKEND_PORT", "8000")))
+    parser.add_argument("--adk-port", type=int, default=int(os.environ.get("PREVIEW_ADK_PORT", "8080")))
     parser.add_argument(
         "--frontend-port",
         type=int,
         default=int(os.environ["PREVIEW_FRONTEND_PORT"]) if os.environ.get("PREVIEW_FRONTEND_PORT") else None,
-        help="Frontend/app preview port (default: 3000 for Next.js, 5173 for Vite).",
+        help="Frontend/app preview port (default: 3000 for polyglot/Next.js, 5173 for legacy Vite).",
     )
+    parser.add_argument("--adk-dir", default=os.environ.get("ADK_DIR", ""), help="Optional ADK app directory (default: alberta-direct).")
     parser.add_argument("--health-path", default=os.environ.get("HEALTH_PATH", "/api/health"))
+    parser.add_argument("--adk-health-path", default=os.environ.get("ADK_HEALTH_PATH", "/list-apps"))
     parser.add_argument("--timeout", type=int, default=45, help="Startup readiness timeout in seconds.")
     parser.add_argument("--backend-cmd", default=os.environ.get("BACKEND_CMD", ""))
+    parser.add_argument("--adk-cmd", default=os.environ.get("ADK_CMD", ""))
     parser.add_argument("--frontend-cmd", default=os.environ.get("FRONTEND_CMD", ""))
     parser.add_argument("--json", action="store_true", help="Emit JSON output.")
     args = parser.parse_args(argv)
@@ -757,22 +1057,35 @@ def main(argv: list[str] | None = None) -> int:
     )
     state_paths = state_files_for_project(project_dir)
 
-    if args.action == "stop":
-        res = cmd_stop(project_dir, state_paths, args.backend_port, frontend_port)
-        code = 0 if res.get("status") == "stopped" else 1
-    elif args.action == "status":
-        code, res = cmd_status(project_dir, state_paths, args.health_path)
-    else:
-        code, res = cmd_start(
-            project_dir=project_dir,
-            state_paths=state_paths,
-            backend_port=args.backend_port,
-            frontend_port=frontend_port,
-            health_path=args.health_path,
-            timeout_secs=args.timeout,
-            backend_cmd_override=args.backend_cmd,
-            frontend_cmd_override=args.frontend_cmd,
-        )
+    with project_state_lock(project_dir):
+        if args.action == "stop":
+            res = cmd_stop(
+                project_dir,
+                state_paths,
+                args.backend_port,
+                args.adk_port,
+                frontend_port,
+                service=args.service,
+            )
+            code = 0 if res.get("status") == "stopped" else 1
+        elif args.action == "status":
+            code, res = cmd_status(project_dir, state_paths, args.health_path, args.adk_health_path)
+        else:
+            code, res = cmd_start(
+                project_dir=project_dir,
+                state_paths=state_paths,
+                backend_port=args.backend_port,
+                adk_port=args.adk_port,
+                frontend_port=frontend_port,
+                health_path=args.health_path,
+                adk_health_path=args.adk_health_path,
+                timeout_secs=args.timeout,
+                backend_cmd_override=args.backend_cmd,
+                adk_cmd_override=args.adk_cmd,
+                adk_dir_override=args.adk_dir,
+                frontend_cmd_override=args.frontend_cmd,
+                service=args.service,
+            )
 
     if args.json:
         print(json.dumps(res, indent=2))
@@ -780,8 +1093,8 @@ def main(argv: list[str] | None = None) -> int:
         status = res.get("status", "unknown")
         if code == 0 and status == "running":
             print(
-                f"[Live Preview] RUNNING ({res.get('frontend_mode', 'dev')}) "
-                f"| frontend={res.get('frontend_url')} | backend={res.get('backend_url')}"
+                f"[Live Preview] RUNNING (service={args.service}, fe={res.get('frontend_mode', 'none')}, adk={res.get('adk_mode', 'none')}) "
+                f"| frontend={res.get('frontend_url')} | backend={res.get('backend_url')} | adk={res.get('adk_url')}"
             )
             if isinstance(res.get("health"), dict):
                 h = res["health"]
@@ -790,11 +1103,16 @@ def main(argv: list[str] | None = None) -> int:
                     f"provider={h.get('provider')} model={h.get('model_id', h.get('model', 'env'))}"
                 )
         elif status == "stopped":
-            print(f"[Live Preview] STOPPED (stopped={res.get('stopped', [])})")
+            print(f"[Live Preview] STOPPED (service={args.service}, stopped={res.get('stopped', [])})")
         else:
-            print(f"[Live Preview] {status.upper()}: {res.get('error', res.get('warning', json.dumps(res)))}", file=sys.stderr)
+            print(
+                f"[Live Preview] {status.upper()}: {res.get('error', res.get('warning', json.dumps(res)))}",
+                file=sys.stderr,
+            )
             if res.get("backend_log_tail"):
                 print("--- backend log tail ---\n" + res["backend_log_tail"], file=sys.stderr)
+            if res.get("adk_log_tail"):
+                print("--- adk log tail ---\n" + res["adk_log_tail"], file=sys.stderr)
             if res.get("frontend_log_tail"):
                 print("--- frontend log tail ---\n" + res["frontend_log_tail"], file=sys.stderr)
     return code

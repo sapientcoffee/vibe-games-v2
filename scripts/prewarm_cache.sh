@@ -20,15 +20,19 @@ usage() {
 Usage: scripts/prewarm_cache.sh [OPTIONS]
 
 Pre-warms local npm and uv caches for fast, offline-resilient Vibe Games builds:
-  - Frontend (npm): React 19, Vite, TypeScript, Tailwind CSS v4, lucide-react,
-    recharts, @fontsource-variable/{public-sans,ibm-plex-sans,newsreader,jetbrains-mono},
+  - Frontend & MCP App UI (npm): React 19, Vite, TypeScript, Tailwind CSS v4,
+    lucide-react, recharts, mermaid, vite-plugin-singlefile,
+    @modelcontextprotocol/ext-apps,
+    @fontsource-variable/{public-sans,ibm-plex-sans,newsreader,jetbrains-mono},
     and MIT-licensed @abgov/design-tokens (Government of Alberta CSS/Sass tokens).
-  - Stage65 (npm): Next.js, React 19, TypeScript, Tailwind CSS v4 + @tailwindcss/postcss,
-    @google/genai, zod, framer-motion, lucide-react, clsx, tailwind-merge.
-  - Backend & E2E (uv): fastapi, uvicorn, pydantic, python-dotenv, httpx, pytest,
-    pytest-asyncio, nest-asyncio, google-genai, google-adk[gcp,otel-gcp],
-    google-cloud-aiplatform[evaluation], google-cloud-logging, a2a-sdk[http-server],
-    asyncpg, sqlalchemy, python-multipart, gcsfs, aiohttp, playwright, and Chromium.
+  - Stage65 Fallback (npm): Next.js, React 19, TypeScript, Tailwind CSS v4 +
+    @tailwindcss/postcss, @google/genai, zod, framer-motion, lucide-react, clsx,
+    tailwind-merge.
+  - Backend, ADK 2.x, MCP & E2E (uv): fastapi, uvicorn, pydantic, python-dotenv,
+    httpx, pytest, pytest-asyncio, nest-asyncio, mcp, fastmcp, google-genai,
+    google-adk[gcp,otel-gcp], google-cloud-aiplatform[evaluation],
+    google-cloud-logging, a2a-sdk[http-server], asyncpg, sqlalchemy,
+    python-multipart, gcsfs, aiohttp, playwright, and Chromium.
 
 Options:
   --check                  Read-only check of pre-warmed cache status (zero downloads)
@@ -92,18 +96,18 @@ has_playwright_chromium() {
 
 if [[ "$CHECK_ONLY" -eq 1 ]]; then
   echo "📦 Vibe Games Studio Cache Readiness (${CACHE_ROOT}):"
-  if [[ -d "${FE_KIT_DIR}/node_modules/lucide-react" && -d "${FE_KIT_DIR}/node_modules/@abgov/design-tokens" ]]; then
-    echo "  ✅ [WARM] Frontend craft stack (React 19, Tailwind v4, lucide-react, @fontsource, recharts, @abgov/design-tokens)"
+  if [[ -d "${FE_KIT_DIR}/node_modules/vite" && -d "${FE_KIT_DIR}/node_modules/lucide-react" && -d "${FE_KIT_DIR}/node_modules/@abgov/design-tokens" && -d "${FE_KIT_DIR}/node_modules/vite-plugin-singlefile" && -d "${FE_KIT_DIR}/node_modules/@modelcontextprotocol/ext-apps" ]]; then
+    echo "  ✅ [WARM] Frontend & MCP App UI stack (React 19, Tailwind v4, lucide-react, mermaid, vite-plugin-singlefile, @modelcontextprotocol/ext-apps, @abgov/design-tokens)"
   else
-    echo "  ⚠️ [COLD] Frontend craft stack not pre-warmed (run scripts/prewarm_cache.sh)"
+    echo "  ⚠️ [COLD] Frontend & MCP App UI stack not pre-warmed (run scripts/prewarm_cache.sh)"
   fi
   if [[ -d "${STAGE65_KIT_DIR}/node_modules/next" && -d "${STAGE65_KIT_DIR}/node_modules/@tailwindcss/postcss" && -d "${STAGE65_KIT_DIR}/node_modules/@google/genai" ]]; then
-    echo "  ✅ [WARM] Stage65 Next.js stack (Next.js, React 19, Tailwind v4 + @tailwindcss/postcss, @google/genai, zod, framer-motion, lucide-react)"
+    echo "  ✅ [WARM] Stage65 Next.js fallback stack (Next.js, React 19, Tailwind v4 + @tailwindcss/postcss, @google/genai, zod, framer-motion, lucide-react)"
   else
-    echo "  ⚠️ [COLD] Stage65 Next.js stack not pre-warmed (run scripts/prewarm_cache.sh --stage65-only)"
+    echo "  ⚠️ [COLD] Stage65 Next.js fallback stack not pre-warmed (run scripts/prewarm_cache.sh --stage65-only)"
   fi
-  if [[ -x "${PY_KIT_DIR}/.venv/bin/python" ]] && "${PY_KIT_DIR}/.venv/bin/python" -c "import fastapi, google.genai, playwright" >/dev/null 2>&1; then
-    echo "  ✅ [WARM] Python uv wheel cache (FastAPI, google-genai, google-adk, pytest, playwright)"
+  if [[ -x "${PY_KIT_DIR}/.venv/bin/python" ]] && "${PY_KIT_DIR}/.venv/bin/python" -c "import fastapi, google.genai, google.adk, mcp, playwright" >/dev/null 2>&1; then
+    echo "  ✅ [WARM] Python uv wheel cache (FastAPI, google-genai, google-adk, mcp/fastmcp, pytest, playwright)"
   else
     echo "  ⚠️ [COLD] Python uv wheel cache not pre-warmed (run scripts/prewarm_cache.sh)"
   fi
@@ -136,7 +140,9 @@ if [[ "$DO_FRONTEND" -eq 1 ]]; then
     "@fontsource-variable/jetbrains-mono": "latest",
     "@fontsource-variable/newsreader": "latest",
     "@fontsource-variable/public-sans": "latest",
+    "@modelcontextprotocol/ext-apps": "latest",
     "lucide-react": "latest",
+    "mermaid": "latest",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "latest"
@@ -145,15 +151,20 @@ if [[ "$DO_FRONTEND" -eq 1 ]]; then
     "@tailwindcss/vite": "latest",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "latest",
+    "@vitejs/plugin-react": "^4.7.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vite-plugin-singlefile": "latest"
   }
 }
 EOF
-    if npm --prefix "${FE_KIT_DIR}" install --prefer-offline --no-audit --no-fund; then
-      echo "  ✅ [OK]   Frontend craft stack cached (Slice 1 can now run: npm --prefix frontend install --prefer-offline)"
+    if npm --prefix "${FE_KIT_DIR}" install --prefer-offline --no-audit --no-fund || npm --prefix "${FE_KIT_DIR}" install --prefer-offline --no-audit --no-fund --legacy-peer-deps; then
+      if [[ -d "${FE_KIT_DIR}/node_modules/vite" && -d "${FE_KIT_DIR}/node_modules/vite-plugin-singlefile" && -d "${FE_KIT_DIR}/node_modules/@modelcontextprotocol/ext-apps" ]]; then
+        echo "  ✅ [OK]   Frontend + MCP App UI craft stack cached (probe_gemini_env.mjs --seed-polyglot can now hardlink frontend & mcp_ui in <1s)"
+      else
+        echo "  ⚠️ [WARN] Frontend cache installed but missing expected Vite/MCP UI packages in ${FE_KIT_DIR}/node_modules"
+      fi
     else
       echo "  ⚠️ [WARN] Frontend npm pre-warm encountered an error (offline or registry hiccup; non-fatal)"
     fi
@@ -220,14 +231,14 @@ if [[ "$DO_BACKEND" -eq 1 ]]; then
     if [[ -x "${PY_KIT_DIR}/.venv/bin/python" ]]; then
       if uv pip install --python "${PY_KIT_DIR}/.venv/bin/python" \
         fastapi "uvicorn[standard]" pydantic python-dotenv httpx pytest pytest-asyncio nest-asyncio \
-        google-genai "google-adk[gcp,otel-gcp]" "google-cloud-aiplatform[evaluation]" \
+        mcp fastmcp google-genai "google-adk[gcp,otel-gcp]" "google-cloud-aiplatform[evaluation]" \
         google-cloud-logging "a2a-sdk[http-server]" asyncpg sqlalchemy python-multipart \
         gcsfs aiohttp playwright; then
-        echo "  ✅ [OK]   Python uv wheel cache warmed (FastAPI, ADK, agents-cli Cloud Run/eval deps, pytest, playwright)"
+        echo "  ✅ [OK]   Python uv wheel cache warmed (FastAPI, ADK, mcp/fastmcp, agents-cli Cloud Run/eval deps, pytest, playwright)"
       else
-        echo "  ⚠️ [WARN] Full agents-cli + ADK wheel pre-warm hit an error; retrying core FastAPI + ADK + Playwright set..."
+        echo "  ⚠️ [WARN] Full agents-cli + ADK wheel pre-warm hit an error; retrying core FastAPI + ADK + MCP + Playwright set..."
         uv pip install --python "${PY_KIT_DIR}/.venv/bin/python" \
-          fastapi "uvicorn[standard]" pydantic python-dotenv httpx pytest google-genai google-adk playwright || true
+          fastapi "uvicorn[standard]" pydantic python-dotenv httpx pytest mcp fastmcp google-genai google-adk playwright || true
       fi
 
       if [[ "$DO_PLAYWRIGHT_BROWSER" -eq 1 ]]; then

@@ -240,9 +240,12 @@ def run_capture(url: str, out_dir: Path, mode: str, wait_ms: int, stage_mode: bo
 
         desktop_metrics = page.evaluate(DOM_AUDIT_JS)
 
-        # 2. Try clicking an alternate preset/scenario if present to capture active state
+        # 2. Trigger Simple Launch -> 40/60 Split expansion (or alternate preset) to capture active state
         preset_clicked = False
         for selector in [
+            '[data-testid="proactive-launch-cta"]',
+            '[data-testid="proactive-trigger-btn"]',
+            '[data-testid="nav-active-case"]',
             '[data-testid="preset-1"]',
             '[data-testid="scenario-1"]',
             '[data-testid="preset-chip"]',

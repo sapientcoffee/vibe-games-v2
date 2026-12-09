@@ -6,13 +6,17 @@ Pure-Python, zero-dependency scheduler used by `scripts/vibe_sprint_workflow.py`
 Guarantees:
   - Total slice count is clamped to 2..5 (with lossless tail-merge if >5).
   - Dependency graphs are topologically verified via Kahn's algorithm; cyclic
-    or malformed plans fall back cleanly to the proven 2-slice parallel plan.
+    or malformed plans fall back cleanly to the proven default plan for the
+    active architecture track (4-slice polyglot ADK+MCP or 2-slice Next.js).
   - Overlapping `owned_paths` within the same candidate wave are automatically
     serialized into consecutive waves so parallel workers never collide in
     `workspace="inherit"`.
-  - Concurrency per wave respects `max_parallel` (default 3, cap 4).
-  - At most one slice per parallel wave receives `allow_inline_build=True` so
-    `.next/` is never corrupted by concurrent `npm run build` calls.
+  - Concurrency per wave respects `max_parallel` (default 4, cap 4).
+  - For Next.js shared-root waves, at most one slice receives
+    `allow_inline_build=True` so `.next/` is never corrupted by concurrent
+    `npm run build` calls. For polyglot waves with disjoint root folders
+    (`backend/`, `alberta-direct/`, `frontend/`, `alberta-gov-plugin/`), each
+    independent buildable folder may build and boot its own service safely.
 """
 
 from collections import deque
@@ -21,21 +25,39 @@ import re
 
 MIN_SLICES = 2
 MAX_SLICES = 5
-DEFAULT_MAX_PARALLEL = 3
+DEFAULT_MAX_PARALLEL = 4
 MAX_PARALLEL_LIMIT = 4
 
-VALID_KINDS = ("ui_shell", "backend_api", "ui_module", "integration")
+POLYGLOT_KINDS = ("fastapi_state", "adk_agent", "citizen_portal", "mcp_app_plugin")
+NEXTJS_KINDS = ("ui_shell", "backend_api", "ui_module", "integration")
+VALID_KINDS = NEXTJS_KINDS + POLYGLOT_KINDS
+
 KIND_PRIORITY = {
     "ui_shell": 0,
+    "fastapi_state": 0,
     "backend_api": 1,
+    "citizen_portal": 1,
     "ui_module": 2,
+    "adk_agent": 2,
     "integration": 3,
+    "mcp_app_plugin": 3,
 }
 
 DEFAULT_OWNED_PATHS = {
     "ui_shell": ["src/app/layout.tsx", "src/app/globals.css", "src/app/page.tsx"],
     "backend_api": ["src/lib/agent.ts", "src/app/api"],
     "integration": ["src/app/page.tsx"],
+    "fastapi_state": ["backend"],
+    "adk_agent": ["alberta-direct"],
+    "citizen_portal": ["frontend"],
+    "mcp_app_plugin": ["alberta-gov-plugin"],
+}
+
+POLYGLOT_SERVICE_BY_KIND = {
+    "fastapi_state": "backend",
+    "adk_agent": "adk",
+    "citizen_portal": "frontend",
+    "mcp_app_plugin": "mcp_plugin",
 }
 
 
@@ -107,8 +129,106 @@ def _clamp_requested_count(requested_slice_count):
     return max(MIN_SLICES, min(MAX_SLICES, val))
 
 
+def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True):
+    """Return the canonical Wave 1 all-parallel polyglot ADK 2.x + MCP App plan (3 or 4 slices)."""
+    if include_adk:
+        rationale = (
+            f"4 parallel slices in 1 wave for '{app_name}' with strict folder isolation: "
+            "backend/ (:8000) || alberta-direct/ (:8080) || frontend/ (:3000) || "
+            "alberta-gov-plugin/ (stdio MCP + ui://), with progressive per-service live boot."
+        )
+    else:
+        rationale = (
+            f"3 parallel slices in 1 wave for '{app_name}' (include_adk=False) with strict folder isolation: "
+            "backend/ (:8000) || frontend/ (:3000) || alberta-gov-plugin/ (stdio MCP + ui://), "
+            "with progressive per-service live boot."
+        )
+    slices = [
+            {
+                "id": "slice-1",
+                "title": "Shared FastAPI Backend",
+                "kind": "fastapi_state",
+                "depends_on": [],
+                "owned_paths": ["backend"],
+                "boots_preview": True,
+                "goal": (
+                    "Build backend/server.py and backend/persona_seed.json on port 8000 holding "
+                    "in-memory CITIZEN_STATE, GET /api/health, GET /workflow-state, POST /webhook/proactive-trigger, "
+                    "POST /consent/approve invoking idempotent ministry handlers, 1 live public Alberta Open Data proxy, "
+                    "and 3-5 mocked transactional ministry endpoints guarded by _verify_consent_grant (HTTP 403) "
+                    "with rich OpenAPI docstrings and CORS for :3000/:8080."
+                ),
+                "acceptance_checks": [
+                    "GET http://127.0.0.1:8000/api/health and /workflow-state return HTTP 200 matching docs/STATE_CONTRACT.json",
+                    "GET http://127.0.0.1:8000/openapi.json exposes 3-5 documented ministry routes with _verify_consent_grant (HTTP 403)",
+                ],
+            },
+            {
+                "id": "slice-2",
+                "title": "ADK 2.x Workflow Agent",
+                "kind": "adk_agent",
+                "depends_on": [],
+                "owned_paths": ["alberta-direct"],
+                "boots_preview": True,
+                "goal": (
+                    "Scaffold alberta-direct/ via agents-cli on port 8080 with ADK 2.x Workflow "
+                    "(START -> workflow_planner -> ministry_executor), BuiltInPlanner(include_thoughts=True), "
+                    "AgentTool-isolated google_search researcher, lazy OpenAPIToolset on localhost:8000/openapi.json, "
+                    "before_tool_callback HITL request_confirmation on mutating prefixes, and after_tool_callback "
+                    "posting {'audit_receipts': [receipt]} to /workflow-state (evals deferred to optional /vibe-e2e)."
+                ),
+                "acceptance_checks": [
+                    "ADK Web UI and API boot cleanly on http://127.0.0.1:8080 without colliding with port 8000",
+                    "py_compile and smoke_test_adk_agent.py --soft-quota pass cleanly",
+                ],
+            },
+            {
+                "id": "slice-3",
+                "title": "Citizen Web Portal",
+                "kind": "citizen_portal",
+                "depends_on": [],
+                "owned_paths": ["frontend"],
+                "boots_preview": True,
+                "goal": (
+                    "Build the Alberta Civic Citizen Web Portal in frontend/ on port 3000 wired to "
+                    "http://127.0.0.1:8000 (default Live mode with silent Replay fallback), featuring multilingual "
+                    "Web Speech API voice in/out, real FormData multimodal document upload, Proactive Life-Event Trigger, "
+                    "HITL Masked-PII Consent Modal above y=700px, live flowchart from steps[], 3-tab Receipts & QR Express "
+                    "Pass drawer, responsive topbar (0px overflow at 390px), and Alt+R Reset Demo."
+                ),
+                "acceptance_checks": [
+                    "Portal boots on http://127.0.0.1:3000 with Scenario #1 and primary HITL CTAs above y=700px at 1280x720",
+                    "Proactive trigger, HITL consent modal, live flowchart, and 3-tab Receipts/QR drawer work with 0 console errors",
+                ],
+            },
+            {
+                "id": "slice-4",
+                "title": "AGY MCP App Plugin",
+                "kind": "mcp_app_plugin",
+                "depends_on": [],
+                "owned_paths": ["alberta-gov-plugin"],
+                "boots_preview": False,
+                "goal": (
+                    "Build deliverable SEP-1865 MCP App plugin in alberta-gov-plugin/ (plugin.json, mcp_config.json "
+                    "with ${PLUGIN_ROOT}, stdio mcp_server.py with scenario-agnostic tools run_citizen_workflow, "
+                    "approve_pending_action, show_workflow_status, and single-file bundled ui://alberta-workflow/flow "
+                    "using @modelcontextprotocol/ext-apps + vite-plugin-singlefile + app.callServerTool)."
+                ),
+                "acceptance_checks": [
+                    "verify_mcp_plugin.py passes (agy plugin validate --strict, stdio JSON-RPC, single-file text/html;profile=mcp-app)",
+                    "Inline ui:// widget renders shared steps[] dynamically and supports live HITL approval round-trip",
+                ],
+            },
+        ]
+    if not include_adk:
+        slices = [s for s in slices if s["kind"] != "adk_agent"]
+        for idx, s in enumerate(slices, start=1):
+            s["id"] = f"slice-{idx}"
+    return {"rationale": rationale, "slices": slices}
+
+
 def default_two_slice_plan(app_name="Vibe App"):
-    """Return the proven 2-slice all-parallel fallback plan."""
+    """Return the proven 2-slice all-parallel fallback plan for nextjs_genai."""
     return {
         "rationale": (
             f"2 parallel slices in 1 wave for '{app_name}': Mock-First Complete UI boots :3000 "
@@ -176,7 +296,7 @@ def _dedupe_paths(raw_paths):
     return result
 
 
-def _normalize_slice(raw, position):
+def _normalize_slice(raw, position, architecture_track="nextjs_genai"):
     if not isinstance(raw, dict):
         return None
     raw_id = str(raw.get("id") or f"slice-{position}").strip().lower()
@@ -186,14 +306,25 @@ def _normalize_slice(raw, position):
 
     kind = str(raw.get("kind") or "").strip().lower()
     if kind not in VALID_KINDS:
-        if position == 1:
-            kind = "ui_shell"
-        elif any(tok in title.lower() for tok in ("agent", "api", "backend", "route")):
-            kind = "backend_api"
-        elif any(tok in title.lower() for tok in ("integrat", "wire", "wiring", "assembly")):
-            kind = "integration"
+        lower_title = title.lower()
+        if architecture_track == "polyglot_adk_mcp":
+            if any(tok in lower_title for tok in ("mcp", "plugin", "ui://")):
+                kind = "mcp_app_plugin"
+            elif any(tok in lower_title for tok in ("adk", "workflow", "alberta-direct", "agent")):
+                kind = "adk_agent"
+            elif any(tok in lower_title for tok in ("portal", "frontend", "web", "ui")):
+                kind = "citizen_portal"
+            else:
+                kind = "fastapi_state"
         else:
-            kind = "ui_module"
+            if position == 1:
+                kind = "ui_shell"
+            elif any(tok in lower_title for tok in ("agent", "api", "backend", "route")):
+                kind = "backend_api"
+            elif any(tok in lower_title for tok in ("integrat", "wire", "wiring", "assembly")):
+                kind = "integration"
+            else:
+                kind = "ui_module"
 
     owned_paths = _dedupe_paths(raw.get("owned_paths"))
     if not owned_paths:
@@ -221,11 +352,14 @@ def _normalize_slice(raw, position):
     if not checks:
         checks = [f"{title} compiles cleanly and matches docs/SPEC.md"]
 
-    boots_preview = bool(raw.get("boots_preview", kind == "ui_shell"))
+    default_boots = kind in ("ui_shell", "fastapi_state", "adk_agent", "citizen_portal")
+    boots_preview = bool(raw.get("boots_preview", default_boots))
+    service_name = POLYGLOT_SERVICE_BY_KIND.get(kind, "frontend" if boots_preview else "")
     return {
         "id": raw_id,
         "title": title,
         "kind": kind,
+        "service": service_name,
         "depends_on": depends_on,
         "owned_paths": owned_paths,
         "boots_preview": boots_preview,
@@ -235,21 +369,22 @@ def _normalize_slice(raw, position):
 
 
 def _trim_slices_to_limit(slices, limit, adjustments):
-    """Clamp slice list to `limit` while preserving ui_shell, backend_api, and final integration."""
+    """Clamp slice list to `limit` while preserving core kinds and final integration."""
     if len(slices) <= limit:
         return slices
 
     keep_indices = set()
-    # Always preserve first ui_shell, first backend_api, and last integration slice if present
-    for idx, s in enumerate(slices):
-        if s["kind"] == "ui_shell":
-            keep_indices.add(idx)
+    # Always preserve first of each core kind (polyglot or Next.js) and last integration slice
+    for target_kind in ("fastapi_state", "adk_agent", "citizen_portal", "mcp_app_plugin", "ui_shell", "backend_api"):
+        if len(keep_indices) >= limit:
             break
-    for idx, s in enumerate(slices):
-        if s["kind"] == "backend_api" and idx not in keep_indices:
-            keep_indices.add(idx)
-            break
+        for idx, s in enumerate(slices):
+            if s["kind"] == target_kind and idx not in keep_indices:
+                keep_indices.add(idx)
+                break
     for idx in range(len(slices) - 1, -1, -1):
+        if len(keep_indices) >= limit:
+            break
         if slices[idx]["kind"] == "integration" and idx not in keep_indices:
             keep_indices.add(idx)
             break
@@ -264,7 +399,7 @@ def _trim_slices_to_limit(slices, limit, adjustments):
     dropped = [slices[idx] for idx in range(len(slices)) if idx not in keep_indices]
     dropped_ids = {s["id"] for s in dropped}
 
-    # Fold dropped slice goals & owned_paths into the last integration or ui_shell slice so no work is lost
+    # Fold dropped slice goals & owned_paths into the last integration or ui_shell/citizen_portal slice
     merge_target = None
     for s in reversed(kept):
         if s["kind"] == "integration":
@@ -272,7 +407,7 @@ def _trim_slices_to_limit(slices, limit, adjustments):
             break
     if merge_target is None:
         for s in kept:
-            if s["kind"] == "ui_shell":
+            if s["kind"] in ("ui_shell", "citizen_portal"):
                 merge_target = s
                 break
     if merge_target is None:
@@ -284,7 +419,6 @@ def _trim_slices_to_limit(slices, limit, adjustments):
         merge_target["acceptance_checks"] = (
             merge_target["acceptance_checks"] + ds["acceptance_checks"][:1]
         )[:5]
-        # Redirect any dependency on a dropped slice to its parents (or drop if none)
         for ks in kept:
             if ds["id"] in ks["depends_on"]:
                 new_deps = [d for d in ks["depends_on"] if d != ds["id"]]
@@ -330,12 +464,20 @@ def _topological_sort(slices):
     return topo
 
 
+def _default_fallback_plan(app_name, architecture_track, include_adk=True):
+    if architecture_track == "polyglot_adk_mcp":
+        return default_polyglot_four_slice_plan(app_name, include_adk=include_adk)
+    return default_two_slice_plan(app_name)
+
+
 def build_execution_waves(
     raw_slice_plan,
     *,
     app_name="Vibe App",
     max_parallel=DEFAULT_MAX_PARALLEL,
     requested_slice_count=None,
+    architecture_track="nextjs_genai",
+    include_adk=True,
 ):
     """Validate a slice DAG, resolve owned_paths conflicts, and return execution waves."""
     cap_parallel = _clamp_max_parallel(max_parallel)
@@ -356,7 +498,7 @@ def build_execution_waves(
     seen_ids = set()
     if isinstance(raw_slices, list):
         for idx, item in enumerate(raw_slices, start=1):
-            norm = _normalize_slice(item, idx)
+            norm = _normalize_slice(item, idx, architecture_track=architecture_track)
             if not norm:
                 continue
             if norm["id"] in seen_ids:
@@ -369,12 +511,21 @@ def build_execution_waves(
             seen_ids.add(norm["id"])
             normalized.append(norm)
 
+    if architecture_track == "polyglot_adk_mcp" and not include_adk:
+        before_len = len(normalized)
+        normalized = [s for s in normalized if s["kind"] != "adk_agent"]
+        if len(normalized) != before_len:
+            adjustments.append("Omitted adk_agent slice (include_adk=False)")
+
     if len(normalized) < MIN_SLICES:
         fallback_used = True
         fallback_reason = f"Slice plan had {len(normalized)} valid slice(s); minimum is {MIN_SLICES}"
-        fallback = default_two_slice_plan(app_name)
+        fallback = _default_fallback_plan(app_name, architecture_track, include_adk=include_adk)
         rationale = fallback["rationale"]
-        normalized = [_normalize_slice(item, idx) for idx, item in enumerate(fallback["slices"], start=1)]
+        normalized = [
+            _normalize_slice(item, idx, architecture_track=architecture_track)
+            for idx, item in enumerate(fallback["slices"], start=1)
+        ]
     else:
         if len(normalized) > cap_slices:
             normalized = _trim_slices_to_limit(normalized, cap_slices, adjustments)
@@ -395,9 +546,12 @@ def build_execution_waves(
     if topo_order is None:
         fallback_used = True
         fallback_reason = "Dependency cycle detected in slice_plan"
-        fallback = default_two_slice_plan(app_name)
+        fallback = _default_fallback_plan(app_name, architecture_track, include_adk=include_adk)
         rationale = fallback["rationale"]
-        normalized = [_normalize_slice(item, idx) for idx, item in enumerate(fallback["slices"], start=1)]
+        normalized = [
+            _normalize_slice(item, idx, architecture_track=architecture_track)
+            for idx, item in enumerate(fallback["slices"], start=1)
+        ]
         topo_order = [s["id"] for s in normalized]
 
     by_id = {s["id"]: s for s in normalized}
@@ -418,8 +572,6 @@ def build_execution_waves(
     current_wave = 1
     max_iterations = len(normalized) + 4
     while remaining and current_wave <= max_iterations:
-        # Collect candidates whose dependencies are all already assigned to waves < current_wave
-        # and whose earliest_wave <= current_wave
         candidates = []
         for sid in remaining:
             deps = by_id[sid]["depends_on"]
@@ -427,7 +579,6 @@ def build_execution_waves(
                 if earliest_wave[sid] <= current_wave:
                     candidates.append(sid)
 
-        # Sort by kind priority (ui_shell & backend_api first) then original order
         candidates.sort(key=lambda sid: (KIND_PRIORITY.get(by_id[sid]["kind"], 9), orig_rank[sid]))
 
         accepted = []
@@ -472,35 +623,44 @@ def build_execution_waves(
         w1_ids = waves_out[0]["slice_ids"]
         if not any(by_id[sid]["boots_preview"] for sid in w1_ids):
             for sid in w1_ids:
-                if by_id[sid]["kind"] in ("ui_shell", "integration"):
+                if by_id[sid]["kind"] in ("ui_shell", "integration", "citizen_portal", "fastapi_state"):
                     by_id[sid]["boots_preview"] = True
                     break
 
-    # Finalize slice metadata, execution labels, and single-builder .next/ lock
+    # Finalize slice metadata, execution labels, and build-lock rules
     flat_slices = []
     structured_waves = []
     slice_index = 1
+    is_polyglot = architecture_track == "polyglot_adk_mcp" or all(
+        s["kind"] in POLYGLOT_KINDS for s in normalized
+    )
 
     for w_entry in waves_out:
         w_num = w_entry["wave"]
         w_ids = w_entry["slice_ids"]
         w_exec = "parallel" if len(w_ids) > 1 else "serial"
 
-        # Determine single allowed inline `npm run build` owner per wave
-        inline_builder_id = None
-        if w_exec == "serial":
+        inline_builder_ids = set()
+        if is_polyglot:
+            # Polyglot slices live in strictly isolated folders (frontend/, alberta-gov-plugin/ui/)
+            # so each buildable UI folder can safely run its own build concurrently without colliding.
+            for sid in w_ids:
+                if by_id[sid]["kind"] in ("citizen_portal", "mcp_app_plugin"):
+                    inline_builder_ids.add(sid)
+        elif w_exec == "serial":
             sole = by_id[w_ids[0]]
             if sole["boots_preview"] or sole["kind"] in ("ui_shell", "integration"):
-                inline_builder_id = sole["id"]
+                inline_builder_ids.add(sole["id"])
         else:
-            # In a parallel wave, allow at most ONE ui_shell/integration slice marked boots_preview
+            # Shared Next.js root: allow at most ONE ui_shell/integration slice marked boots_preview
             # to run `npm run build` early; all siblings run `npx tsc --noEmit` only.
             for sid in w_ids:
                 s = by_id[sid]
                 if s["boots_preview"] and s["kind"] in ("ui_shell", "integration"):
-                    inline_builder_id = sid
+                    inline_builder_ids.add(sid)
                     break
 
+        primary_inline_builder = next(iter(inline_builder_ids), "")
         wave_slice_dicts = []
         for sid in w_ids:
             s = by_id[sid]
@@ -514,13 +674,14 @@ def build_execution_waves(
                 "id": s["id"],
                 "title": s["title"],
                 "kind": s["kind"],
+                "service": s.get("service", ""),
                 "wave": w_num,
                 "execution": w_exec,
                 "depends_on": effective_deps,
                 "auto_serialized_after": list(auto_serialized_after[sid]),
                 "owned_paths": list(s["owned_paths"]),
                 "boots_preview": bool(s["boots_preview"]),
-                "allow_inline_build": sid == inline_builder_id,
+                "allow_inline_build": sid in inline_builder_ids,
                 "goal": s["goal"],
                 "acceptance_checks": list(s["acceptance_checks"]),
                 "status": "pending",
@@ -535,8 +696,8 @@ def build_execution_waves(
                 "execution": w_exec,
                 "slice_ids": list(w_ids),
                 "slices": wave_slice_dicts,
-                "has_inline_builder": inline_builder_id is not None,
-                "inline_builder_id": inline_builder_id or "",
+                "has_inline_builder": bool(inline_builder_ids),
+                "inline_builder_id": primary_inline_builder,
             }
         )
 
@@ -548,6 +709,7 @@ def build_execution_waves(
         rationale = f"{len(flat_slices)} slices scheduled across {len(structured_waves)} wave(s): {wave_desc}."
 
     return {
+        "architecture_track": "polyglot_adk_mcp" if is_polyglot else "nextjs_genai",
         "fallback_used": fallback_used,
         "fallback_reason": fallback_reason,
         "rationale": rationale,
@@ -623,14 +785,16 @@ def build_stage_slices_payload(schedule, status_by_id=None, current_wave=0):
 
 def render_slices_markdown(schedule, app_name="Vibe App"):
     """Render a concise docs/SLICES.md capturing the validated parallel/serial Wave DAG."""
+    track = schedule.get("architecture_track") or "polyglot_adk_mcp"
     lines = [
         f"# Execution Slice Plan: {app_name}",
         "",
+        f"- **Architecture Track**: `{track}`",
         f"- **Total Slices**: `{schedule['total_slices']}` across `{schedule['total_waves']}` wave(s) (max parallel: `{schedule['max_parallel']}`)",
         f"- **Rationale**: {schedule['rationale']}",
     ]
     if schedule.get("fallback_used"):
-        lines.append(f"- **Fallback Applied**: {schedule.get('fallback_reason', 'Default 2-slice plan')}")
+        lines.append(f"- **Fallback Applied**: {schedule.get('fallback_reason', 'Default plan')}")
     if schedule.get("adjustments"):
         lines.append("- **Scheduler Adjustments**:")
         for adj in schedule["adjustments"]:
@@ -644,7 +808,20 @@ def render_slices_markdown(schedule, app_name="Vibe App"):
         for s in w["slices"]:
             deps_str = ", ".join(s["depends_on"]) if s["depends_on"] else "None (starts immediately)"
             paths_str = ", ".join(f"`{p}`" for p in s["owned_paths"])
-            build_mode = "Early `npm run build` + live preview" if s["allow_inline_build"] else "`npx tsc --noEmit` only (build at wave barrier)"
+            if s["kind"] == "fastapi_state":
+                build_mode = "Python syntax/import check + progressive boot on `:8000`"
+            elif s["kind"] == "adk_agent":
+                build_mode = "Python compile + ADK smoke check (`--soft-quota`) + progressive boot (`adk web`) on `:8080`"
+            elif s["kind"] == "citizen_portal":
+                build_mode = "Isolated frontend build + progressive snapshot boot on `:3000`"
+            elif s["kind"] == "mcp_app_plugin":
+                build_mode = "Single-file `ui://` bundle + `verify_mcp_plugin.py` gate"
+            else:
+                build_mode = (
+                    "Early `npm run build` + live preview"
+                    if s["allow_inline_build"]
+                    else "`npx tsc --noEmit` only (build at wave barrier)"
+                )
             lines.extend(
                 [
                     f"## Slice {s['index']}: {s['title']} (`{s['id']}`)",

@@ -1,31 +1,39 @@
-"""Unified, time-agnostic Vibe Games orchestrator for Antigravity run_workflow.
+"""Streamlined Fast-Demo Vibe Games orchestrator for Antigravity run_workflow.
 
 Executed by AGY's native `run_workflow` tool with top-level await.
-Single Next.js App Router + @google/genai + zod + framer-motion pipeline
-(no time-bucket modes, no freeze timers, no slide-deck generation):
-  Phase 1 - Contract Lock, Dynamic Slice DAG Plan (N=2..5) & 5-Way Plan Review
-  Phase 2 - Dependency-Aware Parallel/Serial Wave Build with Early Live Preview
-  Phase 3 - 6-Way Parallel Audit (ui-auditor || 5x rubric-judge) & Targeted Polish
-  Phase 4 - Demo Hardening & Live Cue Card (docs/DEMO_SCRIPT.md)
-  Phase 5 - Build Summary & Rubric Scorecard
+Focused strictly on the 4-slice `polyglot_adk_mcp` stack:
+  - Slice 1: backend/           (:8000 FastAPI shared state & mocked ministry APIs)
+  - Slice 2: alberta-direct/    (:8080 ADK 2.x Workflow + OpenAPIToolset, toggleable via include_adk)
+  - Slice 3: frontend/          (:3000 GoA Citizen Portal with explicit Demo Mode + Live Mode)
+  - Slice 4: alberta-gov-plugin/ (Deliverable SEP-1865 AGY MCP App stdio + ui://)
+
+Lifecycle:
+  Phase 1 - Lean Contract Lock (docs/SPEC.md + docs/STATE_CONTRACT.json) -> HITL Plan Review Gate
+  Phase 2 - Fixed 4-Way Parallel Build + Progressive Per-Service Live Boot + 3s DOM Check
+            -> Interactive Testing Checkpoint (interactive_checkpoint=True default)
+  Phase 3 - On-Demand FEEDBACK.md Targeted Polish (resume_from="polish", zero auto visual audit)
+  Phase 4 - Fast Verification (skips LLM e2e-verifier when all checks are green)
+  Phase 5 - Build Summary & Live URLs
 
 Reads inputs from `args`:
   - app_name (str): Human-friendly project name
-  - app_idea (str): Use case, target group, personas, and real constraints
-  - theme_pack (str, default "alberta-civic"): "alberta-civic" | "alberta-editorial" | "alberta-operations" | "alberta-human-services"
-  - ux_archetype (str, optional): "proactive_life_event_hub" | "dual_agent_handshake" | "constraint_adaptive_concierge" | "triage_decision_desk" | "guided_intake_packet" | "document_policy_audit" | "operations_command_board" | "scenario_impact_simulator"
-  - stage_group (str, optional): Short audience-voted group label for Christmas Stage
-  - slice_count (str | int, default "auto"): "auto" (optimal N=2..5) or explicit cap 2..5
-  - max_parallel_slices (int, default 3): Max concurrent slice workers per wave (1..4)
-  - interactive_checkpoint (bool, optional): Pause after Phase 2 live preview for manual testing/FEEDBACK.md before Polish & Demo Hardening
-  - rubric_model (str, default "flash"): Model tier for the 5-way parallel rubric-judge panel ("flash" | "flash_lite" | "inherit" | "pro")
-  - decisions (dict): Locked scoping decisions from Phase 0
-  - research_bundle (str, optional): Pre-computed Phase 0 public-data citations & boundaries
-  - plugin_dir (str): Absolute path to the installed vibe-games-v2 plugin root
+  - app_idea (str): Use case, personas, and real constraints
+  - include_adk (bool, default True): Include Slice 2 (alberta-direct/ ADK 2.x :8080)
+  - include_open_data (bool, default False): Include an external live Alberta Open Data proxy in Slice 1
+  - generate_demo_script (bool, default False): Set True to generate docs/DEMO_SCRIPT.md in Phase 4
+  - theme_pack (str, default "alberta-direct"): GoA theme CSS pack
+  - ux_archetype (str, default "alberta_direct_workspace"): Primary UX archetype
+  - stage_group (str, optional): Short group label for Christmas Stage sidecar
+  - plan_review_gate (bool, default True): Pause cleanly after Phase 1 for human review/edit
+  - interactive_checkpoint (bool, default True): Pause cleanly after Phase 2 live boot for testing
+  - resume_from (str, default "start"): "start" | "build" | "polish"
+  - decisions (dict, optional): Locked scoping decisions from Phase 0
+  - research_bundle (str, optional): Optional public-data citations from Phase 0
+  - plugin_dir (str, optional): Absolute path to the installed vibe-games-v2 plugin root
   - ansi_color (bool, default False): Wrap log lines in ANSI escape codes when True
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 import importlib.util
 import json
 import os
@@ -41,26 +49,39 @@ import urllib.request
 # Input resolution and shared paths
 # ---------------------------------------------------------------------------
 raw_args = args if isinstance(args, dict) else {}
-app_name = str(raw_args.get("app_name") or "Vibe App").strip()
+app_name = str(raw_args.get("app_name") or "Alberta Direct").strip()
 app_idea = str(raw_args.get("app_idea") or "").strip()
 stage_group = str(raw_args.get("stage_group") or "").strip()
-interactive_checkpoint = bool(raw_args.get("interactive_checkpoint", False))
-requested_slice_count = raw_args.get("slice_count", "auto")
-requested_max_parallel = raw_args.get("max_parallel_slices", 3)
+plan_review_gate = bool(raw_args.get("plan_review_gate", True))
+interactive_checkpoint = bool(raw_args.get("interactive_checkpoint", True))
+resume_from = str(raw_args.get("resume_from") or "start").strip().lower()
+if resume_from not in ("start", "build", "polish"):
+    resume_from = "start"
 
-architecture_track = "nextjs_genai"
+explicit_include_adk = "include_adk" in raw_args and raw_args.get("include_adk") is not None
+include_adk = bool(raw_args.get("include_adk", True))
+
+explicit_include_open_data = "include_open_data" in raw_args and raw_args.get("include_open_data") is not None
+include_open_data = bool(raw_args.get("include_open_data", False))
+
+explicit_gen_demo_script = (
+    "generate_demo_script" in raw_args and raw_args.get("generate_demo_script") is not None
+)
+generate_demo_script = bool(raw_args.get("generate_demo_script", False))
 
 VALID_THEME_PACKS = {
+    "alberta-direct",
     "alberta-civic",
     "alberta-editorial",
     "alberta-operations",
     "alberta-human-services",
 }
-requested_theme_pack = str(raw_args.get("theme_pack") or "alberta-civic").strip().lower()
+requested_theme_pack = str(raw_args.get("theme_pack") or "alberta-direct").strip().lower()
 if requested_theme_pack not in VALID_THEME_PACKS:
-    requested_theme_pack = "alberta-civic"
+    requested_theme_pack = "alberta-direct"
 
 VALID_UX_ARCHETYPES = {
+    "alberta_direct_workspace",
     "proactive_life_event_hub",
     "dual_agent_handshake",
     "constraint_adaptive_concierge",
@@ -70,13 +91,14 @@ VALID_UX_ARCHETYPES = {
     "operations_command_board",
     "scenario_impact_simulator",
 }
-requested_ux_archetype = str(raw_args.get("ux_archetype") or "").strip().lower()
+requested_ux_archetype = str(raw_args.get("ux_archetype") or "alberta_direct_workspace").strip().lower()
 if requested_ux_archetype not in VALID_UX_ARCHETYPES:
-    requested_ux_archetype = ""
+    requested_ux_archetype = "alberta_direct_workspace"
 
 decisions = raw_args.get("decisions")
 if not isinstance(decisions, dict):
     decisions = {}
+decisions_json = json.dumps(decisions, indent=2, sort_keys=True)
 
 precomputed_research = str(raw_args.get("research_bundle") or "").strip()
 
@@ -86,16 +108,25 @@ if not app_idea:
 plugin_dir_raw = str(raw_args.get("plugin_dir") or "").strip()
 if plugin_dir_raw:
     plugin_root = Path(plugin_dir_raw).expanduser().resolve()
+elif "__file__" in globals() and (Path(__file__).resolve().parent.parent / "plugin.json").is_file():
+    plugin_root = Path(__file__).resolve().parent.parent
 else:
     plugin_root = Path.home() / ".gemini" / "config" / "plugins" / "vibe-games-v2"
 
 workspace_dir = str(WORKSPACES[0]) if WORKSPACES else os.getcwd()
 
-ui_skill_path = str(plugin_root / "skills" / "vibe-ui-m3" / "SKILL.md")
-ui_themes_dir = str(plugin_root / "skills" / "vibe-ui-m3" / "assets" / "themes")
+ui_skill_path = str(plugin_root / "skills" / "vibe-ui-goa" / "SKILL.md")
+ui_design_md_path = str(plugin_root / "skills" / "vibe-ui-goa" / "assets" / "DESIGN.md")
+adk_skill_path = str(plugin_root / "skills" / "vibe-adk-agent" / "SKILL.md")
+mcp_skill_path = str(plugin_root / "skills" / "vibe-mcp-app" / "SKILL.md")
+ui_themes_dir = str(plugin_root / "skills" / "vibe-ui-goa" / "assets" / "themes")
+ui_goa_brand_dir = str(plugin_root / "skills" / "vibe-ui-goa" / "assets" / "goa-brand")
 live_preview_script = str(plugin_root / "scripts" / "live_preview.py")
 capture_ui_audit_script = str(plugin_root / "scripts" / "capture_ui_audit.py")
 probe_gemini_script = str(plugin_root / "scripts" / "probe_gemini_env.mjs")
+smoke_adk_script = str(plugin_root / "scripts" / "smoke_test_adk_agent.py")
+verify_mcp_script = str(plugin_root / "scripts" / "verify_mcp_plugin.py")
+checkpoint_file = Path(workspace_dir) / ".vibe-plan-checkpoint.json"
 
 
 def _load_slice_scheduler():
@@ -117,27 +148,21 @@ def _load_slice_scheduler():
 slice_scheduler = _load_slice_scheduler()
 build_execution_waves = slice_scheduler.build_execution_waves
 build_stage_slices_payload = slice_scheduler.build_stage_slices_payload
-render_slices_markdown = slice_scheduler.render_slices_markdown
-
-decisions_json = json.dumps(decisions, indent=2, sort_keys=True)
+default_polyglot_four_slice_plan = slice_scheduler.default_polyglot_four_slice_plan
 
 DEFAULT_MODEL_ID = "gemini-4-neon"
 DEFAULT_FAST_MODEL_ID = "gemini-4-hydrogen"
-
-RUBRIC_MODEL = str(raw_args.get("rubric_model") or "flash").strip()
-if RUBRIC_MODEL not in ("inherit", "flash", "flash_lite", "pro"):
-    RUBRIC_MODEL = "flash"
 
 SHARED_HYGIENE = (
     "Engineering guardrails (strict):\n"
     "- Run single prefix-safe shell commands ONLY (never chain with &&, ;, or |).\n"
     "- Never use em-dashes in any generated docs, code, comments, or scripts.\n"
-    "- Never hardcode MODEL_ID in committed source files; read it from .env.local / process.env "
+    "- Never hardcode MODEL_ID in committed source files; read it from os.getenv('MODEL_ID') / .env "
     f"(default fallback MODEL_ID={DEFAULT_MODEL_ID}, FAST_MODEL_ID={DEFAULT_FAST_MODEL_ID}; "
     "honor the verified model discovered by scripts/probe_gemini_env.mjs).\n"
-    "- Never commit .env / .env.local secrets, .vibe-stage.json, or print API keys in terminal logs or client bundles (audience can see screen!).\n"
-    "- Expose GET /api/health returning status, live_ready, agent_status, provider, and model_id (never /healthz or any path ending in z).\n"
-    "- Include an inline data-URI SVG favicon in src/app/layout.tsx so /favicon.ico never 404s.\n"
+    "- Never commit .env secrets, .vibe-stage.json, or print API keys in terminal logs or client bundles.\n"
+    "- Expose GET /api/health returning status, live_ready, adk_reachable, agent_status, provider, and model_id (never /healthz).\n"
+    "- Include an inline Alberta Shield data-URI SVG favicon in frontend/index.html so /favicon.ico never 404s.\n"
     "- Keep internal rubric labels ('L3 -> L4 -> L5', 'Level 3/4/5', 'Ambition Ladder' badges/pills) OUT of citizen-facing UI copy and chrome.\n"
     "- Return your final result via the finish tool matching the required JSON schema exactly."
 )
@@ -145,63 +170,13 @@ SHARED_HYGIENE = (
 # ---------------------------------------------------------------------------
 # Flat JSON schemas for child agents
 # ---------------------------------------------------------------------------
-RESEARCH_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "track": {"type": "string"},
-        "summary": {"type": "string"},
-        "key_findings": {"type": "array", "items": {"type": "string"}},
-        "markdown_notes": {"type": "string"},
-    },
-    "required": ["track", "summary", "key_findings", "markdown_notes"],
-    "additionalProperties": False,
-}
-
-SLICE_PLAN_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "rationale": {"type": "string"},
-        "slices": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "title": {"type": "string"},
-                    "kind": {
-                        "type": "string",
-                        "enum": ["ui_shell", "backend_api", "ui_module", "integration"],
-                    },
-                    "depends_on": {"type": "array", "items": {"type": "string"}},
-                    "owned_paths": {"type": "array", "items": {"type": "string"}},
-                    "boots_preview": {"type": "boolean"},
-                    "goal": {"type": "string"},
-                    "acceptance_checks": {"type": "array", "items": {"type": "string"}},
-                },
-                "required": [
-                    "id",
-                    "title",
-                    "kind",
-                    "depends_on",
-                    "owned_paths",
-                    "boots_preview",
-                    "goal",
-                    "acceptance_checks",
-                ],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["rationale", "slices"],
-    "additionalProperties": False,
-}
-
 CONTRACT_LOCK_SCHEMA = {
     "type": "object",
     "properties": {
         "theme_pack": {
             "type": "string",
             "enum": [
+                "alberta-direct",
                 "alberta-civic",
                 "alberta-editorial",
                 "alberta-operations",
@@ -211,6 +186,7 @@ CONTRACT_LOCK_SCHEMA = {
         "ux_archetype": {
             "type": "string",
             "enum": [
+                "alberta_direct_workspace",
                 "proactive_life_event_hub",
                 "dual_agent_handshake",
                 "constraint_adaptive_concierge",
@@ -222,18 +198,14 @@ CONTRACT_LOCK_SCHEMA = {
             ],
         },
         "spec_line_count": {"type": "integer"},
-        "design_line_count": {"type": "integer"},
-        "tsc_ok": {"type": "boolean"},
-        "slice_plan": SLICE_PLAN_SCHEMA,
+        "state_json_valid": {"type": "boolean"},
         "summary": {"type": "string"},
     },
     "required": [
         "theme_pack",
         "ux_archetype",
         "spec_line_count",
-        "design_line_count",
-        "tsc_ok",
-        "slice_plan",
+        "state_json_valid",
         "summary",
     ],
     "additionalProperties": False,
@@ -253,21 +225,7 @@ SLICE_WORKER_SCHEMA = {
     "additionalProperties": False,
 }
 
-UI_AUDIT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "passed": {"type": "boolean"},
-        "high_count": {"type": "integer"},
-        "medium_count": {"type": "integer"},
-        "distill_items": {"type": "array", "items": {"type": "string"}},
-        "polish_fixes": {"type": "array", "items": {"type": "string"}},
-        "summary": {"type": "string"},
-    },
-    "required": ["passed", "high_count", "medium_count", "distill_items", "polish_fixes", "summary"],
-    "additionalProperties": False,
-}
-
-UI_POLISH_SCHEMA = {
+POLISH_SCHEMA = {
     "type": "object",
     "properties": {
         "applied_count": {"type": "integer"},
@@ -298,201 +256,6 @@ DEMO_VERIFY_SCHEMA = {
     ],
     "additionalProperties": False,
 }
-
-LENS_REVIEW_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "lens": {"type": "string", "enum": ["ambition", "useful", "trustworthy", "path_to_real", "wow"]},
-        "score": {"type": "integer"},
-        "ladder_level_reached": {"type": "string"},
-        "strongest_thing": {"type": "string"},
-        "one_thing_to_take_further": {"type": "string"},
-        "critical_gaps": {"type": "integer"},
-        "findings": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "severity": {"type": "string", "enum": ["CRITICAL", "MAJOR", "MINOR"]},
-                    "lens": {"type": "string"},
-                    "file_path": {"type": "string"},
-                    "issue": {"type": "string"},
-                    "fix": {"type": "string"},
-                },
-                "required": ["severity", "lens", "file_path", "issue", "fix"],
-                "additionalProperties": False,
-            },
-        },
-        "judge_kill_question": {"type": "string"},
-        "summary": {"type": "string"},
-    },
-    "required": [
-        "lens",
-        "score",
-        "ladder_level_reached",
-        "strongest_thing",
-        "one_thing_to_take_further",
-        "critical_gaps",
-        "findings",
-        "judge_kill_question",
-        "summary",
-    ],
-    "additionalProperties": False,
-}
-
-PLAN_HARDEN_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "applied_count": {"type": "integer"},
-        "checks_passed": {"type": "boolean"},
-        "summary": {"type": "string"},
-    },
-    "required": ["applied_count", "checks_passed", "summary"],
-    "additionalProperties": False,
-}
-
-# ---------------------------------------------------------------------------
-# Official 5-Lens Adversarial Rubric Panel (5-way parallel + 0ms Python merge)
-# ---------------------------------------------------------------------------
-RUBRIC_LENSES = [
-    {
-        "lens": "ambition",
-        "title": "Ambition & Boldness",
-        "question": "Which level did it reach on the ladder? Did it finish the task, or only describe it?",
-        "focus": (
-            "Check highest Ambition Ladder level reached live end-to-end (bar is Level 3: task finished, not explained; "
-            "bold Level 4 proactive outreach or Level 5 citizen-agent <-> gov-agent beats safe Level 1/2). "
-            "Apply the briefing rule: 'Be bold. Swing big. A brave idea that half-works beats a safe one that is finished' and "
-            "'The personas are a spark, not a spec - bold beats literal.' "
-            "Respect the accuracy-over-automation exception where accurate sourced guidance beats a risky fake transaction. "
-            "CRITICAL if it regresses into a chatbot/FAQ/portal OR plasters tacky 'L3 -> L4 -> L5' / 'Ambition Ladder' rubric badges in citizen-facing UI."
-        ),
-    },
-    {
-        "lens": "useful",
-        "title": "Useful & Real Constraints",
-        "question": "Would the person in the scenario actually be better off? Did it handle their real constraint (battery, language, grief, paperwork)?",
-        "focus": (
-            "Verify the real-world human constraint meaningfully changes behavior/density/tone/bandwidth "
-            "(e.g. low-battery/weak-signal <3-minute flow, calm patient phone/voice path without re-asking painful proof, "
-            "accurate in-language view with clickable sources, stitching programs with no paperwork safety net or zero coverage gap, "
-            "or clear provincial/federal/municipal/private critical path). "
-            "Honor 'tell us once' with zero retyping. Flag cosmetic-only constraint toggles as CRITICAL."
-        ),
-    },
-    {
-        "lens": "trustworthy",
-        "title": "Trustworthy & Receipts",
-        "question": "Does it show sources, status and receipts? Does it ask consent before acting? Is it honest about what it can't do?",
-        "focus": (
-            "Verify clickable public sources (alberta.ca / canada.ca / municipal) on screen, live status and verifiable receipts/proof, "
-            "explicit plain-language HITL consent with visible limits and instant revoke before state-mutating actions, "
-            "Honest Boundaries (what government/this prototype cannot do, and what belongs to federal/municipal/lawyer/accountant), "
-            "candid Real vs. Mocked labelling (never pretending mocked ministry writes are live government DBs), "
-            "and strict privacy hygiene (made-up personas + public data only, zero PII or .env/key leak risk on screen)."
-        ),
-    },
-    {
-        "lens": "path_to_real",
-        "title": "Path to Real & The Hard Part",
-        "question": "What would Alberta have to expose or change to make this real: data sharing, legal authority, an API for agents?",
-        "focus": (
-            "Audit 'The Hard Part' from the briefing: inspectable shared data definitions (Zod/JSON schema), "
-            "cross-ministry and cross-jurisdiction data flow, legal authority and consent rules for automated decisions, "
-            "Alberta.ca Account (3.7M+ SSO) identity reuse, and an open Agent API / MCP contract for citizens' personal agents. "
-            "Flag vague marketing bullets or TODO stubs as CRITICAL."
-        ),
-    },
-    {
-        "lens": "wow",
-        "title": "Wow, Room Vote & Stage Craft",
-        "question": "Did it make the room believe government could work this way?",
-        "focus": (
-            "Remember People's Choice audience votes alone decide 1st, 2nd, and 3rd ('You win by winning the room'). "
-            "Check 3-second projector clarity at 1280x720, crisp Alberta Civic craft (sentence-case headings, lucide-react icons, "
-            "zero emoji chrome, zero Cardocalypse, zero restricted GoA crests, ALPHA fictional-persona disclaimer), "
-            "an unforgettable live interactive result (show, don't tell - aligned to the 6-minute demo flow), "
-            "Live + Replay resilience, and instant Reset Demo (Alt+R)."
-        ),
-    },
-]
-
-
-def build_lens_review_prompt(review_mode, lens_def, files_bullet, shots_bullet=None):
-    is_impl = review_mode == "implementation_review"
-    shot_block = (
-        f"\nRendered screenshots (inspect via read_file if available):\n{shots_bullet}\n"
-        if is_impl and shots_bullet
-        else ""
-    )
-    return (
-        f"[vibe-role: rubric-judge-{lens_def['lens']}]\n"
-        f"Perform a focused, adversarial {review_mode.upper()} ONLY for the '{lens_def['title']}' lens "
-        f"(lens='{lens_def['lens']}') for '{app_name}' (theme={theme_pack}, archetype={ux_archetype}).\n"
-        f"Use case / Winning Group: {app_idea}\n\n"
-        f"Official Judge Lens Question: \"{lens_def['question']}\"\n"
-        f"Adversarial Focus: {lens_def['focus']}\n\n"
-        f"Inspect these files via read_file:\n{files_bullet}{shot_block}\n"
-        "Be skeptical and concise. Cite exact file paths for every finding. "
-        "Include the strongest_thing you saw, one_thing_to_take_further, the highest ladder_level_reached you would give this build "
-        "(e.g. 'L3', 'L4', 'L5', or 'L1-L2'), and 1 tough judge_kill_question for this lens.\n"
-        "Strictly read-only. Return exact single-lens JSON via finish."
-    )
-
-
-def aggregate_rubric_panel(review_mode, lens_results):
-    severity_rank = {"CRITICAL": 0, "MAJOR": 1, "MINOR": 2}
-    scores = {}
-    all_findings = []
-    total_critical = 0
-    kill_questions = []
-    strongest_notes = []
-    further_notes = []
-    ladder_verdict = "L3"
-
-    for r in lens_results:
-        lname = str(r.get("lens") or "unknown")
-        sc = max(1, min(5, int(r.get("score") or 3)))
-        scores[lname] = sc
-        cg = int(r.get("critical_gaps") or 0)
-        findings = r.get("findings") or []
-        crit_in_list = sum(1 for f in findings if f.get("severity") == "CRITICAL")
-        total_critical += max(cg, crit_in_list)
-        all_findings.extend(findings)
-        if lname == "ambition" and r.get("ladder_level_reached"):
-            ladder_verdict = str(r["ladder_level_reached"]).strip()
-        if r.get("strongest_thing"):
-            strongest_notes.append((sc, lname, str(r["strongest_thing"]).strip()))
-        if r.get("one_thing_to_take_further"):
-            further_notes.append((sc, lname, str(r["one_thing_to_take_further"]).strip()))
-        if r.get("judge_kill_question"):
-            kill_questions.append((sc, f"[{lname}] {str(r['judge_kill_question']).strip()}"))
-
-    for key in ("ambition", "useful", "trustworthy", "path_to_real", "wow"):
-        scores.setdefault(key, 3)
-    scores["total"] = sum(scores[k] for k in ("ambition", "useful", "trustworthy", "path_to_real", "wow"))
-    weakest_lens = min(("ambition", "useful", "trustworthy", "path_to_real", "wow"), key=lambda k: scores[k])
-    all_findings.sort(key=lambda f: (severity_rank.get(f.get("severity", "MINOR"), 2), scores.get(f.get("lens", ""), 3)))
-    kill_questions.sort(key=lambda item: item[0])
-    strongest_notes.sort(key=lambda item: -item[0])
-    further_notes.sort(key=lambda item: item[0])
-
-    passed = total_critical == 0 and all(scores[k] >= 4 for k in ("ambition", "useful", "trustworthy", "path_to_real", "wow"))
-    return {
-        "mode": review_mode,
-        "passed": passed,
-        "scores": scores,
-        "critical_gaps": total_critical,
-        "weakest_lens": weakest_lens,
-        "ladder_level_reached": ladder_verdict,
-        "strongest_thing": strongest_notes[0][2] if strongest_notes else "",
-        "one_thing_to_take_further": further_notes[0][2] if further_notes else "",
-        "findings": all_findings,
-        "judge_kill_questions": [q for _, q in kill_questions[:3]],
-        "summary": (
-            f"{scores['total']}/25 (level={ladder_verdict}, weakest={weakest_lens}, critical={total_critical})"
-        ),
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -557,6 +320,37 @@ def tlog(message, level="info"):
 active_model_id = DEFAULT_MODEL_ID
 active_slice_schedule = None
 active_slice_status = {}
+active_stage_workers = {}
+paused_result = None
+
+
+def set_stage_worker(
+    name,
+    *,
+    stage,
+    status="working",
+    activity="",
+    role="worker",
+    tool_name="",
+    display_name="",
+):
+    """Track a live workflow worker so Christmas Stage always shows active agents walking onto desks."""
+    clean_name = str(name or "").strip().lower()
+    if not clean_name:
+        return
+    now_iso = datetime.now(timezone.utc).isoformat()
+    active_stage_workers[clean_name] = {
+        "id": f"workflow:{clean_name}",
+        "name": clean_name,
+        "displayName": display_name or (f"@{clean_name}" if role in ("coordinator", "worker") else clean_name),
+        "role": role,
+        "model": active_model_id,
+        "stage": stage,
+        "status": status,
+        "activity": str(activity or "")[:52],
+        "toolName": str(tool_name or ""),
+        "updatedAt": now_iso,
+    }
 
 
 def write_stage_meta(
@@ -570,22 +364,32 @@ def write_stage_meta(
     slice_schedule=None,
     slice_status_by_id=None,
     current_wave=0,
+    backend_url="",
+    adk_url="",
+    mcp_status="",
+    gate="",
 ):
     """Write gitignored .vibe-stage.json for Christmas Stage progress tracking."""
     stage_path = Path(workspace_dir) / ".vibe-stage.json"
     sched = slice_schedule if slice_schedule is not None else active_slice_schedule
     status_map = slice_status_by_id if slice_status_by_id is not None else active_slice_status
+    now_iso = datetime.now(timezone.utc).isoformat()
 
     comp_payload = {
         "appName": app_name,
-        "architecture": architecture_track,
+        "architecture": "polyglot_adk_mcp",
         "modelId": active_model_id,
         "stageGroup": stage_group,
+        "includeAdk": include_adk,
         "currentSlice": current_slice,
         "completedSlices": completed_slices,
         "totalSlices": total_slices,
         "previewUrl": preview_url or "http://127.0.0.1:3000",
         "previewStatus": preview_status,
+        "backendUrl": backend_url or "http://127.0.0.1:8000",
+        "adkUrl": (adk_url or "http://127.0.0.1:8080") if include_adk else "",
+        "mcpStatus": mcp_status or "pending",
+        "gate": gate or "",
     }
     if isinstance(sched, dict) and sched.get("slices"):
         comp_payload.update(
@@ -597,8 +401,10 @@ def write_stage_meta(
         )
 
     payload = {
+        "updatedAt": now_iso,
         "currentStage": current_stage,
         "competition": comp_payload,
+        "workers": list(active_stage_workers.values()),
     }
     if isinstance(stages_override, dict):
         payload["stages"] = stages_override
@@ -610,23 +416,168 @@ def write_stage_meta(
         pass
 
 
-def manage_live_preview(action):
-    """Start, reload, or stop the persistent live preview server cleanly."""
+def manage_live_preview(action, service="all"):
+    """Start, reload, status, or stop persistent live preview server(s) cleanly."""
     if not Path(live_preview_script).is_file():
         return False, {"status": "missing_script"}
+    cmd = [
+        sys.executable,
+        live_preview_script,
+        action,
+        "--project-dir",
+        workspace_dir,
+        "--service",
+        service,
+        "--frontend-port",
+        "3000",
+        "--backend-port",
+        "8000",
+        "--adk-port",
+        "8080",
+        "--json",
+    ]
     try:
         proc = subprocess.run(
-            [sys.executable, live_preview_script, action, "--project-dir", workspace_dir, "--json"],
+            cmd,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=65,
             check=False,
         )
         raw = (proc.stdout or "").strip()
-        parsed = json.loads(raw) if raw.startswith("{") else {"raw": raw, "stderr": (proc.stderr or "")[-300:]}
+        start_idx = raw.find("{")
+        parsed = (
+            json.loads(raw[start_idx:])
+            if start_idx >= 0
+            else {"raw": raw, "stderr": (proc.stderr or "")[-300:]}
+        )
         return proc.returncode == 0, parsed
     except Exception as exc:
         return False, {"status": "error", "error": str(exc)}
+
+
+def run_mcp_plugin_verification(backend_url="http://127.0.0.1:8000"):
+    """Run fast (<5s) automated SEP-1865 MCP plugin verification."""
+    plugin_dir = Path(workspace_dir) / "alberta-gov-plugin"
+    if not plugin_dir.is_dir():
+        return False, {"passed": False, "errors": ["alberta-gov-plugin/ directory not found"]}
+    if not Path(verify_mcp_script).is_file():
+        return False, {"passed": False, "errors": ["missing verify_mcp_plugin.py"]}
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                verify_mcp_script,
+                "--plugin-dir",
+                str(plugin_dir),
+                "--backend-url",
+                backend_url,
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        raw = (proc.stdout or "").strip()
+        start_idx = raw.find("{")
+        parsed = (
+            json.loads(raw[start_idx:])
+            if start_idx >= 0
+            else {"passed": False, "errors": [(proc.stderr or raw or "verify_mcp_plugin failed")[-300:]]}
+        )
+        return proc.returncode == 0 and bool(parsed.get("passed")), parsed
+    except Exception as exc:
+        return False, {"passed": False, "errors": [str(exc)]}
+
+
+def run_polyglot_frontend_build(sub_rel="frontend", timeout_secs=120):
+    """Build a standalone Vite subfolder (frontend/ or alberta-gov-plugin/ui/) if package.json exists."""
+    target_dir = Path(workspace_dir) / sub_rel
+    pkg_json = target_dir / "package.json"
+    if not pkg_json.is_file():
+        return True, "static_no_package_json"
+    try:
+        pkg = json.loads(pkg_json.read_text(encoding="utf-8"))
+        scripts = pkg.get("scripts") or {}
+        if "build" not in scripts:
+            return True, "no_build_script"
+    except (OSError, json.JSONDecodeError):
+        return False, "invalid package.json"
+    try:
+        proc = subprocess.run(
+            ["npm", "run", "build"],
+            cwd=str(target_dir),
+            capture_output=True,
+            text=True,
+            timeout=timeout_secs,
+            check=False,
+        )
+        combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        tail = "\n".join(combined.splitlines()[-25:])
+        return proc.returncode == 0, tail
+    except Exception as exc:
+        return False, str(exc)
+
+
+def assert_polyglot_frontend_css():
+    """Verify compiled CSS exists in frontend/dist/assets/*.css when using Vite/Tailwind."""
+    fe_dir = Path(workspace_dir) / "frontend"
+    dist_dir = fe_dir / "dist"
+    if not dist_dir.is_dir():
+        if (fe_dir / "index.html").is_file():
+            return True, {"sample_file": "frontend/index.html", "has_grid_cols": True, "reason": "Static HTML frontend"}
+        return False, {"reason": "frontend/dist not found"}
+    css_files = sorted(dist_dir.rglob("*.css"))
+    if not css_files:
+        idx_html = dist_dir / "index.html"
+        if idx_html.is_file() and "<style" in idx_html.read_text(encoding="utf-8", errors="replace"):
+            return True, {"sample_file": "frontend/dist/index.html", "has_grid_cols": True, "reason": "Inline bundled CSS"}
+        return False, {"reason": "No compiled CSS found under frontend/dist"}
+    combined = "\n".join(cf.read_text(encoding="utf-8", errors="replace") for cf in css_files)
+    has_raw = '@import "tailwindcss"' in combined or "@import 'tailwindcss'" in combined
+    ok = not has_raw and len(combined.strip()) > 200
+    return ok, {
+        "css_files": len(css_files),
+        "sample_file": str(css_files[0].relative_to(Path(workspace_dir))),
+        "has_grid_cols": "grid-cols-" in combined or "grid-template-columns" in combined,
+        "reason": "Compiled frontend CSS verified" if ok else "Uncompiled or empty frontend CSS",
+    }
+
+
+def fetch_local_health(base_url, health_path="/api/health"):
+    """Lightweight HTTP GET check against local /api/health."""
+    url = base_url.rstrip("/") + (health_path if health_path.startswith("/") else f"/{health_path}")
+    try:
+        with urllib.request.urlopen(url, timeout=3.0) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            if 200 <= resp.status < 300:
+                parsed = json.loads(raw) if raw.strip().startswith("{") else {"raw": raw[:200]}
+                return True, parsed if isinstance(parsed, dict) else {"value": parsed}
+            return False, {"http_status": resp.status}
+    except Exception as exc:
+        return False, {"error": str(exc)}
+
+
+def save_plan_checkpoint(payload):
+    """Persist Phase 1 state for HITL Plan Review Gate & resume_from='build'|'polish'."""
+    try:
+        tmp = checkpoint_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(checkpoint_file)
+    except OSError:
+        pass
+
+
+def load_plan_checkpoint():
+    """Load persisted checkpoint JSON when resuming from 'build' or 'polish'."""
+    if not checkpoint_file.is_file():
+        return {}
+    try:
+        data = json.loads(checkpoint_file.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
 
 
 async def run_timed_agent(prompt_text, *, schema, role, type_name="self", workspace="inherit", model="inherit"):
@@ -653,11 +604,21 @@ def ensure_git_initialized():
         subprocess.run(["git", "init", "-b", "main"], cwd=workspace_dir, capture_output=True, check=False)
 
 
-def probe_gemini_env_local():
-    """Run pure-Node scripts/probe_gemini_env.mjs to auto-detect the verified Gemini model on this host."""
+def probe_gemini_env_polyglot():
+    """Run scripts/probe_gemini_env.mjs in polyglot mode to seed FE_KIT caches and .env files."""
     if not Path(probe_gemini_script).is_file() or not shutil.which("node"):
         return {"ok": False, "live_ready": False, "provider": "fixture_only", "model_id": DEFAULT_MODEL_ID}
-    cmd = ["node", probe_gemini_script, "--project-dir", workspace_dir, "--write-env", ".env.local", "--seed-stage65"]
+    cmd = [
+        "node",
+        probe_gemini_script,
+        "--project-dir",
+        workspace_dir,
+        "--seed-polyglot",
+        "--write-env",
+        ".env",
+    ]
+    if include_adk:
+        cmd.extend(["--also-write-env", "alberta-direct/.env"])
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=35, check=False)
         raw = (proc.stdout or "").strip()
@@ -671,187 +632,44 @@ def probe_gemini_env_local():
     return {"ok": False, "live_ready": False, "provider": "fixture_only", "model_id": DEFAULT_MODEL_ID}
 
 
-def ensure_nextjs_postcss_config():
-    """Ensure postcss.config.mjs configures @tailwindcss/postcss for Tailwind CSS v4."""
-    ws = Path(workspace_dir)
-    postcss_mjs = ws / "postcss.config.mjs"
-    expected = (
-        "const config = {\n"
-        "  plugins: {\n"
-        '    "@tailwindcss/postcss": {},\n'
-        "  },\n"
-        "};\n\n"
-        "export default config;\n"
+def ensure_feedback_file():
+    """Create docs/FEEDBACK.md deterministically in Python if not already present."""
+    fb_path = Path(workspace_dir) / "docs" / "FEEDBACK.md"
+    if fb_path.is_file():
+        return
+    fb_path.parent.mkdir(parents=True, exist_ok=True)
+    fb_path.write_text(
+        f"# Live Testing Feedback: {app_name}\n\n"
+        "Add bullet notes under Open Feedback tagged with `[frontend]`, `[backend]`, `[adk]`, or `[mcp]` "
+        "while testing the live app, then run `resume_from=\"polish\"` to apply them in one surgical pass.\n\n"
+        "## Open Feedback\n\n"
+        "- None yet\n\n"
+        "## Resolved Feedback\n\n"
+        "- None yet\n",
+        encoding="utf-8",
     )
-    if postcss_mjs.is_file():
-        try:
-            if "@tailwindcss/postcss" in postcss_mjs.read_text(encoding="utf-8"):
-                return False
-        except OSError:
-            pass
-    postcss_mjs.write_text(expected, encoding="utf-8")
-    return True
 
 
-def assert_nextjs_tailwind_css():
-    """Fast (<2s) post-build assertion verifying compiled Tailwind v4 utilities exist in .next/static/css/*.css."""
-    ws = Path(workspace_dir)
-    static_dir = ws / ".next" / "static"
-    css_dir = static_dir / "css"
-    css_files = sorted(css_dir.glob("*.css")) if css_dir.is_dir() else []
-    if not css_files and static_dir.is_dir():
-        css_files = sorted(static_dir.rglob("*.css"))
-    if not css_files:
-        return False, {
-            "css_files": 0,
-            "reason": "No compiled CSS files found under .next/static/css/*.css",
-        }
-
-    chunks = []
-    for cf in css_files:
-        try:
-            chunks.append(cf.read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            continue
-    combined = "\n".join(chunks)
-
-    has_raw_import = '@import "tailwindcss"' in combined or "@import 'tailwindcss'" in combined
-    has_grid_cols = "grid-cols-" in combined
-    has_core_utils = ("display:flex" in combined or "display: flex" in combined) and any(
-        tok in combined for tok in ("gap-", "px-", "py-", "p-")
-    )
-    ok = (not has_raw_import) and has_grid_cols and has_core_utils
-    reasons = []
-    if has_raw_import:
-        reasons.append("Uncompiled @import 'tailwindcss' left in .next/static/css/*.css (check postcss.config.mjs)")
-    if not has_grid_cols:
-        reasons.append("Missing compiled Tailwind grid-cols-* utilities in .next/static/css/*.css")
-    if not has_core_utils:
-        reasons.append("Missing core compiled Tailwind flex/spacing utilities in .next/static/css/*.css")
-
-    return ok, {
-        "css_files": len(css_files),
-        "sample_file": str(css_files[0].relative_to(ws)),
-        "total_bytes": len(combined.encode("utf-8")),
-        "has_raw_import": has_raw_import,
-        "has_grid_cols": has_grid_cols,
-        "has_core_utils": has_core_utils,
-        "reason": "; ".join(reasons) if reasons else "Compiled Tailwind v4 utilities verified",
-    }
-
-
-def run_nextjs_build_in_python(timeout_secs=120):
-    """Run npm run build deterministically in Python and return (ok, output_tail)."""
-    try:
-        proc = subprocess.run(
-            ["npm", "run", "build"],
-            cwd=workspace_dir,
-            capture_output=True,
-            text=True,
-            timeout=timeout_secs,
-            check=False,
-        )
-        combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
-        tail = "\n".join(combined.splitlines()[-30:])
-        return proc.returncode == 0, tail
-    except Exception as exc:
-        return False, str(exc)
-
-
-def verify_and_heal_nextjs_css(allow_rebuild=True):
-    """Verify compiled Tailwind v4 CSS utilities; auto-repair postcss.config.mjs and rebuild once if broken."""
-    ok, info = assert_nextjs_tailwind_css()
-    if ok or not allow_rebuild:
-        return ok, info
-    repaired = ensure_nextjs_postcss_config()
-    tlog(
-        f"Tailwind v4 CSS assertion failed ({info.get('reason')}); "
-        f"{'repaired postcss.config.mjs and ' if repaired else ''}rebuilding Next.js once",
-        "warn",
-    )
-    build_ok, build_tail = run_nextjs_build_in_python()
-    if not build_ok:
-        return False, {**info, "rebuild_failed": True, "build_tail": build_tail[-400:]}
-    return assert_nextjs_tailwind_css()
-
-
-def fetch_local_health(base_url, health_path="/api/health"):
-    """Lightweight HTTP GET check against local Next.js /api/health."""
-    url = base_url.rstrip("/") + (health_path if health_path.startswith("/") else f"/{health_path}")
-    try:
-        with urllib.request.urlopen(url, timeout=3.0) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            if 200 <= resp.status < 300:
-                parsed = json.loads(raw) if raw.strip().startswith("{") else {"raw": raw[:200]}
-                return True, parsed if isinstance(parsed, dict) else {"value": parsed}
-            return False, {"http_status": resp.status}
-    except Exception as exc:
-        return False, {"error": str(exc)}
-
-
-def seed_nextjs_node_modules(ws):
-    """Hardlink pre-warmed Next.js node_modules cache if present."""
-    dst_nm = ws / "node_modules"
-    if (dst_nm / "next").is_dir() and (dst_nm / "@google" / "genai").is_dir():
-        return True, "already_present"
-
-    cache_root = Path(os.environ.get("VIBE_CACHE_DIR") or (Path.home() / ".cache" / "vibe-games-v2")).expanduser()
-    kit_candidates = []
-    if os.environ.get("VIBE_STAGE65_CACHE_DIR"):
-        kit_candidates.append(Path(os.environ["VIBE_STAGE65_CACHE_DIR"]).expanduser())
-    kit_candidates.extend([cache_root / "stage65-kit", cache_root / "stage65", cache_root / "nextjs-kit"])
-
-    kit_dir = next((d for d in kit_candidates if (d / "node_modules" / "next").is_dir()), None)
-    if kit_dir is None or dst_nm.exists():
-        return (dst_nm / "next").is_dir(), "cache_cold" if kit_dir is None else "node_modules_exists"
-
-    if not (ws / "package.json").is_file() and (kit_dir / "package.json").is_file():
-        try:
-            kit_pkg = json.loads((kit_dir / "package.json").read_text(encoding="utf-8"))
-            seeded_pkg = {
-                "name": "vibe-app",
-                "private": True,
-                "version": "0.1.0",
-                "scripts": {"dev": "next dev", "build": "next build", "start": "next start"},
-                "dependencies": kit_pkg.get("dependencies") or {},
-                "devDependencies": kit_pkg.get("devDependencies") or {},
-            }
-            (ws / "package.json").write_text(json.dumps(seeded_pkg, indent=2) + "\n", encoding="utf-8")
-        except (OSError, json.JSONDecodeError):
-            pass
-
-    if (kit_dir / "package-lock.json").is_file() and not (ws / "package-lock.json").is_file():
-        try:
-            shutil.copy2(kit_dir / "package-lock.json", ws / "package-lock.json")
-        except OSError:
-            pass
-
-    cp_flag = "-cR" if sys.platform == "darwin" else "-al"
-    cp_res = subprocess.run(
-        ["cp", cp_flag, str(kit_dir / "node_modules"), str(dst_nm)],
-        capture_output=True,
-        timeout=30,
-        check=False,
-    )
-    ok = cp_res.returncode == 0 and (dst_nm / "next").is_dir() and (dst_nm / "@google" / "genai").is_dir()
-    return ok, "hardlinked" if ok else "copy_failed"
-
-
-def seed_nextjs_foundations(selected_theme):
-    """Pre-seed .gitignore, .env.example, gitignored .env.local, Alberta Civic themes, and Next.js + Tailwind v4 config."""
+def seed_polyglot_foundations(selected_theme):
+    """Pre-seed .gitignore, .env.example, gitignored .env files, FE_KIT hardlinks, GoA themes, and FEEDBACK.md."""
     global active_model_id
     ws = Path(workspace_dir)
     ensure_git_initialized()
+    ensure_feedback_file()
 
     gitignore_path = ws / ".gitignore"
     required_ignores = [
         ".env",
         ".env.local",
+        "backend/.env",
+        "alberta-direct/.env",
         ".vibe-stage.json",
         ".vibe-preview.json",
+        ".vibe-plan-checkpoint.json",
         ".vibe-preview/",
-        ".next/",
+        "frontend/.vibe-preview-dist/",
         "node_modules/",
+        ".venv/",
         "__pycache__/",
         "*.pyc",
     ]
@@ -862,8 +680,7 @@ def seed_nextjs_foundations(selected_theme):
         prefix = existing_gitignore.rstrip() + ("\n" if existing_gitignore.strip() else "")
         gitignore_path.write_text(prefix + "\n".join(missing_ignores) + "\n", encoding="utf-8")
 
-    seeded_nm, nm_status = seed_nextjs_node_modules(ws)
-    probe_res = probe_gemini_env_local()
+    probe_res = probe_gemini_env_polyglot()
     if probe_res.get("model_id"):
         active_model_id = str(probe_res["model_id"])
 
@@ -872,7 +689,13 @@ def seed_nextjs_foundations(selected_theme):
         env_example.write_text(
             f"MODEL_ID={active_model_id}\n"
             f"FAST_MODEL_ID={probe_res.get('fast_model_id') or DEFAULT_FAST_MODEL_ID}\n"
+            "THINKING_LEVEL=medium\n"
+            "MAX_OUTPUT_TOKENS=8192\n"
             "APP_MODE=live\n"
+            "BACKEND_URL=http://127.0.0.1:8000\n"
+            "ADK_URL=http://127.0.0.1:8080\n"
+            "ADK_PORT=8080\n"
+            "FRONTEND_PORT=3000\n"
             "GEMINI_API_KEY=\n"
             "GOOGLE_CLOUD_PROJECT=\n"
             "GOOGLE_CLOUD_LOCATION=global\n"
@@ -880,111 +703,26 @@ def seed_nextjs_foundations(selected_theme):
             encoding="utf-8",
         )
 
-    if not (ws / "package.json").is_file():
-        default_pkg = {
-            "name": "vibe-app",
-            "private": True,
-            "version": "0.1.0",
-            "scripts": {"dev": "next dev", "build": "next build", "start": "next start"},
-            "dependencies": {
-                "@google/genai": "latest",
-                "clsx": "latest",
-                "framer-motion": "latest",
-                "lucide-react": "latest",
-                "next": "^15.0.0",
-                "react": "^19.0.0",
-                "react-dom": "^19.0.0",
-                "tailwind-merge": "latest",
-                "zod": "latest",
-            },
-            "devDependencies": {
-                "@tailwindcss/postcss": "^4.0.0",
-                "@types/node": "^22.0.0",
-                "@types/react": "^19.0.0",
-                "@types/react-dom": "^19.0.0",
-                "tailwindcss": "^4.0.0",
-                "typescript": "^5.7.0",
-            },
-        }
-        (ws / "package.json").write_text(json.dumps(default_pkg, indent=2) + "\n", encoding="utf-8")
-
-    ensure_nextjs_postcss_config()
-
-    if not any((ws / name).is_file() for name in ("next.config.ts", "next.config.mjs", "next.config.js")):
-        (ws / "next.config.mjs").write_text(
-            "/** @type {import('next').NextConfig} */\nconst nextConfig = {};\n\nexport default nextConfig;\n",
-            encoding="utf-8",
-        )
-
-    if not (ws / "tsconfig.json").is_file():
-        tsconfig = {
-            "compilerOptions": {
-                "target": "ES2022",
-                "lib": ["dom", "dom.iterable", "esnext"],
-                "allowJs": True,
-                "skipLibCheck": True,
-                "strict": True,
-                "noEmit": True,
-                "esModuleInterop": True,
-                "module": "esnext",
-                "moduleResolution": "bundler",
-                "resolveJsonModule": True,
-                "isolatedModules": True,
-                "jsx": "preserve",
-                "incremental": True,
-                "plugins": [{"name": "next"}],
-                "paths": {"@/*": ["./src/*"]},
-            },
-            "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-            "exclude": ["node_modules"],
-        }
-        (ws / "tsconfig.json").write_text(json.dumps(tsconfig, indent=2) + "\n", encoding="utf-8")
-
     src_themes = Path(ui_themes_dir)
-    dst_themes = ws / "src" / "styles" / "themes"
+    dst_themes = ws / "frontend" / "src" / "styles" / "themes"
     if src_themes.is_dir():
         dst_themes.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(src_themes, dst_themes, dirs_exist_ok=True)
 
-    globals_css = ws / "src" / "app" / "globals.css"
-    if not globals_css.is_file():
-        globals_css.parent.mkdir(parents=True, exist_ok=True)
-        globals_css.write_text(
-            '@import "tailwindcss";\n'
-            f'@import "../styles/themes/{selected_theme}.css";\n\n'
-            "html {\n"
-            "  font-size: 16px;\n"
-            "}\n\n"
-            "body {\n"
-            "  font-size: 15px;\n"
-            "}\n",
-            encoding="utf-8",
-        )
+    src_brand = Path(ui_goa_brand_dir)
+    dst_brand = ws / "frontend" / "public" / "goa-brand"
+    if src_brand.is_dir():
+        dst_brand.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src_brand, dst_brand, dirs_exist_ok=True)
 
-    # Pre-seed connecting /api/health stub so Track A Mock-First UI boots with 0 404 console errors
-    health_route = ws / "src" / "app" / "api" / "health" / "route.ts"
-    if not health_route.is_file():
-        health_route.parent.mkdir(parents=True, exist_ok=True)
-        health_route.write_text(
-            'import { NextResponse } from "next/server";\n\n'
-            'export const dynamic = "force-dynamic";\n\n'
-            "export async function GET() {\n"
-            "  return NextResponse.json({\n"
-            '    status: "ok",\n'
-            "    live_ready: false,\n"
-            '    agent_status: "connecting",\n'
-            '    provider: "initializing",\n'
-            f'    model_id: process.env.MODEL_ID || "{active_model_id}",\n'
-            "  });\n"
-            "}\n",
-            encoding="utf-8",
-        )
-
-    has_preinstalled_nm = seeded_nm or (ws / "node_modules" / "next").is_dir()
+    poly_cache = probe_res.get("polyglot_cache") or {}
+    fe_seeded = bool(poly_cache.get("frontend", {}).get("seeded")) or (ws / "frontend" / "node_modules").is_dir()
+    mcp_ui_seeded = bool(poly_cache.get("mcp_ui", {}).get("seeded")) or (ws / "alberta-gov-plugin" / "ui" / "node_modules").is_dir()
     return {
-        "seeded_node_modules": has_preinstalled_nm,
-        "node_modules_status": nm_status,
-        "seeded_env": (ws / ".env.local").is_file(),
+        "seeded_node_modules": fe_seeded,
+        "seeded_mcp_ui_node_modules": mcp_ui_seeded,
+        "node_modules_status": poly_cache.get("frontend", {}).get("status", "cache_cold"),
+        "seeded_env": (ws / ".env").is_file(),
         "probe": probe_res,
     }
 
@@ -998,7 +736,15 @@ def commit_paths_in_python(paths_to_stage, commit_message):
     if existing:
         subprocess.run(["git", "add", "--", *existing], cwd=workspace_dir, capture_output=True, check=False)
 
-    for secret_rel in (".env", ".env.local", ".vibe-stage.json", ".vibe-preview.json"):
+    for secret_rel in (
+        ".env",
+        ".env.local",
+        "backend/.env",
+        "alberta-direct/.env",
+        ".vibe-stage.json",
+        ".vibe-preview.json",
+        ".vibe-plan-checkpoint.json",
+    ):
         subprocess.run(["git", "reset", "-q", "HEAD", "--", secret_rel], cwd=workspace_dir, capture_output=True, check=False)
 
     diff_cached = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=workspace_dir, capture_output=True, check=False)
@@ -1016,7 +762,7 @@ def commit_paths_in_python(paths_to_stage, commit_message):
     status = subprocess.run(["git", "status", "--porcelain"], cwd=workspace_dir, capture_output=True, text=True, check=False)
     dirty_lines = [
         ln for ln in (status.stdout or "").splitlines()
-        if ln.strip() and not any(tok in ln for tok in (".vibe-stage.json", ".vibe-preview.json"))
+        if ln.strip() and not any(tok in ln for tok in (".vibe-stage.json", ".vibe-preview.json", ".vibe-plan-checkpoint.json"))
     ]
     return commit_sha, len(dirty_lines) == 0
 
@@ -1048,12 +794,13 @@ def resolve_open_feedback_in_python(label):
         return 0
 
     stamped = "\n".join(f"{it} *(resolved in {label})*" for it in items)
+    cleaned_res = "\n".join(ln for ln in res_body.splitlines() if ln.strip() != "- None yet").lstrip("\n")
     updated = (
         text[: o_idx + len(open_marker)]
         + "\n\n- None yet\n\n"
         + res_marker
         + f"\n{stamped}\n"
-        + res_body.lstrip("\n")
+        + cleaned_res
     )
     try:
         fb_path.write_text(updated, encoding="utf-8")
@@ -1063,7 +810,7 @@ def resolve_open_feedback_in_python(label):
 
 
 def read_active_feedback():
-    """Read pending human testing notes from docs/FEEDBACK.md (above Resolved section)."""
+    """Read pending human & DOM testing notes from docs/FEEDBACK.md (above Resolved section)."""
     fb_path = Path(workspace_dir) / "docs" / "FEEDBACK.md"
     if not fb_path.is_file():
         return ""
@@ -1088,14 +835,13 @@ def read_active_feedback():
     return "\n".join(lines)
 
 
-def append_feedback_items(items, source_label="ui-auditor"):
-    """Append actionable audit findings under '## Open Feedback' in docs/FEEDBACK.md."""
+def append_feedback_items(items, source_label="dom-audit"):
+    """Append actionable automated check findings under '## Open Feedback' in docs/FEEDBACK.md."""
     cleaned = [str(it).strip() for it in (items or []) if str(it).strip()]
     if not cleaned:
         return 0
+    ensure_feedback_file()
     fb_path = Path(workspace_dir) / "docs" / "FEEDBACK.md"
-    if not fb_path.is_file():
-        return 0
     try:
         text = fb_path.read_text(encoding="utf-8")
     except OSError:
@@ -1124,7 +870,7 @@ def append_feedback_items(items, source_label="ui-auditor"):
         return 0
 
 
-def run_ui_audit_capture(url, out_dir, audit_mode="full"):
+def run_ui_audit_capture(url, out_dir, audit_mode="quick"):
     """Run scripts/capture_ui_audit.py via pre-warmed Python or uv Playwright runner."""
     if not Path(capture_ui_audit_script).is_file():
         return False, {"error": "missing capture_ui_audit.py"}
@@ -1136,7 +882,7 @@ def run_ui_audit_capture(url, out_dir, audit_mode="full"):
     else:
         cmd = [sys.executable, capture_ui_audit_script, "--url", url, "--out-dir", str(out_dir), "--mode", audit_mode, "--stage"]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=75, check=False)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
         raw = (proc.stdout or "").strip()
         start_brace = raw.find("{")
         parsed = json.loads(raw[start_brace:]) if start_brace >= 0 else {"raw": raw, "stderr": (proc.stderr or "")[-400:]}
@@ -1146,7 +892,7 @@ def run_ui_audit_capture(url, out_dir, audit_mode="full"):
 
 
 def run_fast_dom_sanity_check(url, source_label="dom-audit"):
-    """Run fast headless DOM anti-slop & runtime error check (0 LLM turns, ~3s) and append findings to docs/FEEDBACK.md."""
+    """Run fast headless DOM/console/5xx sanity check (0 LLM turns, ~3s) and log any findings to docs/FEEDBACK.md."""
     tmp_dir = Path(f"/tmp/vibe-ui-audit-quick-{os.getpid()}")
     shutil.rmtree(tmp_dir, ignore_errors=True)
     cap_ok, cap_info = run_ui_audit_capture(url, tmp_dir, audit_mode="quick")
@@ -1164,1127 +910,1235 @@ def run_fast_dom_sanity_check(url, source_label="dom-audit"):
         if findings:
             added = append_feedback_items(findings[:8], source_label=source_label)
             tlog(
-                f"Fast headless DOM sanity check ({source_label}) logged {added} item(s) into docs/FEEDBACK.md",
+                f"3s headless DOM sanity check ({source_label}) logged {added} item(s) into docs/FEEDBACK.md",
                 "warn",
             )
         else:
-            tlog(f"Fast headless DOM sanity check ({source_label}) PASSED cleanly (0 slop flags, 0 runtime errors)", "ok")
+            tlog(f"3s headless DOM sanity check ({source_label}) PASSED cleanly (0 slop flags, 0 console/5xx errors)", "ok")
     else:
         tlog(
-            f"Fast headless DOM sanity check ({source_label}) skipped cleanly ({cap_info.get('error', 'playwright unavailable')})",
+            f"3s headless DOM sanity check ({source_label}) skipped cleanly ({cap_info.get('error', 'playwright unavailable')})",
             "info",
         )
     shutil.rmtree(tmp_dir, ignore_errors=True)
     return cap_ok, findings
 
 
-# ===========================================================================
-# Phase 1: Contract Lock, Typed Scaffold, Slice DAG Plan & Plan Review
-# ===========================================================================
-phase("🔍 1. Contract Lock, Slice Plan & Plan Review")
-p1_start = time.monotonic()
-p1_started_at = now_clock()
-write_stage_meta("plan", current_slice=0, completed_slices=0, total_slices=0)
-tlog(
-    f"Starting Phase 1 (Contract Lock & Dynamic Slice Plan) for '{app_name}' "
-    f"(stack=nextjs_genai, slice_count={requested_slice_count}, max_parallel={requested_max_parallel}, rubric_model={RUBRIC_MODEL})",
-    "start",
-)
-
-preseed_info = seed_nextjs_foundations(requested_theme_pack)
-probe_summary = preseed_info.get("probe") or {}
-tlog(
-    f"Pre-seeded Next.js + Tailwind v4 scaffold (node_modules={preseed_info.get('node_modules_status')}, "
-    f"provider={probe_summary.get('provider', 'unknown')}, model={active_model_id}, "
-    f"live_ready={probe_summary.get('live_ready', False)})",
-    "ok" if preseed_info.get("seeded_node_modules") else "info",
-)
-
-if precomputed_research:
-    tlog("Reusing Phase 0 public-data citation & research bundle", "info")
-    research_bundle = precomputed_research
-else:
-    tlog("Running fast public-data citation & boundary lookup", "info")
-    research_res = await agent(
-        (
-            "[vibe-role: research-domain]\n"
-            f"Track: Public-Data Citations, Real Constraints & Boundaries for '{app_name}'.\n"
-            f"Use case: {app_idea}\n\n"
-            "Run targeted search_web lookups strictly for accurate public government program names, eligibility rules, "
-            "real public URLs (alberta.ca, canada.ca, municipal sites), and jurisdictional boundaries (provincial vs. "
-            "federal/municipal/private). Keep it crisp and verifiable.\n"
-            "Return JSON matching RESEARCH_SCHEMA via finish."
-        ),
-        schema=RESEARCH_SCHEMA,
-        role="Public-Data Citation Researcher",
-        type_name="cuj-researcher",
-        model="inherit",
+def build_fixed_polyglot_schedule():
+    """Return the deterministic Wave 1 all-parallel 3- or 4-slice polyglot schedule."""
+    raw_plan = default_polyglot_four_slice_plan(app_name=app_name, include_adk=include_adk)
+    return build_execution_waves(
+        raw_plan,
+        app_name=app_name,
+        max_parallel=4,
+        requested_slice_count=4 if include_adk else 3,
+        architecture_track="polyglot_adk_mcp",
+        include_adk=include_adk,
     )
-    research_bundle = f"### {research_res['track']}\n{research_res['summary']}\n\n{research_res['markdown_notes']}"
-    tlog(f"Public-data citation lookup complete: {research_res['summary']}", "ok")
 
+
+# ===========================================================================
+# Phase 1: Lean Contract Lock -> HITL Plan Review Gate
+# ===========================================================================
 theme_pack = requested_theme_pack
-ux_archetype = requested_ux_archetype or "proactive_life_event_hub"
-
-spec_prompt = (
-    "[vibe-role: architect-spec-writer]\n"
-    f"Execute Phase 1 Contract Lock for '{app_name}' in {workspace_dir}.\n"
-    f"Use case / Winning Group: {app_idea}\n"
-    f"Verified Gemini Model: {active_model_id} (never hardcode in committed code; read process.env.MODEL_ID)\n"
-    f"Locked scoping decisions:\n{decisions_json}\n\n"
-    f"Reference UI skill: {ui_skill_path}\n"
-    f"- Preferred Alberta Theme Pack: '{requested_theme_pack}'\n"
-    f"- Preferred UX Archetype: '{requested_ux_archetype or 'proactive_life_event_hub or dual_agent_handshake'}' "
-    "(choose from: proactive_life_event_hub, dual_agent_handshake, constraint_adaptive_concierge, triage_decision_desk, "
-    "guided_intake_packet, document_policy_audit, operations_command_board, scenario_impact_simulator)\n\n"
-    f"Public-data & citation research:\n{research_bundle}\n\n"
-    "NOTE: Next.js App Router scaffold configs (package.json, postcss.config.mjs with @tailwindcss/postcss, next.config.mjs, tsconfig.json, "
-    "src/styles/themes/*, src/app/globals.css, and initial connecting src/app/api/health/route.ts) are ALREADY pre-seeded in this workspace!\n\n"
-    "Create ONLY these 5 crisp contract & typed-replay files (zero OKF overhead, zero em-dashes):\n"
-    "1. docs/SPEC.md (STRICTLY <= 80 lines, contract-only): Next.js App Router single-server (:3000) endpoints "
-    "(GET /api/health returning status, live_ready, agent_status: 'connecting'|'ready', provider, model_id; "
-    "POST /api/agent supporting SSE text/event-stream and JSON with @google/genai + zod + deterministic Replay parity), "
-    "typed tool signatures, Real vs. Mocked ledger boundary, and <= 10 core data-testid hooks "
-    "(including receipts-drawer-toggle, audit-drawer-toggle, tool-trace-card, demo-reset-btn, mode-live-button, mode-fixture-button).\n"
-    "2. docs/DESIGN.md (STRICTLY <= 60 lines): 'Remove the Walls' narrative framing (NOT a chatbot or legacy portal), "
-    "chosen UX archetype & Alberta Civic theme pack, 1280x720 projector-legible layout (ENFORCE html { font-size: 16px } with "
-    "body { font-size: 15px } so Tailwind rem classes never shrink, DISALLOW sub-12px classes like text-[11px]/text-[10px], "
-    "minimum badge text-xs, large tabular-nums KPIs 28-36px, Tailwind v4 grid-cols-* layout via @tailwindcss/postcss, "
-    "framer-motion choreography, NO internal rubric labels like 'L3 -> L4 -> L5', 'Level 3/4/5', or 'Ambition Ladder' badges/pills "
-    "in citizen-facing UI copy or chrome, 1-click Persona Switcher, Real-Constraint mode toggle, 3-tab Show Your Receipts & Path-to-Real "
-    "drawer: Receipts & Sources | Real vs. Mocked | Path to Real, Alpha prototype disclaimer with fictional personas & public data, "
-    "zero official GoA crests, zero emoji chrome).\n"
-    "3. docs/FEEDBACK.md with '## Open Feedback' ('- None yet') and '## Resolved Feedback'.\n"
-    "4. src/lib/schemas.ts: Canonical Zod schemas & exported TypeScript types shared by Track A (UI) and Track B (Live Agent & API) "
-    "(PersonaProfile, AgentRequestSchema, AgentStreamEventSchema, ToolTraceSchema, CitationSchema, ReceiptSchema, ProactiveTriggerSchema, "
-    "AgentHandshakeSchema, RealVsMockedItemSchema, PathToRealBlueprintSchema, AgentRunResultSchema, HealthResponseSchema). "
-    "Keep every schema concise, strict, and directly importable via '@/lib/schemas'.\n"
-    "5. src/lib/fixtures.ts: Complete typed deterministic Replay contract importing types from './schemas' (ZERO TODO stubs!): "
-    "all personas from the active group, authentic public-data citations, complete end-to-end cross-ministry transaction steps & receipts, "
-    "proactive life-event trigger payload, Citizen-Agent <-> Gov-Agent Protocol Handshake (scoped consent, authority limits, revoke state, "
-    "verifiable receipt), Real-Constraint mode data that meaningfully alters UX/density/tone, Honest Boundaries (what government cannot do "
-    "vs. federal/municipal/lawyer/private), Real vs. Mocked ledger entries, and Path-to-Real blueprint (shared Zod schema, cross-ministry "
-    "data flow, legal authority/consent, Alberta.ca Account identity reuse, Open Agent API / MCP manifest). "
-    "UI slices will wire directly to src/lib/fixtures.ts so Replay mode boots immediately!\n\n"
-    "6. Also design the optimal `slice_plan` JSON returned via finish (balancing fast parallel build speed AND early live testing on :3000):\n"
-    + (
-        f"   - User explicitly requested slice_count={requested_slice_count} (target this slice count within 2..5).\n"
-        if requested_slice_count not in (None, "", "auto", 0)
-        else "   - Choose the optimal N between 2 and 5 based on app complexity:\n"
-        "     * N=2 (1 parallel wave): focused single-surface app (slice-1 ui_shell complete UI || slice-2 backend_api Live Agent & SSE API).\n"
-        "     * N=3 or N=4 (2 waves): richer multi-module civic app (Wave 1 parallel: slice-1 ui_shell App Shell + Hero Flow with boots_preview=true || "
-        "slice-2 backend_api Live Gemini Agent & API || slice-3 standalone ui_module such as ReceiptsDrawer or Voice/Simulator panel -> "
-        "Wave 2 serial integration slice wiring Wave 1 modules into src/app/page.tsx + completing Handshake/Proactive/companion personas).\n"
-        "     * N=5 (2-3 waves): only for genuinely complex multi-surface/multimodal apps with multiple distinct API routes and heavy UI panels.\n"
-    )
-    + "   - STRICT PARALLEL SAFETY RULES (verified & enforced by Python DAG scheduler):\n"
-    "     * Give every slice explicit, DISJOINT `owned_paths` (if slice-1 ui_shell and slice-3 ui_module run in the same wave, give slice-1 explicit "
-    "file paths like ['src/app/layout.tsx', 'src/app/globals.css', 'src/app/page.tsx', 'src/components/HeroWorkspace.tsx'] instead of the entire 'src/components' directory!).\n"
-    "     * IMPORT SAFETY: A Wave 1 slice may ONLY import Phase 1 contracts (src/lib/schemas.ts, src/lib/fixtures.ts) and its own owned_paths - "
-    "NEVER import a component owned by a sibling Wave 1 slice! Any slice that composes sibling ui_module components into src/app/page.tsx MUST list "
-    "those slices in `depends_on` so it runs serially in a later wave.\n"
-    "     * Set `boots_preview: true` on slice-1 (ui_shell) so :3000 boots early in Wave 1 while sibling slices keep coding; set `boots_preview: false` on backend_api and standalone ui_module slices.\n"
-    "     * Give every slice 1-3 crisp `acceptance_checks` for human testing on http://127.0.0.1:3000.\n\n"
-    "Verification (single prefix-safe command; do NOT run git commit - committed atomically in Python):\n"
-    "- If node_modules/typescript exists, run: npx tsc --noEmit\n"
-    "- Fix any TypeScript errors in src/lib/schemas.ts or src/lib/fixtures.ts before calling finish.\n"
-    f"{SHARED_HYGIENE}"
-)
-
-spec_res = await agent(
-    spec_prompt,
-    schema=CONTRACT_LOCK_SCHEMA,
-    role="Architect & Contract Writer",
-    type_name="self",
-    model="inherit",
-)
-
-theme_pack = str(spec_res.get("theme_pack") or requested_theme_pack).strip().lower()
-if theme_pack not in VALID_THEME_PACKS:
-    theme_pack = requested_theme_pack
-
-ux_archetype = str(spec_res.get("ux_archetype") or requested_ux_archetype or "proactive_life_event_hub").strip().lower()
-if ux_archetype not in VALID_UX_ARCHETYPES:
-    ux_archetype = requested_ux_archetype or "proactive_life_event_hub"
-
-active_slice_schedule = build_execution_waves(
-    spec_res.get("slice_plan"),
-    app_name=app_name,
-    max_parallel=requested_max_parallel,
-    requested_slice_count=requested_slice_count,
-)
-active_slice_status = {s["id"]: "pending" for s in active_slice_schedule["slices"]}
-
-slices_md_path = Path(workspace_dir) / "docs" / "SLICES.md"
-slices_md_path.parent.mkdir(parents=True, exist_ok=True)
-slices_md_path.write_text(render_slices_markdown(active_slice_schedule, app_name=app_name), encoding="utf-8")
-
-write_stage_meta(
-    "plan",
-    slice_schedule=active_slice_schedule,
-    slice_status_by_id=active_slice_status,
-    current_wave=0,
-)
-wave_topology_summary = " -> ".join(
-    f"W{w['wave']}[{' || '.join(w['slice_ids'])}]" if w["execution"] == "parallel" else f"W{w['wave']}[{w['slice_ids'][0]}]"
-    for w in active_slice_schedule["waves"]
-)
-tlog(
-    f"Dynamic Slice DAG locked: {active_slice_schedule['total_slices']} slice(s) across "
-    f"{active_slice_schedule['total_waves']} wave(s): {wave_topology_summary}",
-    "warn" if active_slice_schedule.get("fallback_used") else "ok",
-)
-if active_slice_schedule.get("fallback_used"):
-    tlog(f"Slice scheduler fallback: {active_slice_schedule.get('fallback_reason')}", "warn")
-for adj in active_slice_schedule.get("adjustments") or []:
-    tlog(f"Slice scheduler adjustment: {adj}", "info")
-
-# Gate 1: 5-Way Parallel Adversarial Plan Review (zero extra synthesis LLM hop)
-plan_files_to_audit = [
-    f"{workspace_dir}/docs/SPEC.md",
-    f"{workspace_dir}/docs/DESIGN.md",
-    f"{workspace_dir}/docs/SLICES.md",
-    f"{workspace_dir}/src/lib/schemas.ts",
-    f"{workspace_dir}/src/lib/fixtures.ts",
-]
-plan_files_bullet = "\n".join(f"- {p}" for p in plan_files_to_audit if Path(p).is_file())
-tlog(
-    f"Launching 5-way parallel Adversarial Plan Review panel (model={RUBRIC_MODEL}, 5 official lenses)",
-    "info",
-)
-plan_lens_results = await parallel(
-    RUBRIC_LENSES,
-    lambda lens_def: agent(
-        build_lens_review_prompt("plan_review", lens_def, plan_files_bullet),
-        schema=LENS_REVIEW_SCHEMA,
-        role=f"Judge: {lens_def['title']} (Plan)",
-        type_name="rubric-judge",
-        model=RUBRIC_MODEL,
-    ),
-)
-plan_review_res = aggregate_rubric_panel("plan_review", plan_lens_results)
-p_scores = plan_review_res["scores"]
-tlog(
-    f"Adversarial Plan Review (5-way parallel): {p_scores['total']}/25 "
-    f"(Ambition={p_scores['ambition']}, Useful={p_scores['useful']}, Trustworthy={p_scores['trustworthy']}, "
-    f"PathToReal={p_scores['path_to_real']}, Wow={p_scores['wow']} | "
-    f"level={plan_review_res['ladder_level_reached']}, critical_gaps={plan_review_res['critical_gaps']}, "
-    f"weakest={plan_review_res['weakest_lens']})",
-    "ok" if plan_review_res["passed"] else "warn",
-)
-judge_kill_questions = list(plan_review_res.get("judge_kill_questions") or [])
-judge_stage_preview = {
-    "ladder_level": plan_review_res.get("ladder_level_reached", "L3"),
-    "strongest_thing": plan_review_res.get("strongest_thing", ""),
-    "one_thing_to_take_further": plan_review_res.get("one_thing_to_take_further", ""),
+ux_archetype = requested_ux_archetype
+preseed_info = {
+    "seeded_node_modules": False,
+    "seeded_mcp_ui_node_modules": False,
+    "node_modules_status": "resumed",
+    "probe": {},
 }
-plan_rubric_verdict = (
-    f"✅ PASS ({p_scores['total']}/25, level `{plan_review_res['ladder_level_reached']}`, 0 critical gaps, weakest: `{plan_review_res['weakest_lens']}`)"
-    if plan_review_res["passed"]
-    else f"⚠️ HARDENED ({p_scores['total']}/25, level `{plan_review_res['ladder_level_reached']}` -> {plan_review_res['critical_gaps']} critical gap(s) patched)"
-)
+wave_topology_summary = ""
+p1_commit_sha = "resumed"
 
-if not plan_review_res["passed"]:
-    actionable_plan_fixes = [
-        f for f in (plan_review_res.get("findings") or []) if f.get("severity") in ("CRITICAL", "MAJOR")
-    ]
-    if actionable_plan_fixes:
-        harden_res = await agent(
-            (
-                "[vibe-role: architect-plan-hardener]\n"
-                f"Apply ONE fast surgical Plan Hardening pass for '{app_name}' in {workspace_dir} to close the adversarial "
-                "rubric-judge gaps BEFORE implementation begins.\n\n"
-                f"Findings to patch (CRITICAL & MAJOR only):\n{json.dumps(actionable_plan_fixes, indent=2)}\n\n"
-                "STRICT RULES:\n"
-                "- Edit ONLY the cited plan/contract files (docs/SPEC.md, docs/DESIGN.md, src/lib/schemas.ts, src/lib/fixtures.ts).\n"
-                "- Keep docs/SPEC.md <= 80 lines and docs/DESIGN.md <= 60 lines, with ZERO em-dashes.\n"
-                "- Verify TypeScript compiles cleanly: npx tsc --noEmit\n"
-                "- Do NOT run git commit (committed cleanly in Python right after you finish).\n\n"
-                f"{SHARED_HYGIENE}"
-            ),
-            schema=PLAN_HARDEN_SCHEMA,
-            role="Plan Hardener",
-            type_name="self",
-            workspace="inherit",
-            model="inherit",
+if resume_from in ("build", "polish"):
+    ckpt = load_plan_checkpoint()
+    if ckpt:
+        if not explicit_include_adk and "include_adk" in ckpt:
+            include_adk = bool(ckpt["include_adk"])
+        if not explicit_include_open_data and "include_open_data" in ckpt:
+            include_open_data = bool(ckpt["include_open_data"])
+        if not explicit_gen_demo_script and "generate_demo_script" in ckpt:
+            generate_demo_script = bool(ckpt["generate_demo_script"])
+        theme_pack = str(ckpt.get("theme_pack") or theme_pack)
+        ux_archetype = str(ckpt.get("ux_archetype") or ux_archetype)
+        active_model_id = str(ckpt.get("active_model_id") or active_model_id)
+        active_slice_schedule = ckpt.get("active_slice_schedule")
+        wave_topology_summary = str(ckpt.get("wave_topology_summary") or "")
+        preseed_info = ckpt.get("preseed_info") or preseed_info
+        p1_commit_sha = str(ckpt.get("p1_commit_sha") or "resumed")
+    if not isinstance(active_slice_schedule, dict) or not active_slice_schedule.get("slices"):
+        active_slice_schedule = build_fixed_polyglot_schedule()
+    active_slice_status = {s["id"]: ("done" if resume_from == "polish" else "pending") for s in active_slice_schedule["slices"]}
+    if not wave_topology_summary:
+        wave_topology_summary = " -> ".join(
+            f"W{w['wave']}[{' || '.join(w['slice_ids'])}]"
+            for w in active_slice_schedule["waves"]
         )
-        tlog(
-            f"Plan Hardening complete (applied={harden_res['applied_count']}, checks={harden_res['checks_passed']}): {harden_res['summary']}",
-            "ok" if harden_res["checks_passed"] else "warn",
-        )
-
-ws_path = Path(workspace_dir)
-if theme_pack != requested_theme_pack:
-    globals_path = ws_path / "src" / "app" / "globals.css"
-    if globals_path.is_file():
-        try:
-            g_text = globals_path.read_text(encoding="utf-8")
-            globals_path.write_text(
-                g_text.replace(f"themes/{requested_theme_pack}.css", f"themes/{theme_pack}.css"),
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
-ensure_nextjs_postcss_config()
-p1_commit_sha, _ = commit_paths_in_python(
-    [
-        ".gitignore",
-        ".env.example",
-        "package.json",
-        "tsconfig.json",
-        "next.config.ts",
-        "next.config.mjs",
-        "next.config.js",
-        "postcss.config.mjs",
-        "docs",
-        "src/styles",
-        "src/app/globals.css",
-        "src/app/api/health/route.ts",
-        "src/lib/schemas.ts",
-        "src/lib/fixtures.ts",
-    ],
-    "docs: lock contract, typed schemas, fixtures, and tailwind v4 scaffold",
-)
-
-p1_secs = time.monotonic() - p1_start
-phase_timings.append(("🔍 1. Contract Lock & Plan Review", p1_started_at, now_clock(), p1_secs))
-tlog(
-    f"Phase 1 complete in {format_duration(p1_secs)} "
-    f"(theme={theme_pack}, archetype={ux_archetype}, spec={spec_res['spec_line_count']} lines, "
-    f"plan_review={plan_review_res['summary']}, commit={p1_commit_sha})",
-    "ok",
-)
-
-# ===========================================================================
-# Phase 2: Dependency-Aware Wave Build (Parallel Disjoint || Serial Integration)
-# ===========================================================================
-phase(
-    f"⚡ 2. Dynamic Wave Build ({active_slice_schedule['total_slices']} Slices / "
-    f"{active_slice_schedule['total_waves']} Wave{'s' if active_slice_schedule['total_waves'] != 1 else ''})"
-)
-p2_start = time.monotonic()
-p2_started_at = now_clock()
-tlog(
-    f"Starting Phase 2 Dynamic Wave Build for '{app_name}': {wave_topology_summary} "
-    f"(max_parallel={active_slice_schedule['max_parallel']})",
-    "start",
-)
-
-next_install_note = (
-    "- Root node_modules (Next.js, Tailwind v4 + @tailwindcss/postcss, @google/genai, zod, framer-motion, lucide-react) is ALREADY pre-seeded! Do NOT run npm install unless a required package is truly missing.\n"
-    if preseed_info["seeded_node_modules"]
-    else "- If node_modules is missing, run: npm install --prefer-offline\n"
-)
-
-has_later_integration = any(
-    s["kind"] == "integration" or s["wave"] > 1 for s in active_slice_schedule["slices"]
-)
-
-UI_CRAFT_CONTRACT = (
-    f"{next_install_note}"
-    "- Use ONLY pre-installed packages: react, tailwindcss, lucide-react, framer-motion, clsx, tailwind-merge.\n"
-    f"- Keep `@import \"tailwindcss\";` and `@import \"../styles/themes/{theme_pack}.css\";` in src/app/globals.css, "
-    "and ENFORCE `html { font-size: 16px; }` with `body { font-size: 15px; }` so Tailwind rem utilities never shrink!\n"
-    "- STRICTLY DISALLOW sub-12px classes (`text-[11px]`, `text-[10px]`, `text-[9px]`) anywhere in JSX/CSS; smallest allowed badge/label class is `text-xs` (12px at 16px root).\n"
-    "- Use Tailwind responsive grid utilities (`grid-cols-*`) for structured layout (verified by automated post-build CSS assertion).\n"
-    "- AUTHENTIC CITIZEN-FACING COPY: Do NOT display internal competition rubric labels like 'L3 -> L4 -> L5', 'Level 3/4/5', or 'Ambition Ladder' badges/pills anywhere in the UI. Use plain, realistic civic headings and let the live workflows speak for themselves.\n"
-    "- Projector legibility: body >= 15px, large tabular-nums KPIs (28-36px), primary CTAs >= 44px, ZERO raw emoji icons in chrome, ZERO nested Cardocalypse boxes, GoA sentence-case headings.\n"
-)
-
-
-def build_slice_prompt(slice_def, wave_def, open_feedback_text, prior_slice_summaries):
-    """Build a tailored, ownership-safe prompt for one slice worker in a wave."""
-    sid = slice_def["id"]
-    s_idx = slice_def["index"]
-    s_kind = slice_def["kind"]
-    w_num = wave_def["wave"]
-    owned_csv = ", ".join(slice_def["owned_paths"])
-    sibling_paths = []
-    for peer in wave_def["slices"]:
-        if peer["id"] != sid:
-            sibling_paths.extend(peer["owned_paths"])
-    sibling_guard = (
-        f"- Sibling slices are running IN PARALLEL in Wave {w_num}; NEVER create, edit, or import from their owned paths: {', '.join(sibling_paths)}.\n"
-        if sibling_paths
-        else ""
+    human_plan_sha, _ = commit_paths_in_python(["docs"], "docs: apply human plan review edits before build")
+    tlog(
+        f"Resuming workflow at '{resume_from}' from approved Phase 1 contract "
+        f"(include_adk={include_adk}, include_open_data={include_open_data}, theme={theme_pack}, "
+        f"slices={active_slice_schedule['total_slices']}, waves={wave_topology_summary}, docs_commit={human_plan_sha})",
+        "ok",
+    )
+else:
+    phase("🔍 1. Lean Contract Lock")
+    p1_start = time.monotonic()
+    p1_started_at = now_clock()
+    write_stage_meta("plan", current_slice=0, completed_slices=0, total_slices=0)
+    tlog(
+        f"Starting Phase 1 (Lean Contract Lock) for '{app_name}' "
+        f"(include_adk={include_adk}, include_open_data={include_open_data}, "
+        f"plan_review_gate={plan_review_gate}, interactive_checkpoint={interactive_checkpoint})",
+        "start",
     )
 
-    if slice_def["allow_inline_build"]:
-        build_step = (
-            "Step 3 - Verify TypeScript & production build (single prefix-safe commands):\n"
-            "- npx tsc --noEmit\n"
-            "- npm run build\n"
-            "- If npm run build hits a transient error strictly inside a sibling slice's path due to concurrent Wave execution, "
-            "do NOT edit sibling files; finish cleanly noting it in summary so Python's post-wave build compiles everything together.\n"
-        )
-    else:
-        build_step = (
-            "Step 3 - Verify TypeScript ONLY (single prefix-safe command; do NOT run `npm run build` so `.next/` is never concurrently corrupted):\n"
-            "- npx tsc --noEmit\n"
-            "- If tsc flags a transient error strictly inside a sibling slice's file, do NOT edit sibling files; finish cleanly noting it in summary.\n"
-        )
-
-    prior_context = ""
-    if prior_slice_summaries:
-        lines = [
-            f"  - {item['slice_id']} ({item['title']}): files={', '.join(item['files_changed'][:8]) or 'see owned_paths'} | {item['summary']}"
-            for item in prior_slice_summaries
-        ]
-        prior_context = "Completed slices from earlier waves (available to import & wire):\n" + "\n".join(lines) + "\n\n"
-
-    feedback_block = (
-        f"Active human & DOM testing feedback from docs/FEEDBACK.md (address relevant items in your owned files):\n{open_feedback_text}\n\n"
-        if open_feedback_text and w_num > 1
-        else ""
+    preseed_info = seed_polyglot_foundations(requested_theme_pack)
+    probe_summary = preseed_info.get("probe") or {}
+    tlog(
+        f"Pre-seeded polyglot scaffold (node_modules={preseed_info.get('node_modules_status')}, "
+        f"provider={probe_summary.get('provider', 'unknown')}, model={active_model_id}, "
+        f"live_ready={probe_summary.get('live_ready', False)})",
+        "ok" if preseed_info.get("seeded_node_modules") else "info",
     )
 
-    checks_block = "\n".join(f"  - {c}" for c in slice_def["acceptance_checks"])
+    active_slice_schedule = build_fixed_polyglot_schedule()
+    active_slice_status = {s["id"]: "pending" for s in active_slice_schedule["slices"]}
+    wave_topology_summary = " -> ".join(
+        f"W{w['wave']}[{' || '.join(w['slice_ids'])}]"
+        for w in active_slice_schedule["waves"]
+    )
+    set_stage_worker(
+        "architect-spec-writer",
+        stage="plan",
+        status="working",
+        activity="Locking docs/SPEC.md & STATE_CONTRACT",
+        role="subagent",
+        tool_name="write_file",
+        display_name="agent-architect",
+    )
+    write_stage_meta(
+        "plan",
+        slice_schedule=active_slice_schedule,
+        slice_status_by_id=active_slice_status,
+        current_wave=0,
+        stages_override={"ideate": "done", "plan": "working"},
+    )
 
-    if s_kind == "ui_shell":
-        scope_note = (
-            "You are building the COMPLETE projector-ready UI in ONE pass wired directly to src/lib/fixtures.ts "
-            "(single-wave plan: include all personas, Real-Constraint toggle, Proactive Trigger, Agent Handshake, and 3-tab Receipts drawer)."
-            if not has_later_integration
-            else "You are building the bootable Wave 1 App Shell + Hero End-to-End Flow wired directly to src/lib/fixtures.ts so http://127.0.0.1:3000 goes LIVE immediately! "
-            "Leave clean layout regions/state hooks for Wave 2 integration without importing any unbuilt sibling Wave 1 modules."
-        )
-        kind_instructions = (
-            f"{scope_note}\n"
-            f"{UI_CRAFT_CONTRACT}"
-            "- Include an inline data-URI SVG favicon in src/app/layout.tsx so /favicon.ico never 404s.\n"
-            "- Frame around 'Remove the Walls' (NOT a blank chatbot or legacy portal!): Alpha prototype strip (fictional personas & public data only, ZERO official GoA crests), "
-            "single-row header <= 58px with clean service title, Live/Replay toggle (`data-testid='mode-live-button'` & `data-testid='mode-fixture-button'`), "
-            "Show Your Receipts trigger (`data-testid='audit-drawer-toggle'` and `data-testid='receipts-drawer-toggle'`), Reset Demo button (`data-testid='demo-reset-btn'` + `Alt+R` hotkey), and Light/Dark toggle (`data-testid='theme-toggle'`).\n"
-            "- LIVE AGENT HOT-ENABLE CONTRACT (CRITICAL):\n"
-            "  - Default to Replay mode wired directly to src/lib/fixtures.ts so every button, persona, and workflow works IMMEDIATELY.\n"
-            "  - Poll `GET /api/health` on mount and every 3 seconds while `agent_status === 'connecting'` or `!live_ready`.\n"
-            "  - While connecting: show a clear 'Connecting Live Agent...' indicator on/beside the Live toggle (never throw console errors or HTTP 500s if clicked early; stay smoothly on Replay).\n"
-            "  - The instant `GET /api/health` returns `{ live_ready: true, agent_status: 'ready' }`, hot-enable the Live toggle automatically so Live requests call `POST /api/agent` (supporting SSE `text/event-stream` OR JSON matching src/lib/schemas.ts) with ZERO UI rewrite!\n"
-            + (
-                "- Complete end-to-end choreography in ONE pass using framer-motion:\n"
-                "  1. 1-click Persona Switcher covering ALL personas in src/lib/fixtures.ts + functional Real-Constraint Mode toggle.\n"
-                "  2. End-to-end cross-ministry completion cascade with HITL single-consent approval and stamped receipt.\n"
-                "  3. Proactive Life-Event Trigger card ready for 1-tap citizen consent.\n"
-                "  4. Citizen-Agent <-> Gov-Agent Protocol Handshake split-stage view (scoped consent, limits, instant Revoke, verifiable receipt).\n"
-                "  5. Collapsible 3-tab Show Your Receipts & Path-to-Real Drawer (Tab 1: Receipts, Public Sources & Honest Boundaries + `data-testid='tool-trace-card'`; Tab 2: Real vs. Mocked Ledger; Tab 3: Alberta Path-to-Real Blueprint).\n"
-                if not has_later_integration
-                else "- Deliver the Hero Persona's full end-to-end transaction cascade, HITL single-consent approval, stamped receipt, and Live/Replay toggle cleanly above the fold at 1280x720.\n"
-            )
-            + f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='mock_first_ready'.\n"
-        )
-    elif s_kind == "backend_api":
-        kind_instructions = (
-            f"{next_install_note}"
-            "- Create/update src/lib/agent.ts using `@google/genai` reading process.env.MODEL_ID (never hardcoded!), supporting BOTH Vertex AI "
-            "(`GOOGLE_GENAI_USE_VERTEXAI=TRUE` + `GOOGLE_CLOUD_PROJECT` + `GOOGLE_CLOUD_LOCATION`) and AI Studio (`GEMINI_API_KEY`).\n"
-            "- Implement all typed Zod-validated function-calling tools for cross-ministry completion, Proactive Trigger, and Agent-to-Agent Protocol Handshake "
-            "(including scoped consent grant, authority/spending limits, instant revoke handling, authentic public citations, and verifiable receipts), "
-            "with automatic graceful fallback to deterministic Replay parity on HTTP 429, timeout, or missing credentials (never throwing unhandled 500s).\n"
-            "- Implement src/app/api/agent/route.ts supporting BOTH SSE streaming (`text/event-stream` emitting typed tool-trace, status, and final receipt events incrementally when `Accept: text/event-stream` or `stream: true`) "
-            "AND clean JSON responses, covering both Live Gemini mode and deterministic Replay mode with 100% schema parity against src/lib/schemas.ts.\n"
-            "- Update src/app/api/health/route.ts to return HTTP 200 JSON `{ status: 'ok', live_ready, agent_status: 'ready', provider, model_id }` "
-            "(checking process.env / .env.local safely without ever printing secrets) so the UI immediately flips from 'Connecting Live Agent...' to live!\n"
-            "- Run ONE fast live Gemini/Vertex smoke check exercising `@google/genai` with the configured `.env.local` model and a typed tool declaration "
-            "(e.g. a small script in `/tmp/vibe_agent_smoke.mjs` run with `node /tmp/vibe_agent_smoke.mjs`, treating 429 as `quota_deferred (429)` without retry loops).\n"
-            f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='passed (' + provider + '/' + model + ')' or 'quota_deferred (429)' or 'fixture_only'.\n"
-        )
-    elif s_kind == "ui_module":
-        kind_instructions = (
-            f"{UI_CRAFT_CONTRACT}"
-            "- Build clean, self-contained, strongly typed React 19 client component(s) in your owned paths importing types & fixture data ONLY from `@/lib/schemas` and `@/lib/fixtures`.\n"
-            "- Export clear, well-typed props interfaces and default/named exports so the subsequent integration slice can mount your component in `src/app/page.tsx` with zero edits to your file.\n"
-            "- Preserve required `data-testid` hooks relevant to your module (e.g., `tool-trace-card` inside Receipts Drawer, accessible `aria-*` attributes, Light & Dark theme parity via CSS variables).\n"
-            f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='module_ready'.\n"
-        )
-    else:  # integration
-        kind_instructions = (
-            f"{UI_CRAFT_CONTRACT}"
-            "- Wire all completed Wave 1 standalone modules (Receipts Drawer, Handshake Stage, Voice/Constraint panels, etc.) cleanly into `src/app/page.tsx` and complete every remaining interactive workflow:\n"
-            "  1. 1-click Persona Switcher covering ALL personas in src/lib/fixtures.ts + functional Real-Constraint Mode toggle (visibly adapting layout density, payload, tone, or language).\n"
-            "  2. End-to-end cross-ministry completion cascade + HITL single-consent confirmation + stamped receipt.\n"
-            "  3. Proactive Life-Event Trigger card ready for 1-tap citizen consent.\n"
-            "  4. Citizen-Agent <-> Gov-Agent Protocol Handshake split-stage view (scoped consent, limits, instant Revoke, verifiable receipt).\n"
-            "  5. Collapsible 3-tab Show Your Receipts & Path-to-Real Drawer (`data-testid='audit-drawer-toggle'`, `data-testid='receipts-drawer-toggle'`, `data-testid='tool-trace-card'`).\n"
-            "- Ensure Replay mode and Live SSE `/api/agent` mode both flow through the exact same UI state cleanly, and Reset Demo (`Alt+R` + `data-testid='demo-reset-btn'`) restores Scenario #1 cleanly.\n"
-            f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='integration_ready'.\n"
-        )
+    adk_contract_line = (
+        "- Slice 2 (alberta-direct/, port 8080): ADK 2.x google.adk.workflow.Workflow (START -> workflow_planner -> ministry_executor) "
+        "with BuiltInPlanner(include_thoughts=True), AgentTool-isolated google_search researcher, lazy OpenAPIToolset reading "
+        "http://127.0.0.1:8000/openapi.json (ZERO hardcoded ministry wrappers), before_tool_callback native HITL request_confirmation "
+        "on mutating prefixes (update_, submit_, register_, apply_, disburse_), and after_tool_callback syncing "
+        "{'audit_receipts': [receipt]} to /workflow-state.\n"
+        if include_adk
+        else ""
+    )
+    open_data_line = (
+        "1 live public Alberta Open Data proxy (GET /open-data/live), and "
+        if include_open_data
+        else "(no external live Open Data proxy required on Pass 1), and "
+    )
+    research_block = (
+        f"Optional public-data citations from Phase 0:\n{precomputed_research}\n\n"
+        if precomputed_research
+        else "Public-data citations: use well-known official alberta.ca / canada.ca program URLs matching the use case.\n\n"
+    )
+    port_map_desc = "(:8000, :8080, :3000, stdio MCP)" if include_adk else "(:8000, :3000, stdio MCP)"
 
-    return (
-        f"[vibe-role: slice-{s_idx}-{s_kind}]\n"
-        f"Execute Wave {w_num} / Slice {s_idx} of {active_slice_schedule['total_slices']}: '{slice_def['title']}' ({sid}, kind={s_kind}) "
-        f"for '{app_name}' (archetype={ux_archetype}, theme={theme_pack}, verified model={active_model_id}) in {workspace_dir}.\n\n"
-        f"SLICE GOAL:\n{slice_def['goal']}\n\n"
-        f"ACCEPTANCE CHECKS:\n{checks_block}\n\n"
-        "STRICT OWNERSHIP BOUNDARY:\n"
-        f"- You OWN and may write ONLY these paths: {owned_csv}\n"
-        f"{sibling_guard}"
-        "- Do NOT edit src/lib/schemas.ts, src/lib/fixtures.ts, postcss.config.mjs, package.json, or docs/.\n"
-        "- Do NOT run git add or git commit (committed deterministically in Python at each wave barrier).\n\n"
-        f"{prior_context}"
-        f"{feedback_block}"
-        f"Step 1 - Read locked contracts first: docs/SPEC.md, docs/DESIGN.md, docs/SLICES.md, src/lib/schemas.ts, src/lib/fixtures.ts, and {ui_skill_path}\n\n"
-        f"Step 2 - Implement '{slice_def['title']}':\n"
-        f"{kind_instructions}\n"
-        f"{build_step}\n"
+    spec_prompt = (
+        "[vibe-role: architect-spec-writer]\n"
+        f"Execute Phase 1 Lean Contract Lock for '{app_name}' in {workspace_dir}.\n"
+        f"Use case / Personas: {app_idea}\n"
+        f"Verified Gemini Model: {active_model_id} (never hardcode in committed code; read os.getenv('MODEL_ID'))\n"
+        f"Locked scoping decisions:\n{decisions_json}\n\n"
+        f"Reference Skills & Official GoA DESIGN.md: {ui_skill_path}, {ui_design_md_path}, {adk_skill_path}, {mcp_skill_path}\n"
+        f"- Preferred Alberta Theme Pack: '{requested_theme_pack}'\n"
+        f"- Preferred UX Archetype: '{requested_ux_archetype}'\n\n"
+        f"{research_block}"
+        "FIXED 4-SLICE ARCHITECTURE ('One Brain, Two Surfaces, Explicit Demo + Live Modes'):\n"
+        "- Slice 1 (backend/, port 8000): Shared FastAPI server holding in-memory CITIZEN_STATE, GET /api/health (reporting live_ready + adk_reachable), "
+        "GET/POST /workflow-state, POST /workflow/run (invoking live ADK :8080 and surfacing clear error status rather than silently faking agent success), "
+        "POST /webhook/proactive-trigger, POST /consent/approve invoking actual idempotent ministry handlers directly, POST /conflicts/resolve, POST /reset, "
+        f"{open_data_line}"
+        "3-5 mocked transactional ministry endpoints guarded by API-side _verify_consent_grant (HTTP 403) with rich OpenAPI docstrings at /openapi.json.\n"
+        f"{adk_contract_line}"
+        "- Slice 3 (frontend/, port 3000): Official GoA Citizen Web Portal (`alberta-direct` theme pack + scoped `.goa-*` components + bundled `/goa-brand/alberta-shield.svg` & `/goa-brand/alberta-wordmark.svg`) "
+        "with an EXPLICIT `Demo | Live` header switch (`mode-fixture-button`, `mode-live-button`): Demo Mode runs 100% self-contained from docs/STATE_CONTRACT.json example data; "
+        "Live Mode connects directly to :8000 and :8080 with clear status/error visibility (ZERO silent fake fallback). "
+        "Full Pass-1 workspace: Simple Launch (`Home`) -> `40/60` Split (`Active Case`), Verified Account + Acting-For Delegate toggle, amber Proactive Next Step card, "
+        "multilingual EN/FR + Web Speech API voice, multipart FormData upload, collapsible AI Thinking strip, 4-state workflow cards, HITL Masked-PII Consent Gate above y=700px, "
+        "3-tab Receipts/QR Handoff Pass/MCP proof, Policy & Data Minimization Audit drawer, My Data & Conflicts radio resolver, official `.ab-footer`, 0px mobile overflow at 390px, and Alt+R Reset Demo.\n"
+        "- Slice 4 (alberta-gov-plugin/, stdio MCP + ui://alberta-workflow/flow): Deliverable SEP-1865 AGY MCP App plugin with official Alberta Shield logo (`assets/logo.svg`), "
+        "scenario-agnostic outer tools (run_citizen_workflow, approve_pending_action, show_workflow_status), MIME text/html;profile=mcp-app, "
+        "single-file HTML bundle via @modelcontextprotocol/ext-apps + vite-plugin-singlefile using app.callServerTool().\n\n"
+        "Create ONLY these 2 contract files (zero em-dashes, do NOT write docs/DESIGN.md, docs/SLICES.md, or app code yet; docs/FEEDBACK.md already exists):\n"
+        f"1. docs/SPEC.md (STRICTLY <= 90 lines): Port map {port_map_desc}, locked personas & constraints, exact 3-5 mocked ministry FastAPI routes "
+        "(with _verify_consent_grant HTTP 403 guard), POST /conflicts/resolve, POST /workflow/run live ADK behavior, "
+        + ("optional GET /open-data/live proxy, " if include_open_data else "")
+        + ("ADK 2.x Workflow & OpenAPIToolset contract, " if include_adk else "")
+        + "scenario-agnostic MCP tool list, official GoA theme & `alberta_direct_workspace` layout summary (1280x720 projector legibility, html 16px / body >= 15px, zero sub-12px badges, zero internal L3/L4/L5 labels), "
+        "explicit Demo Mode vs Live Mode rules, Real vs. Mocked ledger boundary, and <= 12 core data-testid hooks (nav-home, nav-active-case, nav-conflicts, proactive-launch-cta, proactive-trigger-btn, consent-approve-btn, receipts-drawer-toggle, audit-drawer-toggle, tool-trace-card, demo-reset-btn, mode-live-button, mode-fixture-button).\n"
+        "2. docs/STATE_CONTRACT.json: Complete valid JSON matching the shared GET /workflow-state & ui://alberta-workflow/flow contract AND serving as the rich self-contained Demo Mode scenario payload "
+        "(session_id, persona, acting_as, personas[], proactive_next_step, metrics, thoughts[], steps[] with id/agency/jurisdiction/action/mode/status/boundary_reason/policy_citation/receipt_id, "
+        "pending_consent with required/tool_name/masked_pii, conflicts[] with id/field_label/options/affected_services/resolved, data_minimization with shared[]/withheld[], "
+        "qr_express_pass with enabled/pass_code/registry_checklist, audit_receipts[], open_data_snapshot, honest_boundaries[], real_vs_mocked[], path_to_real).\n\n"
+        "Verify docs/STATE_CONTRACT.json parses as valid JSON: python3 -m json.tool docs/STATE_CONTRACT.json\n"
+        "Do NOT run git commit (committed deterministically in Python right after you finish).\n"
         f"{SHARED_HYGIENE}"
     )
 
+    spec_res = await agent(
+        spec_prompt,
+        schema=CONTRACT_LOCK_SCHEMA,
+        role="Architect & Contract Writer",
+        type_name="self",
+        model="inherit",
+    )
 
+    theme_pack = str(spec_res.get("theme_pack") or requested_theme_pack).strip().lower()
+    if theme_pack not in VALID_THEME_PACKS:
+        theme_pack = requested_theme_pack
+
+    ux_archetype = str(spec_res.get("ux_archetype") or requested_ux_archetype).strip().lower()
+    if ux_archetype not in VALID_UX_ARCHETYPES:
+        ux_archetype = requested_ux_archetype
+
+    p1_commit_sha, _ = commit_paths_in_python(
+        [".gitignore", ".env.example", "docs", "frontend/src/styles", "frontend/public/goa-brand"],
+        "docs: lock lean contract and shared state schema",
+    )
+
+    save_plan_checkpoint(
+        {
+            "architecture_track": "polyglot_adk_mcp",
+            "include_adk": include_adk,
+            "include_open_data": include_open_data,
+            "generate_demo_script": generate_demo_script,
+            "theme_pack": theme_pack,
+            "ux_archetype": ux_archetype,
+            "active_model_id": active_model_id,
+            "active_slice_schedule": active_slice_schedule,
+            "wave_topology_summary": wave_topology_summary,
+            "preseed_info": preseed_info,
+            "p1_commit_sha": p1_commit_sha,
+        }
+    )
+
+    set_stage_worker(
+        "architect-spec-writer",
+        stage="plan",
+        status="done",
+        activity="Contract locked (SPEC.md & STATE_CONTRACT)",
+        role="subagent",
+        display_name="agent-architect",
+    )
+
+    p1_secs = time.monotonic() - p1_start
+    phase_timings.append(("🔍 1. Lean Contract Lock", p1_started_at, now_clock(), p1_secs))
+    tlog(
+        f"Phase 1 complete in {format_duration(p1_secs)} "
+        f"(include_adk={include_adk}, include_open_data={include_open_data}, theme={theme_pack}, "
+        f"spec={spec_res['spec_line_count']} lines, state_json_valid={spec_res['state_json_valid']}, commit={p1_commit_sha})",
+        "ok",
+    )
+
+    if plan_review_gate:
+        phase("✋ HITL Plan Review Gate (Ready for Human Approval)")
+        write_stage_meta(
+            "plan",
+            slice_schedule=active_slice_schedule,
+            slice_status_by_id=active_slice_status,
+            current_wave=0,
+            stages_override={"ideate": "done", "plan": "done"},
+            gate="plan_review_gate",
+        )
+        plan_gate_md = (
+            f"## ✋ HITL Plan Review Gate: {app_name}\n\n"
+            f"- **Stack**: `polyglot_adk_mcp` | **Include ADK**: `{include_adk}` | **Open Data Proxy**: `{include_open_data}`\n"
+            f"- **Model**: `{active_model_id}` | **Theme**: `{theme_pack}` (`{ux_archetype}`)\n"
+            f"- **Fixed Wave 1 Topology**: `{active_slice_schedule['total_slices']}` parallel slices (`{wave_topology_summary}`)\n"
+            "- **Locked Contract Files to Review / Edit**:\n"
+            "  - `docs/SPEC.md`\n"
+            "  - `docs/STATE_CONTRACT.json`\n\n"
+            "**Next Step**: Present `plan_review.md` (`RequestFeedback: true`) to the user. Once approved (or after applying edits to `docs/*`), resume Phase 2 by re-running `vibe_sprint_workflow.py` with `\"resume_from\": \"build\"`.\n"
+        )
+        paused_result = {
+            "status": "paused_at_plan_review_gate",
+            "app_name": app_name,
+            "architecture_track": "polyglot_adk_mcp",
+            "include_adk": include_adk,
+            "include_open_data": include_open_data,
+            "model_id": active_model_id,
+            "theme_pack": theme_pack,
+            "ux_archetype": ux_archetype,
+            "total_slices": active_slice_schedule["total_slices"],
+            "wave_topology": wave_topology_summary,
+            "checkpoint_file": str(checkpoint_file),
+            "next_resume_from": "build",
+            "elapsed_secs": round(time.monotonic() - sprint_start, 1),
+        }
+        log(plan_gate_md)
+        print(plan_gate_md)
+
+# ===========================================================================
+# Phase 2: Fixed 4-Way Parallel Build + Progressive Boot + 3s DOM Check
+# ===========================================================================
 build_runtime = {
     "preview_booted": False,
     "preview_ok": False,
     "preview_url": "http://127.0.0.1:3000",
+    "backend_ok": False,
+    "backend_url": "http://127.0.0.1:8000",
+    "adk_ok": not include_adk,
+    "adk_url": "http://127.0.0.1:8080",
+    "mcp_ok": False,
+    "mcp_report": {},
+    "mcp_verdict": "⚠️ NOT RUN",
     "health_ok": False,
     "health_payload": {},
     "css_ok": False,
     "css_info": {},
     "css_assert_verdict": "⚠️ NOT RUN",
+    "dom_check_verdict": "⏭️ NOT RUN",
 }
 all_slice_results = []
-prior_slice_summaries = []
 live_smoke_status = "unknown"
 p2_commit_sha = "uncommitted"
 
-for wave_def in active_slice_schedule["waves"]:
-    w_num = wave_def["wave"]
-    w_slices = wave_def["slices"]
-    w_exec = wave_def["execution"]
-    w_start = time.monotonic()
-    open_feedback_wave = read_active_feedback()
-
-    for s in w_slices:
-        active_slice_status[s["id"]] = "working"
-    write_stage_meta(
-        "build",
-        preview_status="running" if build_runtime["preview_ok"] else "starting",
-        preview_url=build_runtime["preview_url"],
-        slice_schedule=active_slice_schedule,
-        slice_status_by_id=active_slice_status,
-        current_wave=w_num,
+if paused_result is not None:
+    pass
+elif resume_from == "polish":
+    st_ok, st_info = manage_live_preview("status", service="all")
+    build_runtime["preview_booted"] = st_ok
+    build_runtime["preview_ok"] = bool(st_info.get("frontend_alive")) or st_ok
+    build_runtime["preview_url"] = st_info.get("frontend_url") or build_runtime["preview_url"]
+    build_runtime["backend_ok"] = bool(st_info.get("backend_alive"))
+    build_runtime["backend_url"] = st_info.get("backend_url") or build_runtime["backend_url"]
+    build_runtime["adk_ok"] = bool(st_info.get("adk_alive")) if include_adk else True
+    build_runtime["adk_url"] = st_info.get("adk_url") or build_runtime["adk_url"]
+    if build_runtime["backend_ok"]:
+        h_ok_p, h_pay_p = fetch_local_health(build_runtime["backend_url"])
+        build_runtime["health_ok"] = h_ok_p
+        build_runtime["health_payload"] = h_pay_p
+    css_ok_p, css_info_p = assert_polyglot_frontend_css()
+    build_runtime["css_ok"] = css_ok_p
+    build_runtime["css_info"] = css_info_p
+    build_runtime["css_assert_verdict"] = (
+        f"✅ PASS (`{css_info_p.get('sample_file', 'frontend/dist')}`)"
+        if css_ok_p
+        else f"⚠️ WARN ({css_info_p.get('reason', 'check frontend CSS')})"
     )
-    wave_launch_label = ", ".join(f"{s['id']} ({s['title']})" for s in w_slices)
+    mcp_ok_p, mcp_rep_p = run_mcp_plugin_verification(build_runtime["backend_url"])
+    build_runtime["mcp_ok"] = mcp_ok_p
+    build_runtime["mcp_report"] = mcp_rep_p
+    build_runtime["mcp_verdict"] = (
+        f"✅ PASS (tools={mcp_rep_p.get('tools', [])})"
+        if mcp_ok_p
+        else f"⚠️ WARN ({'; '.join(mcp_rep_p.get('errors', [])[:2])})"
+    )
     tlog(
-        f"Wave {w_num}/{active_slice_schedule['total_waves']} ({w_exec.upper()}): launching {wave_launch_label}",
+        f"Skipped Phase 2 (resume_from='polish'); live status: web={build_runtime['preview_url']}, "
+        f"api={build_runtime['backend_url']}, adk={build_runtime['adk_url'] if include_adk else 'SKIPPED'}",
+        "info",
+    )
+else:
+    phase(f"⚡ 2. Parallel Build ({active_slice_schedule['total_slices']} Slices / Progressive Boot)")
+    p2_start = time.monotonic()
+    p2_started_at = now_clock()
+    tlog(
+        f"Starting Phase 2 Parallel Build for '{app_name}': {wave_topology_summary}",
         "start",
     )
 
-    wave_early_preview = {"booted_here": False, "finished_at": 0.0, "css_ok": False, "dom_checked": False}
-    wave_finish_times = {}
+    fe_install_note = (
+        "- frontend/node_modules (React 19, Vite, Tailwind v4, lucide-react, mermaid, @abgov/design-tokens) is ALREADY pre-seeded! Do NOT run npm install unless a required package is truly missing.\n"
+        if preseed_info.get("seeded_node_modules")
+        else "- Install frontend deps with: npm --prefix frontend install --prefer-offline --no-audit --no-fund\n"
+    )
+    mcp_ui_install_note = (
+        "- alberta-gov-plugin/ui/node_modules (@modelcontextprotocol/ext-apps, vite, vite-plugin-singlefile) is ALREADY pre-seeded! Do NOT run npm install unless missing.\n"
+        if preseed_info.get("seeded_mcp_ui_node_modules")
+        else "- Install MCP UI deps with: npm --prefix alberta-gov-plugin/ui install --prefer-offline --no-audit --no-fund\n"
+    )
 
-    async def run_slice_worker(slice_def):
+    UI_CRAFT_CONTRACT = (
+        f"{fe_install_note}"
+        f"- Put `@import \"tailwindcss\";` followed immediately by `@import \"./styles/themes/{theme_pack}.css\";` in `frontend/src/index.css` so Tailwind v4 `@theme inline` tokens (`bg-alberta-navy`, `bg-emerald-tint`, `bg-amber-tint`, `border-warm-amber`, `bg-sky-tint`, `bg-indigo-ai-tint`, etc.) AND scoped official `.goa-*` components (`.goa-callout`, `.goa-button`, `.goa-table`, `.ab-skiplinks`, `.ab-footer`) compile cleanly together! ENFORCE `html {{ font-size: 16px; }}` with `body {{ font-size: 15px; }}`!\n"
+        "- OFFICIAL GOA BRANDING: Official Alberta SVG assets are ALREADY pre-seeded in `frontend/public/goa-brand/`: render BOTH `/goa-brand/alberta-shield.svg` and `/goa-brand/alberta-wordmark.svg` (switching to `/goa-brand/alberta-wordmark-dark.svg` in dark mode) alongside the service title in the top bar, plus the wordmark in `.ab-footer`, paired with the slim `Alpha` prototype strip.\n"
+        "- STRICTLY DISALLOW sub-12px classes (`text-[11px]`, `text-[10px]`, `text-[9px]`) anywhere in JSX/CSS; smallest allowed badge/label class is `text-xs` / `text-label-sm` (12px at 16px root).\n"
+        "- AUTHENTIC CITIZEN-FACING COPY: Do NOT display internal rubric labels like 'L3 -> L4 -> L5', 'Level 3/4/5', or 'Ambition Ladder' badges/pills anywhere in the UI.\n"
+        "- Projector legibility: body >= 15px, large tabular-nums KPIs (28-36px), primary CTAs >= 44px, ZERO raw emoji icons in chrome, ZERO nested Cardocalypse boxes, GoA sentence-case headings.\n"
+    )
+
+    def build_slice_prompt(slice_def, wave_def, open_feedback_text):
+        """Build a tailored, ownership-safe prompt for one parallel slice worker."""
         sid = slice_def["id"]
         s_idx = slice_def["index"]
-        prompt_text = build_slice_prompt(slice_def, wave_def, open_feedback_wave, prior_slice_summaries)
-        res = await run_timed_agent(
-            prompt_text,
-            schema=SLICE_WORKER_SCHEMA,
-            role=f"W{w_num} S{s_idx}: {slice_def['title']}",
-            type_name="self",
-            workspace="inherit",
-            model="inherit",
+        s_kind = slice_def["kind"]
+        w_num = wave_def["wave"]
+        owned_csv = ", ".join(slice_def["owned_paths"])
+        sibling_paths = []
+        for peer in wave_def["slices"]:
+            if peer["id"] != sid:
+                sibling_paths.extend(peer["owned_paths"])
+        sibling_guard = (
+            f"- Sibling slices are running IN PARALLEL in Wave {w_num}; NEVER create, edit, or import from their owned paths: {', '.join(sibling_paths)}.\n"
+            if sibling_paths
+            else ""
         )
-        wave_finish_times[sid] = time.monotonic()
-        tlog(
-            f"Wave {w_num} Slice {s_idx} ({sid}: {slice_def['title']}) complete in "
-            f"{format_duration(res.get('_elapsed_secs', 0.0))} "
-            f"(tests_passed={res['tests_passed']}, live_smoke={res['live_smoke']}): {res['summary']}",
-            "ok" if res["tests_passed"] else "warn",
+        feedback_block = (
+            f"Active testing feedback from docs/FEEDBACK.md (address relevant items in your owned files):\n{open_feedback_text}\n\n"
+            if open_feedback_text
+            else ""
         )
-        active_slice_status[sid] = "done"
+        checks_block = "\n".join(f"  - {c}" for c in slice_def["acceptance_checks"])
 
-        # Fast-path early preview boot: when Wave 1's designated inline builder finishes first
-        # during a parallel wave, start :3000 immediately while sibling slices keep coding!
-        if (
-            slice_def["allow_inline_build"]
-            and len(w_slices) > 1
-            and (Path(workspace_dir) / ".next" / "BUILD_ID").is_file()
-        ):
-            ep_css_ok, ep_css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
-            wave_early_preview["css_ok"] = ep_css_ok
-            build_runtime["css_ok"] = ep_css_ok
-            build_runtime["css_info"] = ep_css_info
-            tlog(
-                f"Slice {s_idx} early 2s Tailwind v4 CSS check: {'PASS' if ep_css_ok else 'WARN'} "
-                f"({ep_css_info.get('sample_file', 'n/a')}, grid_cols={ep_css_info.get('has_grid_cols')})",
-                "ok" if ep_css_ok else "warn",
+        if s_kind == "fastapi_state":
+            contracts_ref = "docs/SPEC.md and docs/STATE_CONTRACT.json"
+            open_data_item = (
+                "  6. **1 Live Public Alberta Open Data Proxy** (`GET /open-data/live` fetching from `open.alberta.ca`, `data.edmonton.ca`, `data.calgary.ca`, or `511.alberta.ca` with 4s timeout + clean cached fallback).\n"
+                if include_open_data
+                else "  6. *(Optional Open Data skipped on Pass 1)*: keep `open_data_snapshot` populated from `persona_seed.json`.\n"
             )
-            ep_ok, ep_info = manage_live_preview("reload" if build_runtime["preview_booted"] else "start")
-            ep_url = ep_info.get("frontend_url") or build_runtime["preview_url"]
-            build_runtime["preview_booted"] = build_runtime["preview_booted"] or ep_ok
-            build_runtime["preview_ok"] = ep_ok
-            build_runtime["preview_url"] = ep_url
-            wave_early_preview["booted_here"] = ep_ok
-            wave_early_preview["finished_at"] = wave_finish_times[sid]
-            write_stage_meta(
-                "build",
-                preview_status="running" if ep_ok else "degraded",
-                preview_url=ep_url,
-                slice_schedule=active_slice_schedule,
-                slice_status_by_id=active_slice_status,
-                current_wave=w_num,
+            adk_run_rule = (
+                "  5. `POST /workflow/run` -> accepts `{ goal, persona_id, image_note?, allow_mock_fallback?: false }` (plus multipart `FormData` document upload route `POST /workflow/upload` for real `File` bytes). "
+                "Calls the live ADK 2.x agent on `os.getenv('ADK_URL', 'http://127.0.0.1:8080')` and returns updated `CITIZEN_STATE` with `execution_mode: 'live_adk'`. "
+                "If ADK `:8080` is unreachable or returns an error (and `allow_mock_fallback` is not explicitly true), return HTTP 503 JSON `{ error, execution_mode: 'adk_error', adk_url, detail }` so Live Mode NEVER silently pretends the agent ran!\n"
+                if include_adk
+                else "  5. `POST /workflow/run` -> accepts `{ goal, persona_id, image_note? }` (plus multipart `FormData` upload route `POST /workflow/upload`) to execute the workflow against the mocked ministry handlers and return updated `CITIZEN_STATE` with `execution_mode: 'live_backend'`.\n"
             )
-            if ep_ok:
-                tlog(
-                    f"EARLY LIVE PREVIEW READY ({ep_url}) after {sid} while sibling Wave {w_num} slices finish! "
-                    "Test now and append any tweaks to docs/FEEDBACK.md",
-                    "metric",
-                )
-                run_fast_dom_sanity_check(ep_url, source_label=f"dom-audit {sid}")
-                wave_early_preview["dom_checked"] = True
-        else:
-            write_stage_meta(
-                "build",
-                preview_status="running" if build_runtime["preview_ok"] else "starting",
-                preview_url=build_runtime["preview_url"],
-                slice_schedule=active_slice_schedule,
-                slice_status_by_id=active_slice_status,
-                current_wave=w_num,
+            kind_instructions = (
+                "You own Slice 1 (`backend/`, port 8000): the Single Shared FastAPI Backend & Mock Ministry API Hub.\n"
+                "- Create `backend/persona_seed.json` (seeding personas, citations, and initial state from `docs/STATE_CONTRACT.json`) and `backend/server.py` (FastAPI `app`).\n"
+                "- Implement ALL required endpoints on `app`:\n"
+                "  1. `GET /api/health` -> HTTP 200 JSON `{ status: 'ok', live_ready: true, adk_reachable: <quick 1.5s probe to ADK_URL or false>, agent_status: 'ready'|'adk_unreachable', provider, model_id }` (never `/healthz`).\n"
+                "  2. `GET /workflow-state` -> returns live shared `CITIZEN_STATE` matching `docs/STATE_CONTRACT.json`. Also support `POST /workflow-state` (merging `{'audit_receipts': [receipt]}` and state sync from ADK), `POST /conflicts/resolve` (`{ conflict_id, selected_value }`), and `POST /reset` (restores Scenario #1 cleanly for `Alt+R`).\n"
+                "  3. `POST /webhook/proactive-trigger` -> simulates an upstream proactive life event updating `CITIZEN_STATE` with pending consent & citations.\n"
+                "  4. `POST /consent/approve` -> approves or revokes `pending_consent` (masked PII), issues an approved `consent_grant_id`, invokes the actual idempotent `/ministries/*` handlers directly (do NOT only mutate status flags in memory!), marks matching `steps[]` completed with confirmation `receipt_id`, appends to `audit_receipts`, and returns updated `CITIZEN_STATE`.\n"
+                f"{adk_run_rule}"
+                f"{open_data_item}"
+                "  7. **3-5 Mocked Transactional Ministry Endpoints** (per `docs/SPEC.md`) with **rich, explicit FastAPI docstrings, Pydantic models, and descriptive operation IDs** (`update_*`, `submit_*`, `register_*`, `apply_*`, `verify_*`) so ADK's `OpenAPIToolset` auto-discovers them from `GET /openapi.json`. **SECURITY GUARD**: Every `/ministries/*` write route MUST enforce an API-side `_verify_consent_grant(consent_grant_id)` guard returning `HTTP 403` when `consent_grant_id` is missing or unapproved.\n"
+                "- Configure explicit FastAPI CORS allowing `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:8080`, `http://127.0.0.1:8080`, `http://localhost:5173`, `http://127.0.0.1:5173`.\n"
+                f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='fastapi_ready'.\n"
             )
-        return res
+            build_step = (
+                "Step 3 - Verify Python syntax & FastAPI OpenAPI schema (single prefix-safe commands; do NOT leave uvicorn running - Python boots :8000 right after you finish):\n"
+                "- python3 -m py_compile backend/server.py\n"
+                "- Run a quick Python import/TestClient check verifying `GET /api/health`, `GET /workflow-state`, `GET /openapi.json` return HTTP 200, and a `/ministries/*` write without `consent_grant_id` returns HTTP 403.\n"
+            )
+        elif s_kind == "adk_agent":
+            contracts_ref = f"docs/SPEC.md, docs/STATE_CONTRACT.json, and {adk_skill_path}"
+            kind_instructions = (
+                "You own Slice 2 (`alberta-direct/`, port 8080): the Scenario-Agnostic ADK 2.x Graph Workflow.\n"
+                "- STRICT WAVE 1 SPEED RULE: Focus ONLY on: scaffold -> implement `Workflow` (`OpenAPIToolset` + HITL `before_tool_callback` + `after_tool_callback`) -> `py_compile` -> `smoke_test_adk_agent.py --soft-quota`. Do NOT write exhaustive pytest suites or run `agents-cli eval run` during Wave 1 (evals belong in optional `/vibe-e2e`).\n"
+                "- Scaffold `alberta-direct/` using `CI=1 HOME=/tmp/vibe-acli-home agents-cli create alberta-direct --agent adk --deployment-target cloud_run --prototype --yes --skip-checks --output-dir .` (or write `alberta-direct/pyproject.toml` + `alberta-direct/app/agent.py` cleanly if `agents-cli` is unavailable). **ADC RULE**: Only override `HOME=/tmp/vibe-acli-home` for `agents-cli create`; preserve real `$HOME` and `GOOGLE_APPLICATION_CREDENTIALS` for all other commands so Vertex ADC does not fail with `DefaultCredentialsError`.\n"
+                "- Build `alberta-direct/app/agent.py` strictly following the ADK 2.x pattern:\n"
+                "  1. Outer graph: `google.adk.workflow.Workflow` (`START -> workflow_planner -> ministry_executor`) - avoid deprecated `SequentialAgent`/`ParallelAgent`.\n"
+                "  2. Node 1 (`workflow_planner`, `LlmAgent`): reads `os.getenv('MODEL_ID')`, attaches `BuiltInPlanner(thinking_config=types.ThinkingConfig(include_thoughts=True))`, calls `alberta_policy_researcher` wrapped inside **`AgentTool`** (isolating `google_search` targeting `site:alberta.ca` and `site:canada.ca` to avoid `400 INVALID_ARGUMENT` multi-tool conflicts), and emits typed `output_schema=WorkflowPlan` with `output_key='workflow_plan'` classifying steps as `auto_api`, `requires_consent`, or `in_person_qr`.\n"
+                "  3. Node 2 (`ministry_executor`, `LlmAgent`): reads `{workflow_plan?}`, dynamically discovers endpoints via **`OpenAPIToolset`** pointed at `os.getenv('BACKEND_URL', 'http://127.0.0.1:8000') + '/openapi.json'` (ZERO hardcoded ministry wrappers! Initialize lazily or gracefully tolerate offline `:8000` during parallel build), attaches `before_tool_callback` calling `tool_context.request_confirmation` on mutating prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`) with masked PII, and attaches `after_tool_callback` appending receipts to `tool_context.state['audit_receipts']` and POSTing to `http://127.0.0.1:8000/workflow-state` using the exact JSON envelope `{\"audit_receipts\": [receipt]}` where `receipt` MUST include a valid `policy_citation` URL (`https://...`), `execution_mode` (`'live'` or `'fixture'`), and `initiated_by` (non-fatal if `:8000` is still booting).\n"
+                "  4. Export `root_agent`, `ministry_executor` (an `LlmAgent` suitable for `to_mcp_server()`, NOT `Workflow`), and `SMOKE_PROMPT`.\n"
+                "- Guard GCP clients in `alberta-direct/app/fast_api_app.py` (try/except around `google.auth.default()` / Cloud Logging) and add `:3000` & `:8080` to `ALLOWED_ORIGINS`.\n"
+                f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='adk_ready'.\n"
+            )
+            build_step = (
+                "Step 3 - Verify Python syntax & fast ADK agent smoke check ONLY (single prefix-safe commands; do NOT run pytest suites, do NOT run `agents-cli eval run`, and do NOT start a server on :8000 or :8080 - Python boots `adk web --port 8080` right after you finish):\n"
+                "- python3 -m py_compile alberta-direct/app/agent.py\n"
+                f"- python3 {smoke_adk_script} --backend-dir alberta-direct --soft-quota\n"
+            )
+        elif s_kind == "citizen_portal":
+            contracts_ref = f"docs/SPEC.md, docs/STATE_CONTRACT.json, {ui_skill_path}, and {ui_design_md_path}"
+            kind_instructions = (
+                "You own Slice 3 (`frontend/`, port 3000): the Official Government of Alberta Citizen Web Portal (`alberta_direct_workspace`).\n"
+                f"{UI_CRAFT_CONTRACT}"
+                "- Build a Vite + React 19 + TypeScript + Tailwind CSS v4 app in `frontend/` (with inline Alberta Provincial Shield data-URI SVG favicon in `frontend/index.html` so `/favicon.ico` never 404s).\n"
+                "- EXPLICIT DEMO MODE vs LIVE MODE CONTRACT (CRITICAL):\n"
+                "  - Render a clear segmented header toggle labeled **`Demo`** (`data-testid='mode-fixture-button'`) and **`Live`** (`data-testid='mode-live-button'`).\n"
+                "  - **Demo Mode (`appMode === 'fixture'`)**: 100% self-contained interactive walkthrough driven by rich example scenario state imported/seeded from `docs/STATE_CONTRACT.json` (zero backend or agent dependency). Every action (Review & Start, multimodal submit, HITL Approve/Revoke, conflict resolution, Save Receipt, Reset Demo) updates local Demo state cleanly so UX flows work instantaneously.\n"
+                "  - **Live Mode (`appMode === 'live'`)**: Directly connected to FastAPI (`http://127.0.0.1:8000`) and ADK 2.x (`:8080`). Polls `GET /api/health` and `GET /workflow-state` (with inline **'Sync now'** button when paused) and sends real actions to `POST /workflow/run`, `POST /webhook/proactive-trigger`, `POST /consent/approve`, `POST /conflicts/resolve`, `POST /workflow/upload`, and `POST /reset`. Display live status pills (`Backend :8000`, `Agent :8080`) and if either service is unreachable or returns an error (e.g. HTTP 503 `adk_error`), display a clear, actionable error banner with Retry + Switch to Demo buttons - NEVER silently fake Live responses using Demo fixture data!\n"
+                "- FULL PASS-1 FEATURE CHECKLIST (mandatory on Pass 1):\n"
+                "  - **Responsive Official Topbar (0px Mobile Overflow at 390x844)**: Include `.ab-skiplinks`, slim `.goa-service-strip` (`Alpha` prototype disclaimer), and sticky `<header>` (`flex-wrap lg:flex-nowrap h-auto lg:h-topbar-h py-2 lg:py-0 gap-2`) with BOTH official `/goa-brand/alberta-shield.svg` + `/goa-brand/alberta-wordmark.svg` (dark variant in dark mode), 3-view nav (`Home` `nav-home` | `Active Case` `nav-active-case` | `My Data & Conflicts` `nav-conflicts` with live conflict badge), `EN|FR` pill, `Voice Mode` switch, `Call 310-0000` link, explicit **`Demo | Live`** toggle (`mode-fixture-button`, `mode-live-button`), Receipts drawer toggle (`audit-drawer-toggle`), Reset (`demo-reset-btn` + `Alt+R`), and Light/Dark toggle (`theme-toggle`). Add `max-w-full overflow-x-hidden` on the app shell.\n"
+                "  - **Landing = Calm Simple Launch (`Home`) -> Dynamic Action Expansion to `40/60` Split (`Active Case`)**:\n"
+                "    1. **Simple Launch (`Home`)**: Centered `max-w-2xl` view with Verified Account pill + `Acting for: Myself / Delegate` switcher (`acting-for-toggle`), plain-language greeting, **Single Prominent Proactive Next Step card** (`.vibe-card-consent` amber left border) with primary **`Review & Start`** CTA (`data-testid='proactive-launch-cta'` / `proactive-trigger-btn`, visible above `y = 700px` at `1280x720`), clean multimodal input bar (document attach + text + voice mic + `Ask`), and 2 realistic starter chips (`preset-1`, `preset-2`). Clicking `Review & Start`, submitting an action, or selecting `Active Case` smoothly transitions to the **`40/60` Split Execution Board** (`lg:grid-cols-[2fr_3fr]`), with a `Collapse to Simple View` button.\n"
+                "    2. **Active Case (`40/60` Split Execution Board)**: Left `40%` panel holds Verified Citizen Case strip + Continuity pill, collapsible `indigo-ai-tint` **AI Thinking Strip** (`thoughts[]`), Proactive Alert card, Uploaded Document Proof card, plain-language assistant bubble with clickable official source chips, and bottom Multimodal Bar (dashed `FormData` upload dropzone, text input, circular `sky-blue` mic button with `.wave-bar-1..5` Web Speech API voice in/out, audio readback toggle). Right `60%` panel holds: **Card A** (4-step horizontal visual stepper + 2x2 color-coded workflow cards from `steps[]`: `.vibe-step-auto` emerald, `.vibe-step-consent` amber + `.animate-consent-dot`, `.vibe-step-boundary` 2px dashed sky-blue honest legal boundary + inline expandable Step Detail Strip), **Card B** (`.vibe-card-consent` amber `border-l-4` HITL Masked-PII Consent Gate with `consent-approve-btn` + Revoke, visible above `y = 700px` at `1280x720`), and **Card C** (3 compact tabs: `Official Receipts & Sources` `.goa-table` with `Save Receipt` offline `localStorage` persistence, `In-Person Handoff Pass` with SVG QR + Done-vs-Bring checklist, `Connected Assistant (MCP)` with collapsible `<details>` proof).\n"
+                "    3. **Policy, Data Minimization & Audit Drawer (`audit-drawer-toggle` / `receipts-drawer-toggle`)**: Shows Statutory Rule Basis, explicit `.goa-callout` Honest Boundary explanation, side-by-side **Data Minimization** (`Shared Upon Approval` vs. `Withheld by Default`), Official Source Links, chronological receipt log (`tool-trace-card`), plus **Real vs. Mocked Ledger** and **Path to Real Blueprint** tabs.\n"
+                "    4. **My Data & Conflicts (`nav-conflicts`)**: Side-by-side radio conflict resolution cards (`Confirm & Sync Selected`) + Verified Core Profile `<dl>` + `.goa-table` **Services Currently Using Your Data** with live Synced/Conflict status pills.\n"
+                "  - **Official GoA Footer**: Place `.ab-footer` (with `/goa-brand/alberta-wordmark.svg` and Alberta.ca links) below `<main>`.\n"
+                f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='portal_ready'.\n"
+            )
+            build_step = (
+                "Step 3 - Build production bundle in `frontend/` (single prefix-safe command; Python serves `frontend/.vibe-preview-dist` on :3000 right after you finish):\n"
+                "- npm --prefix frontend run build\n"
+            )
+        else:  # mcp_app_plugin
+            contracts_ref = f"docs/SPEC.md, docs/STATE_CONTRACT.json, and {mcp_skill_path}"
+            kind_instructions = (
+                "You own Slice 4 (`alberta-gov-plugin/`, stdio MCP + `ui://alberta-workflow/flow`): the Deliverable SEP-1865 Antigravity MCP App Plugin.\n"
+                f"{mcp_ui_install_note}"
+                "- Follow EVERY SEP-1865 rule in `vibe-mcp-app/SKILL.md`:\n"
+                f"  1. `alberta-gov-plugin/plugin.json`: valid strict manifest (`name: 'alberta-direct'`, `displayName`, `version: '1.0.0'`, `description`, `logo: 'assets/logo.svg'`) and copy the official Alberta Provincial Shield SVG from `{ui_goa_brand_dir}/alberta-shield.svg` into `alberta-gov-plugin/assets/logo.svg` (required for `agy plugin validate --strict`).\n"
+                "  2. `alberta-gov-plugin/mcp_config.json`: stdio MCP server under short key `'gov'` (keeps `mcp_alberta-direct_gov_<tool>` well under AGY's 64-char limit!) using `${PLUGIN_ROOT}` (ZERO absolute workspace paths, ZERO `vibe_browser`), passing `BACKEND_URL=http://127.0.0.1:8000`.\n"
+                "  3. `alberta-gov-plugin/mcp_server.py`: FastMCP / MCP stdio server backed by `BACKEND_URL` exposing **scenario-agnostic** outer tools (NEVER hardcoded ministry names!):\n"
+                "     - `run_citizen_workflow(goal: str = '', persona_id: str = '')` with `meta={'ui': {'resourceUri': 'ui://alberta-workflow/flow'}}`.\n"
+                "     - `approve_pending_action(session_id: str = 'ab-demo-01', approved: bool = True)` calling `POST /consent/approve` with `meta={'ui': {'resourceUri': 'ui://alberta-workflow/flow'}}` (visible to both model and app so HITL approval works inline in chat!).\n"
+                "     - `show_workflow_status(session_id: str = 'ab-demo-01')` calling `GET /workflow-state` with `meta={'ui': {'resourceUri': 'ui://alberta-workflow/flow'}, 'com.google.antigravity/ui': {'entrypoints': [{'type': 'aux_pane', 'title': 'Alberta Direct Flow'}]}}`.\n"
+                "     - Every tool returns BOTH `content` (text summary) AND `structuredContent` (full shared state JSON).\n"
+                "     - Resource `ui://alberta-workflow/flow` MUST use `mime_type='text/html;profile=mcp-app'` and read `ui/dist/index.html` fresh from disk.\n"
+                "  4. `alberta-gov-plugin/ui/`: Vite + `@modelcontextprotocol/ext-apps` + `vite-plugin-singlefile` producing ONE self-contained `ui/dist/index.html` (ZERO external `<script src>` / `<link href>`, ZERO raw `fetch('http://localhost...')` blocked by CSP!). Register `app.ontoolinput`, `app.ontoolresult`, `app.onhostcontextchanged` BEFORE `await app.connect()`. Match the Citizen Portal's official Alberta Direct 4-state palette (`#005072` navy header + inline Alberta Shield, `#d8f7e6`/`#006f4c` emerald completed nodes, `#fff6e5`/`#f9ce2d` amber pulsing HITL nodes, `#e0f1ff`/`2px dashed #006dcc` sky-blue honest boundary nodes). Render dynamic flowchart from `steps[]`, `metrics`, collapsible `thoughts[]`, inline **Approve / Revoke** buttons wired to `app.callServerTool({ name: 'approve_pending_action', ... })`, `qr_express_pass`, `conflicts[]` badge, and `audit_receipts`.\n"
+                f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='mcp_plugin_ready'.\n"
+            )
+            build_step = (
+                "Step 3 - Build single-file `ui/dist/index.html` & verify MCP plugin (single prefix-safe commands):\n"
+                "- npm --prefix alberta-gov-plugin/ui run build\n"
+                "- python3 -m py_compile alberta-gov-plugin/mcp_server.py\n"
+                f"- python3 {verify_mcp_script} --plugin-dir alberta-gov-plugin --backend-url http://127.0.0.1:8000\n"
+            )
 
-    if len(w_slices) > 1:
-        wave_results = await parallel(w_slices, run_slice_worker)
-    else:
-        wave_results = [await run_slice_worker(w_slices[0])]
-
-    all_slice_results.extend(wave_results)
-    for s_def, s_res in zip(w_slices, wave_results):
-        prior_slice_summaries.append(
-            {
-                "slice_id": s_def["id"],
-                "title": s_def["title"],
-                "kind": s_def["kind"],
-                "files_changed": list(s_res.get("files_changed") or []),
-                "summary": str(s_res.get("summary") or ""),
-            }
+        return (
+            f"[vibe-role: slice-{s_idx}-{s_kind}]\n"
+            f"Execute Wave {w_num} / Slice {s_idx} of {active_slice_schedule['total_slices']}: '{slice_def['title']}' ({sid}, kind={s_kind}) "
+            f"for '{app_name}' (archetype={ux_archetype}, theme={theme_pack}, verified model={active_model_id}) in {workspace_dir}.\n\n"
+            f"SLICE GOAL:\n{slice_def['goal']}\n\n"
+            f"ACCEPTANCE CHECKS:\n{checks_block}\n\n"
+            "STRICT OWNERSHIP BOUNDARY:\n"
+            f"- You OWN and may write ONLY these paths: {owned_csv}\n"
+            f"{sibling_guard}"
+            "- Do NOT create or edit ANY repo-root files (.env, .gitignore, docs/*, package.json) - stay strictly inside your owned directory!\n"
+            "- Do NOT run git add or git commit (committed deterministically in Python at the wave barrier).\n\n"
+            f"{feedback_block}"
+            f"Step 1 - Read locked contracts first: {contracts_ref}\n\n"
+            f"Step 2 - Implement '{slice_def['title']}':\n"
+            f"{kind_instructions}\n"
+            f"{build_step}\n"
+            f"{SHARED_HYGIENE}"
         )
-        if s_def["kind"] == "backend_api" and s_res.get("live_smoke"):
-            live_smoke_status = str(s_res["live_smoke"])
 
-    # Wave Barrier: compile if non-builder siblings finished after early preview, verify CSS, commit & reload preview
-    latest_non_builder_ts = max(
-        (wave_finish_times.get(s["id"], 0.0) for s in w_slices if not s["allow_inline_build"]),
-        default=0.0,
-    )
-    needs_wave_build = (
-        not (Path(workspace_dir) / ".next" / "BUILD_ID").is_file()
-        or latest_non_builder_ts >= (wave_early_preview["finished_at"] - 1.0)
-        or not build_runtime["css_ok"]
-        or not wave_def["has_inline_builder"]
-    )
-    if needs_wave_build:
-        tlog(f"Wave {w_num} barrier: running deterministic Next.js production build", "info")
-        ensure_nextjs_postcss_config()
-        w_build_ok, w_build_tail = run_nextjs_build_in_python()
-        if not w_build_ok:
-            tlog(f"Wave {w_num} Next.js build hit compile error; invoking 1-shot Integration Build Fixer", "warn")
-            await agent(
-                (
-                    "[vibe-role: stage-build-fixer]\n"
-                    f"Fix ONLY the Next.js TypeScript/build error below after Wave {w_num} ({', '.join(wave_def['slice_ids'])}) in {workspace_dir}.\n"
-                    "Preserve all locked contracts in src/lib/schemas.ts and completed slice features.\n"
-                    f"Build error tail:\n{w_build_tail}\n\n"
-                    "Run `npx tsc --noEmit` and `npm run build` as single prefix-safe commands until green. Do NOT git commit.\n"
-                    f"{SHARED_HYGIENE}"
-                ),
-                schema=UI_POLISH_SCHEMA,
-                role=f"Wave {w_num} Build Fixer",
+    for wave_def in active_slice_schedule["waves"]:
+        w_num = wave_def["wave"]
+        w_slices = wave_def["slices"]
+        w_start = time.monotonic()
+        open_feedback_wave = read_active_feedback()
+
+        for s in w_slices:
+            active_slice_status[s["id"]] = "working"
+            set_stage_worker(
+                f"slice-{s['index']}-{s['kind']}",
+                stage="build",
+                status="working",
+                activity=f"Building {s['title']}",
+                role="worker",
+                tool_name="write_file",
+            )
+        write_stage_meta(
+            "build",
+            preview_status="running" if build_runtime["preview_ok"] else "starting",
+            preview_url=build_runtime["preview_url"],
+            backend_url=build_runtime["backend_url"],
+            adk_url=build_runtime["adk_url"],
+            mcp_status="pass" if build_runtime["mcp_ok"] else "pending",
+            stages_override={"ideate": "done", "plan": "done", "build": "working"},
+            slice_schedule=active_slice_schedule,
+            slice_status_by_id=active_slice_status,
+            current_wave=w_num,
+        )
+        wave_launch_label = ", ".join(f"{s['id']} ({s['title']})" for s in w_slices)
+        tlog(f"Wave {w_num}: launching {wave_launch_label} in parallel", "start")
+
+        wave_dom_checked = {"done": False}
+
+        async def run_slice_worker(slice_def):
+            sid = slice_def["id"]
+            s_idx = slice_def["index"]
+            s_kind = slice_def["kind"]
+            prompt_text = build_slice_prompt(slice_def, wave_def, open_feedback_wave)
+            res = await run_timed_agent(
+                prompt_text,
+                schema=SLICE_WORKER_SCHEMA,
+                role=f"W{w_num} S{s_idx}: {slice_def['title']}",
                 type_name="self",
                 workspace="inherit",
                 model="inherit",
             )
+            tlog(
+                f"Slice {s_idx} ({sid}: {slice_def['title']}) complete in "
+                f"{format_duration(res.get('_elapsed_secs', 0.0))} "
+                f"(tests_passed={res['tests_passed']}, live_smoke={res['live_smoke']}): {res['summary']}",
+                "ok" if res["tests_passed"] else "warn",
+            )
+            active_slice_status[sid] = "done"
 
-    css_ok, css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
-    build_runtime["css_ok"] = css_ok
-    build_runtime["css_info"] = css_info
-    css_assert_verdict = (
-        f"✅ PASS (`{css_info.get('sample_file', '.next/static/css/*.css')}`, `grid-cols-*` verified)"
-        if css_ok
-        else f"⚠️ WARN ({css_info.get('reason', 'Tailwind utilities missing')})"
-    )
-    build_runtime["css_assert_verdict"] = css_assert_verdict
-    tlog(f"Wave {w_num} 2s Tailwind v4 CSS assertion: {css_assert_verdict}", "ok" if css_ok else "warn")
-    if not css_ok:
-        append_feedback_items([f"Wave {w_num} Tailwind v4 CSS assertion failed: {css_info.get('reason')}"], source_label=f"css-assert-w{w_num}")
+            # PROGRESSIVE PER-SERVICE LIVE BOOT: boot each server the instant its slice finishes!
+            if s_kind == "fastapi_state":
+                b_ok, b_info = manage_live_preview("reload", service="backend")
+                build_runtime["backend_ok"] = b_ok
+                build_runtime["backend_url"] = b_info.get("backend_url") or build_runtime["backend_url"]
+                if b_ok:
+                    h_ok, h_pay = fetch_local_health(build_runtime["backend_url"])
+                    build_runtime["health_ok"] = h_ok
+                    build_runtime["health_payload"] = h_pay
+                    tlog(
+                        f"PROGRESSIVE BOOT READY: FastAPI Backend LIVE at {build_runtime['backend_url']} "
+                        "(/docs, /openapi.json, /workflow-state) while sibling slices finish!",
+                        "metric",
+                    )
+                else:
+                    tlog(f"Progressive backend boot warning: {b_info.get('error', 'check /tmp/vibe_preview_backend.log')}", "warn")
+            elif s_kind == "adk_agent":
+                a_ok, a_info = manage_live_preview("reload", service="adk")
+                build_runtime["adk_ok"] = a_ok
+                build_runtime["adk_url"] = a_info.get("adk_url") or build_runtime["adk_url"]
+                if a_ok:
+                    tlog(
+                        f"PROGRESSIVE BOOT READY: ADK 2.x Server ({a_info.get('adk_mode', 'adk_web')}) LIVE at {build_runtime['adk_url']} "
+                        "while sibling slices finish!",
+                        "metric",
+                    )
+                else:
+                    tlog(f"Progressive ADK boot warning: {a_info.get('error', 'check /tmp/vibe_preview_adk.log')}", "warn")
+            elif s_kind == "citizen_portal":
+                if not (Path(workspace_dir) / "frontend" / "dist" / "index.html").is_file():
+                    run_polyglot_frontend_build("frontend")
+                ep_css_ok, ep_css_info = assert_polyglot_frontend_css()
+                build_runtime["css_ok"] = ep_css_ok
+                build_runtime["css_info"] = ep_css_info
+                f_ok, f_info = manage_live_preview("reload", service="frontend")
+                build_runtime["preview_booted"] = build_runtime["preview_booted"] or f_ok
+                build_runtime["preview_ok"] = f_ok
+                build_runtime["preview_url"] = f_info.get("frontend_url") or build_runtime["preview_url"]
+                if f_ok:
+                    tlog(
+                        f"PROGRESSIVE BOOT READY: Citizen Web Portal LIVE at {build_runtime['preview_url']} "
+                        "(Demo + Live modes) while sibling slices finish!",
+                        "metric",
+                    )
+                    dom_ok, dom_findings = run_fast_dom_sanity_check(build_runtime["preview_url"], source_label=f"dom-audit {sid}")
+                    wave_dom_checked["done"] = True
+                    build_runtime["dom_check_verdict"] = (
+                        "✅ PASS (0 DOM/console/5xx errors)"
+                        if dom_ok and not dom_findings
+                        else (f"⚠️ {len(dom_findings)} item(s) logged to docs/FEEDBACK.md" if dom_ok else "⏭️ Skipped")
+                    )
+                else:
+                    tlog(f"Progressive frontend boot warning: {f_info.get('error', 'check /tmp/vibe_preview_frontend.log')}", "warn")
+            elif s_kind == "mcp_app_plugin":
+                if not (Path(workspace_dir) / "alberta-gov-plugin" / "ui" / "dist" / "index.html").is_file():
+                    run_polyglot_frontend_build("alberta-gov-plugin/ui")
+                m_ok, m_rep = run_mcp_plugin_verification(build_runtime["backend_url"])
+                build_runtime["mcp_ok"] = m_ok
+                build_runtime["mcp_report"] = m_rep
+                build_runtime["mcp_verdict"] = (
+                    f"✅ PASS (tools={m_rep.get('tools', [])}, live={m_rep.get('live_tool_call', 'n/a')})"
+                    if m_ok
+                    else f"⚠️ WARN ({'; '.join(m_rep.get('errors', [])[:2])})"
+                )
+                tlog(f"PROGRESSIVE CHECK: MCP App Plugin verify -> {build_runtime['mcp_verdict']}", "ok" if m_ok else "warn")
 
-    p2_commit_sha, _ = commit_paths_in_python(
-        [
-            ".gitignore",
-            ".env.example",
-            "package.json",
-            "tsconfig.json",
-            "next.config.ts",
-            "next.config.mjs",
-            "next.config.js",
-            "postcss.config.mjs",
-            "src",
-            "app",
-            "public",
-            "docs/FEEDBACK.md",
-        ],
-        f"feat: complete wave {w_num} ({', '.join(wave_def['slice_ids'])})",
-    )
+            set_stage_worker(
+                f"slice-{s_idx}-{s_kind}",
+                stage="build",
+                status="done",
+                activity=f"Completed {slice_def['title']}",
+                role="worker",
+            )
+            write_stage_meta(
+                "build",
+                preview_status="running" if (build_runtime["preview_ok"] or build_runtime["backend_ok"] or build_runtime["adk_ok"]) else "starting",
+                preview_url=build_runtime["preview_url"],
+                backend_url=build_runtime["backend_url"],
+                adk_url=build_runtime["adk_url"],
+                mcp_status="pass" if build_runtime["mcp_ok"] else "pending",
+                stages_override={"ideate": "done", "plan": "done", "build": "working"},
+                slice_schedule=active_slice_schedule,
+                slice_status_by_id=active_slice_status,
+                current_wave=w_num,
+            )
+            return res
 
-    preview_ok, preview_info = manage_live_preview("reload" if build_runtime["preview_booted"] else "start")
-    build_runtime["preview_booted"] = build_runtime["preview_booted"] or preview_ok
-    build_runtime["preview_ok"] = preview_ok
-    preview_url = preview_info.get("frontend_url") or build_runtime["preview_url"]
-    build_runtime["preview_url"] = preview_url
-    health_ok, health_payload = fetch_local_health(preview_url) if preview_ok else (False, {})
-    build_runtime["health_ok"] = health_ok
-    build_runtime["health_payload"] = health_payload
-    if health_ok:
-        tlog(
-            f"Wave {w_num} Live Preview synced at {preview_url} "
-            f"(live_ready={health_payload.get('live_ready')}, agent_status={health_payload.get('agent_status')}, "
-            f"provider={health_payload.get('provider')}, model={health_payload.get('model_id')})",
-            "ok" if health_payload.get("agent_status") == "ready" else "info",
+        wave_results = await parallel(w_slices, run_slice_worker) if len(w_slices) > 1 else [await run_slice_worker(w_slices[0])]
+        all_slice_results.extend(wave_results)
+        for s_def, s_res in zip(w_slices, wave_results):
+            if s_def["kind"] == "adk_agent" and s_res.get("live_smoke"):
+                live_smoke_status = str(s_res["live_smoke"])
+
+        # Wave Barrier: ensure builds, start any unstarted service, verify MCP against live :8000, commit!
+        if not (Path(workspace_dir) / "frontend" / "dist" / "index.html").is_file() and (Path(workspace_dir) / "frontend" / "package.json").is_file():
+            run_polyglot_frontend_build("frontend")
+        if not (Path(workspace_dir) / "alberta-gov-plugin" / "ui" / "dist" / "index.html").is_file() and (Path(workspace_dir) / "alberta-gov-plugin" / "ui" / "package.json").is_file():
+            run_polyglot_frontend_build("alberta-gov-plugin/ui")
+
+        css_ok, css_info = assert_polyglot_frontend_css()
+        build_runtime["css_ok"] = css_ok
+        build_runtime["css_info"] = css_info
+        build_runtime["css_assert_verdict"] = (
+            f"✅ PASS (`{css_info.get('sample_file', 'frontend/dist')}`)"
+            if css_ok
+            else f"⚠️ WARN ({css_info.get('reason', 'frontend CSS check failed')})"
         )
-    if preview_ok and (not wave_early_preview["dom_checked"] or needs_wave_build):
-        run_fast_dom_sanity_check(preview_url, source_label=f"dom-audit Wave {w_num}")
 
-    for s in w_slices:
-        active_slice_status[s["id"]] = "done"
+        if not build_runtime["backend_ok"] and (Path(workspace_dir) / "backend").is_dir():
+            b_ok, b_info = manage_live_preview("reload", service="backend")
+            build_runtime["backend_ok"] = b_ok
+            build_runtime["backend_url"] = b_info.get("backend_url") or build_runtime["backend_url"]
+        if include_adk and not build_runtime["adk_ok"] and (Path(workspace_dir) / "alberta-direct").is_dir():
+            a_ok, a_info = manage_live_preview("reload", service="adk")
+            build_runtime["adk_ok"] = a_ok
+            build_runtime["adk_url"] = a_info.get("adk_url") or build_runtime["adk_url"]
+        if not build_runtime["preview_ok"] and (Path(workspace_dir) / "frontend").is_dir():
+            f_ok, f_info = manage_live_preview("reload", service="frontend")
+            build_runtime["preview_booted"] = build_runtime["preview_booted"] or f_ok
+            build_runtime["preview_ok"] = f_ok
+            build_runtime["preview_url"] = f_info.get("frontend_url") or build_runtime["preview_url"]
+
+        m_ok, m_rep = run_mcp_plugin_verification(build_runtime["backend_url"])
+        build_runtime["mcp_ok"] = m_ok
+        build_runtime["mcp_report"] = m_rep
+        build_runtime["mcp_verdict"] = (
+            f"✅ PASS (tools={m_rep.get('tools', [])}, live={m_rep.get('live_tool_call', 'n/a')})"
+            if m_ok
+            else f"⚠️ WARN ({'; '.join(m_rep.get('errors', [])[:2])})"
+        )
+        if not m_ok:
+            append_feedback_items(
+                [f"[mcp] {err}" for err in (m_rep.get("errors") or [])[:4]],
+                source_label=f"mcp-verify-w{w_num}",
+            )
+
+        h_ok, h_pay = fetch_local_health(build_runtime["backend_url"]) if build_runtime["backend_ok"] else (False, {})
+        build_runtime["health_ok"] = h_ok
+        build_runtime["health_payload"] = h_pay
+
+        if build_runtime["preview_ok"] and not wave_dom_checked["done"]:
+            dom_ok, dom_findings = run_fast_dom_sanity_check(build_runtime["preview_url"], source_label=f"dom-audit Wave {w_num}")
+            build_runtime["dom_check_verdict"] = (
+                "✅ PASS (0 DOM/console/5xx errors)"
+                if dom_ok and not dom_findings
+                else (f"⚠️ {len(dom_findings)} item(s) logged to docs/FEEDBACK.md" if dom_ok else "⏭️ Skipped")
+            )
+
+        p2_commit_sha, _ = commit_paths_in_python(
+            [
+                ".gitignore",
+                ".env.example",
+                "backend",
+                "alberta-direct",
+                "frontend",
+                "alberta-gov-plugin",
+                "docs/FEEDBACK.md",
+            ],
+            f"feat: complete parallel wave {w_num} ({', '.join(wave_def['slice_ids'])})",
+        )
+
+        for s in w_slices:
+            active_slice_status[s["id"]] = "done"
+            set_stage_worker(
+                f"slice-{s['index']}-{s['kind']}",
+                stage="build",
+                status="done",
+                activity=f"Completed {s['title']}",
+                role="worker",
+            )
+        write_stage_meta(
+            "build",
+            preview_status="running" if build_runtime["preview_ok"] else "degraded",
+            preview_url=build_runtime["preview_url"],
+            backend_url=build_runtime["backend_url"],
+            adk_url=build_runtime["adk_url"],
+            mcp_status="pass" if build_runtime["mcp_ok"] else "warn",
+            stages_override={"ideate": "done", "plan": "done", "build": "done"},
+            slice_schedule=active_slice_schedule,
+            slice_status_by_id=active_slice_status,
+            current_wave=w_num,
+            gate="interactive_checkpoint" if interactive_checkpoint else "",
+        )
+        tlog(
+            f"Wave {w_num} complete in {format_duration(time.monotonic() - w_start)} "
+            f"(commit={p2_commit_sha}, web={build_runtime['preview_url']}:{'UP' if build_runtime['preview_ok'] else 'DOWN'}, "
+            f"api={build_runtime['backend_url']}:{'UP' if build_runtime['backend_ok'] else 'DOWN'}, "
+            + (f"adk={build_runtime['adk_url']}:{'UP' if build_runtime['adk_ok'] else 'DOWN'}, " if include_adk else "adk=SKIPPED, ")
+            + f"mcp={build_runtime['mcp_ok']})",
+            "ok" if build_runtime["css_ok"] and build_runtime["preview_ok"] else "warn",
+        )
+
+    build_tracks_ok = all(r["tests_passed"] for r in all_slice_results)
+    p2_secs = time.monotonic() - p2_start
+    phase_timings.append(
+        (
+            f"⚡ 2. Parallel Build ({active_slice_schedule['total_slices']} Slices)",
+            p2_started_at,
+            now_clock(),
+            p2_secs,
+        )
+    )
+    tlog(
+        f"Phase 2 complete in {format_duration(p2_secs)} "
+        f"(slices_ok={build_tracks_ok}, live_smoke={live_smoke_status}, commit={p2_commit_sha})",
+        "ok" if build_tracks_ok and build_runtime["preview_ok"] else "warn",
+    )
+
+    if interactive_checkpoint:
+        phase("🧭 Live App Ready - Interactive Testing Checkpoint")
+        total_secs = time.monotonic() - sprint_start
+        open_fb_ckpt = read_active_feedback()
+        fb_note = (
+            f"- **Automated Notes in `docs/FEEDBACK.md`**: Present (will be fixed automatically when you run `resume_from=\"polish\"`)\n"
+            if open_fb_ckpt
+            else "- **Open `docs/FEEDBACK.md` Notes**: None yet\n"
+        )
+        checkpoint_md = (
+            f"## 🧭 Live Demo Ready for Hands-On Testing: {app_name}\n\n"
+            f"- **Citizen Web Portal (Demo + Live modes)**: `{build_runtime['preview_url']}` (status: `{'RUNNING' if build_runtime['preview_ok'] else 'check /tmp/vibe_preview_frontend.log'}`)\n"
+            f"- **Shared FastAPI Mock APIs**: `{build_runtime['backend_url']}` (`/docs`, `/openapi.json`, `/workflow-state`, status: `{'RUNNING' if build_runtime['backend_ok'] else 'check /tmp/vibe_preview_backend.log'}`)\n"
+            + (
+                f"- **ADK 2.x Web & Agent Server**: `{build_runtime['adk_url']}` (status: `{'RUNNING' if build_runtime['adk_ok'] else 'check /tmp/vibe_preview_adk.log'}`)\n"
+                if include_adk
+                else ""
+            )
+            + f"- **AGY MCP App Plugin (`alberta-gov-plugin/`)**: {build_runtime['mcp_verdict']}\n"
+            f"- **Zero-Restart AGY Plugin Link**: `ln -sfn \"$(pwd)/alberta-gov-plugin\" \"$HOME/.gemini/config/plugins/alberta-gov-plugin\"`\n"
+            f"- **Frontend CSS Check**: {build_runtime['css_assert_verdict']}\n"
+            f"- **3s Headless DOM/Console Check**: {build_runtime['dom_check_verdict']}\n"
+            f"{fb_note}"
+            "- **Next**: Test **Demo Mode** and **Live Mode** on `:3000`, inspect `:8000/docs` and `:8080`, append `[frontend]` / `[backend]` / `[adk]` / `[mcp]` tweaks to `docs/FEEDBACK.md`, and run `\"resume_from\": \"polish\"` whenever you want to apply iterations.\n"
+            f"- **Elapsed**: {format_duration(total_secs)}\n"
+        )
+        paused_result = {
+            "status": "paused_at_interactive_checkpoint",
+            "app_name": app_name,
+            "architecture_track": "polyglot_adk_mcp",
+            "include_adk": include_adk,
+            "preview_url": build_runtime["preview_url"],
+            "backend_url": build_runtime["backend_url"],
+            "adk_url": build_runtime["adk_url"] if include_adk else "",
+            "mcp_ok": build_runtime["mcp_ok"],
+            "css_ok": build_runtime["css_ok"],
+            "next_resume_from": "polish",
+            "elapsed_secs": round(total_secs, 1),
+        }
+        log(checkpoint_md)
+        print(checkpoint_md)
+
+if paused_result is None:
+    preview_ok = build_runtime["preview_ok"]
+    preview_url = build_runtime["preview_url"]
+    health_ok = build_runtime["health_ok"]
+    css_ok = build_runtime["css_ok"]
+    css_info = build_runtime["css_info"]
+    css_assert_verdict = build_runtime["css_assert_verdict"]
+
+    # ===========================================================================
+    # Phase 3: On-Demand FEEDBACK.md Targeted Polish (Zero Auto Visual Audit)
+    # ===========================================================================
+    phase("✨ 3. Feedback Polish (On-Demand)")
+    p3_start = time.monotonic()
+    p3_started_at = now_clock()
     write_stage_meta(
-        "build",
+        "e2e",
         preview_status="running" if preview_ok else "degraded",
         preview_url=preview_url,
-        slice_schedule=active_slice_schedule,
-        slice_status_by_id=active_slice_status,
-        current_wave=w_num,
+        stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "working"},
+        current_wave=active_slice_schedule["total_waves"],
     )
 
-    wave_checks = []
-    for s in w_slices:
-        wave_checks.extend(s.get("acceptance_checks") or [])
-    checklist_preview = " | ".join(wave_checks[:3])
-    tlog(
-        f"Wave {w_num}/{active_slice_schedule['total_waves']} complete in {format_duration(time.monotonic() - w_start)} "
-        f"(commit={p2_commit_sha}, preview={'RUNNING at ' + preview_url if preview_ok else 'DEGRADED'})"
-        + (f" | Test now: {checklist_preview}" if checklist_preview else ""),
-        "ok" if css_ok and preview_ok else "warn",
-    )
+    open_feedback_p3 = read_active_feedback()
+    needs_polish = bool(open_feedback_p3) or (not css_ok) or (not build_runtime["mcp_ok"])
 
-preview_ok = build_runtime["preview_ok"]
-preview_url = build_runtime["preview_url"]
-health_ok = build_runtime["health_ok"]
-health_payload = build_runtime["health_payload"]
-css_ok = build_runtime["css_ok"]
-css_info = build_runtime["css_info"]
-css_assert_verdict = build_runtime["css_assert_verdict"]
-
-build_tracks_ok = all(r["tests_passed"] for r in all_slice_results)
-p2_secs = time.monotonic() - p2_start
-phase_timings.append(
-    (
-        f"⚡ 2. Dynamic Wave Build ({active_slice_schedule['total_slices']}S/{active_slice_schedule['total_waves']}W)",
-        p2_started_at,
-        now_clock(),
-        p2_secs,
-    )
-)
-tlog(
-    f"Phase 2 complete in {format_duration(p2_secs)} "
-    f"(slices={active_slice_schedule['total_slices']}, waves={active_slice_schedule['total_waves']}, "
-    f"slices_ok={build_tracks_ok}, live_smoke={live_smoke_status}, css_ok={css_ok}, "
-    f"commit={p2_commit_sha}, preview={'RUNNING at ' + preview_url if preview_ok else 'DEGRADED'})",
-    "ok" if build_tracks_ok and css_ok and preview_ok else "warn",
-)
-
-if interactive_checkpoint:
-    phase("🧭 Interactive Checkpoint Ready")
-    total_secs = time.monotonic() - sprint_start
-    checkpoint_md = (
-        f"## 🧭 App Live for Interactive Testing & Course-Correction: {app_name}\n\n"
-        f"- **Live Preview**: `{preview_url}` (status: `{'RUNNING' if preview_ok else 'check logs'}`)\n"
-        f"- **Slice Plan Executed**: `{active_slice_schedule['total_slices']}` slices across `{active_slice_schedule['total_waves']}` wave(s) (`{wave_topology_summary}`)\n"
-        f"- **Live Agent Hot-Enable**: `live_ready={health_payload.get('live_ready')}`, `agent_status={health_payload.get('agent_status')}`, `model={health_payload.get('model_id', active_model_id)}`\n"
-        f"- **Adversarial Plan Review**: {plan_rubric_verdict}\n"
-        f"- **Tailwind v4 CSS Check**: {css_assert_verdict}\n"
-        "- **Next**: Test Replay and Live modes above, append tweaks to `docs/FEEDBACK.md`, and run Polish & Demo Hardening when ready.\n"
-        f"- **Elapsed**: {format_duration(total_secs)}\n"
-    )
-    log(checkpoint_md)
-    print(checkpoint_md)
-    raise SystemExit(0)
-
-# ===========================================================================
-# Phase 3: 6-Way Parallel Audit (ui-auditor || 5x rubric-judge) & Polish
-# ===========================================================================
-phase("✨ 3. Parallel Visual & Rubric Audit + Targeted Polish")
-p3_start = time.monotonic()
-p3_started_at = now_clock()
-write_stage_meta(
-    "e2e",
-    preview_status="running" if preview_ok else "degraded",
-    preview_url=preview_url,
-    stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "working"},
-    current_wave=active_slice_schedule["total_waves"],
-)
-
-open_feedback_p3 = read_active_feedback()
-ui_audit_dir = Path("/tmp/vibe-ui-audit-final")
-shutil.rmtree(ui_audit_dir, ignore_errors=True)
-cap_ok, cap_info = (
-    run_ui_audit_capture(preview_url, ui_audit_dir, audit_mode="full")
-    if preview_ok
-    else (False, {"error": "preview unavailable"})
-)
-ui_audit_res = None
-
-impl_review_files = [
-    f"{workspace_dir}/docs/SPEC.md",
-    f"{workspace_dir}/docs/DESIGN.md",
-    f"{workspace_dir}/src/lib/schemas.ts",
-    f"{workspace_dir}/src/lib/fixtures.ts",
-    f"{workspace_dir}/src/lib/agent.ts",
-    f"{workspace_dir}/src/app/page.tsx",
-] + [str(p) for p in sorted((Path(workspace_dir) / "src" / "components").glob("*.tsx"))[:6]]
-impl_files_existing = [p for p in impl_review_files if Path(p).is_file()]
-impl_shot_lines = (
-    "\n".join(f"- {p}" for p in (cap_info.get("screenshots") or []))
-    if cap_ok and cap_info.get("screenshots")
-    else "- (screenshots unavailable; inspect source files)"
-)
-impl_files_bullet = "\n".join(f"- {p}" for p in impl_files_existing)
-
-review_tasks = [{"kind": "rubric_lens", "lens_def": lens_def} for lens_def in RUBRIC_LENSES]
-if cap_ok and cap_info.get("screenshots"):
-    shot_lines = "\n".join(f"- {p}" for p in cap_info["screenshots"])
-    ui_audit_prompt = (
-        "[vibe-role: ui-auditor]\n"
-        f"Perform the Pre-Freeze visual craft & anti-slop audit for '{app_name}' "
-        f"(Alberta Civic theme={theme_pack}, archetype={ux_archetype}, stage_projector=True).\n"
-        "Visually inspect EVERY screenshot via read_file plus dom_metrics.json and docs/DESIGN.md:\n"
-        f"{shot_lines}\n"
-        f"- {cap_info.get('metrics_file', str(ui_audit_dir / 'dom_metrics.json'))}\n"
-        f"- {workspace_dir}/docs/DESIGN.md\n\n"
-        "Score all 7 rubric dimensions (3-second outcome clarity, anti-chatbot/anti-slop fidelity including zero internal 'L3 -> L4 -> L5' rubric badges in UI, "
-        "typography/sentence-case/projector legibility with html 16px / body >= 15px and zero sub-12px text-[11px] badges, "
-        "anti-Cardocalypse & spatial balance, trust/receipts/HITL clarity, data-viz/lucide icon craft, and Light/Dark + 390x844 contrast/overflow). Strictly read-only.\n"
-        "Return JSON via finish: passed=true ONLY if high_count==0 and medium_count==0."
-    )
-    review_tasks.insert(0, {"kind": "ui_auditor", "prompt": ui_audit_prompt})
-    tlog(
-        f"UI capture complete ({len(cap_info['screenshots'])} views, "
-        f"slop_flags={len(cap_info.get('slop_flags') or [])}, open_feedback={'YES' if open_feedback_p3 else 'none'}); "
-        f"launching 6-way parallel panel (ui-auditor || 5x rubric-judge on {RUBRIC_MODEL})",
-        "info",
-    )
-else:
-    tlog(
-        f"UI capture skipped ({cap_info.get('error', 'playwright unavailable')}); "
-        f"launching 5-way parallel Adversarial Implementation Review panel (model={RUBRIC_MODEL})",
-        "warn",
-    )
-
-
-def _spawn_review_task(task):
-    if task["kind"] == "ui_auditor":
-        return agent(
-            task["prompt"],
-            schema=UI_AUDIT_SCHEMA,
-            role="UI Auditor",
-            type_name="ui-auditor",
+    if not needs_polish:
+        polish_verdict = "⏭️ Skipped (0 open feedback items, CSS & MCP green)"
+        tlog("Phase 3: 0 open docs/FEEDBACK.md items and CSS/MCP verified - skipping Targeted Polish pass", "ok")
+    else:
+        feedback_section = (
+            f"Live human & 3s DOM feedback from docs/FEEDBACK.md (MUST address every item, routing [backend]/[adk]/[frontend]/[mcp] tags to the matching folder):\n{open_feedback_p3}\n\n"
+            if open_feedback_p3
+            else "Human feedback in docs/FEEDBACK.md: None pending (fixing CSS or MCP verification failure).\n\n"
+        )
+        folders_desc = (
+            "frontend/, backend/, alberta-direct/, or alberta-gov-plugin/"
+            if include_adk
+            else "frontend/, backend/, or alberta-gov-plugin/"
+        )
+        set_stage_worker(
+            "ui-polish",
+            stage="e2e",
+            status="working",
+            activity="Applying docs/FEEDBACK.md polish",
+            role="worker",
+            tool_name="edit_file",
+        )
+        write_stage_meta(
+            "e2e",
+            preview_status="running" if preview_ok else "degraded",
+            preview_url=preview_url,
+            backend_url=build_runtime["backend_url"],
+            adk_url=build_runtime["adk_url"],
+            mcp_status="pass" if build_runtime["mcp_ok"] else "warn",
+            stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "working"},
+            current_wave=active_slice_schedule["total_waves"],
+        )
+        polish_res = await agent(
+            (
+                "[vibe-role: ui-polish]\n"
+                f"Apply ONE targeted Polish & Iteration pass for '{app_name}' across ONLY the folders that need fixes "
+                f"({folders_desc} - do NOT rewrite working screens or modules from scratch!).\n"
+                f"Read docs/SPEC.md, docs/STATE_CONTRACT.json, {ui_skill_path}, and {mcp_skill_path} as needed.\n\n"
+                f"{feedback_section}"
+                "STRICT RULES:\n"
+                "- Make surgical fixes rather than rewriting working components.\n"
+                "- Never break docs/STATE_CONTRACT.json keys, explicit Demo vs Live mode behavior, or data-testid hooks.\n"
+                "- Preserve html { font-size: 16px }, body >= 15px, zero sub-12px classes, official GoA assets, lucide-react icons, and inline SVG favicon.\n"
+                "- Verification (single prefix-safe commands for modified folders only):\n"
+                "  - If you modified `frontend/`, run: npm --prefix frontend run build\n"
+                "  - If you modified `alberta-gov-plugin/ui/`, run: npm --prefix alberta-gov-plugin/ui run build\n"
+                + (
+                    "  - If you modified `backend/` or `alberta-direct/`, run: python3 -m py_compile <modified.py>\n"
+                    if include_adk
+                    else "  - If you modified `backend/`, run: python3 -m py_compile <modified.py>\n"
+                )
+                + "- Do NOT restart servers or run git commit (Python selectively reloads ONLY modified services and commits right after you finish).\n\n"
+                f"{SHARED_HYGIENE}"
+            ),
+            schema=POLISH_SCHEMA,
+            role="Targeted Polish & Feedback Applier",
+            type_name="self",
+            workspace="inherit",
             model="inherit",
         )
-    lens_def = task["lens_def"]
-    return agent(
-        build_lens_review_prompt("implementation_review", lens_def, impl_files_bullet, impl_shot_lines),
-        schema=LENS_REVIEW_SCHEMA,
-        role=f"Judge: {lens_def['title']} (Impl)",
-        type_name="rubric-judge",
-        model=RUBRIC_MODEL,
-    )
 
+        st_proc = subprocess.run(["git", "status", "--porcelain"], cwd=workspace_dir, capture_output=True, text=True, check=False)
+        dirty_text = st_proc.stdout or ""
+        touched_backend = any("backend/" in ln for ln in dirty_text.splitlines())
+        touched_adk = include_adk and any("alberta-direct/" in ln for ln in dirty_text.splitlines())
+        touched_frontend = any("frontend/" in ln for ln in dirty_text.splitlines())
+        touched_mcp = any("alberta-gov-plugin/" in ln for ln in dirty_text.splitlines())
 
-panel_outputs = await parallel(review_tasks, _spawn_review_task)
-impl_lens_results = []
-for task, out in zip(review_tasks, panel_outputs):
-    if task["kind"] == "ui_auditor":
-        ui_audit_res = out
+        if touched_frontend:
+            run_polyglot_frontend_build("frontend")
+            css_ok, css_info = assert_polyglot_frontend_css()
+            build_runtime["css_ok"] = css_ok
+            css_assert_verdict = (
+                f"✅ PASS (`{css_info.get('sample_file', 'frontend/dist')}`)"
+                if css_ok
+                else f"⚠️ WARN ({css_info.get('reason', 'check frontend CSS')})"
+            )
+            f_ok, f_info = manage_live_preview("reload", service="frontend")
+            preview_ok = f_ok
+            build_runtime["preview_ok"] = f_ok
+            preview_url = f_info.get("frontend_url") or preview_url
+        if touched_backend:
+            b_ok, b_info = manage_live_preview("reload", service="backend")
+            build_runtime["backend_ok"] = b_ok
+            build_runtime["backend_url"] = b_info.get("backend_url") or build_runtime["backend_url"]
+            if b_ok:
+                h_ok, h_pay = fetch_local_health(build_runtime["backend_url"])
+                build_runtime["health_ok"] = h_ok
+                build_runtime["health_payload"] = h_pay
+                health_ok = h_ok
+        if touched_adk:
+            a_ok, a_info = manage_live_preview("reload", service="adk")
+            build_runtime["adk_ok"] = a_ok
+            build_runtime["adk_url"] = a_info.get("adk_url") or build_runtime["adk_url"]
+        if touched_mcp or not build_runtime["mcp_ok"]:
+            if (Path(workspace_dir) / "alberta-gov-plugin" / "ui" / "package.json").is_file():
+                run_polyglot_frontend_build("alberta-gov-plugin/ui")
+            m_ok, m_rep = run_mcp_plugin_verification(build_runtime["backend_url"])
+            build_runtime["mcp_ok"] = m_ok
+            build_runtime["mcp_report"] = m_rep
+            build_runtime["mcp_verdict"] = (
+                f"✅ PASS (tools={m_rep.get('tools', [])}, live={m_rep.get('live_tool_call', 'n/a')})"
+                if m_ok
+                else f"⚠️ WARN ({'; '.join(m_rep.get('errors', [])[:2])})"
+            )
+
+        resolved_fb_p3 = resolve_open_feedback_in_python("Polish") if open_feedback_p3 and polish_res["checks_passed"] else 0
+        polish_sha, _ = commit_paths_in_python(
+            ["backend", "alberta-direct", "frontend", "alberta-gov-plugin", "docs/FEEDBACK.md"],
+            "fix(polish): apply live feedback and targeted refinements",
+        )
         tlog(
-            f"UI Auditor: passed={ui_audit_res['passed']}, "
-            f"high={ui_audit_res['high_count']}, med={ui_audit_res['medium_count']}: {ui_audit_res['summary']}",
-            "ok" if ui_audit_res["passed"] else "warn",
+            f"Targeted Polish complete (applied={polish_res['applied_count']}, "
+            f"feedback_resolved={resolved_fb_p3}, checks={polish_res['checks_passed']}, commit={polish_sha}): {polish_res['summary']}",
+            "ok" if polish_res["checks_passed"] else "warn",
+        )
+        if preview_ok and touched_frontend and polish_res["checks_passed"]:
+            dom_ok2, dom_findings2 = run_fast_dom_sanity_check(preview_url, source_label="dom-audit-post-polish")
+            build_runtime["dom_check_verdict"] = (
+                "✅ PASS (post-polish, 0 DOM/console/5xx errors)"
+                if dom_ok2 and not dom_findings2
+                else f"⚠️ {len(dom_findings2)} item(s) after polish"
+            )
+        set_stage_worker(
+            "ui-polish",
+            stage="e2e",
+            status="done",
+            activity=f"Applied {polish_res['applied_count']} polish fix(es)",
+            role="worker",
+        )
+        polish_verdict = (
+            f"✅ Applied {polish_res['applied_count']} fix(es), resolved {resolved_fb_p3} feedback note(s)"
+        )
+
+    p3_secs = time.monotonic() - p3_start
+    phase_timings.append(("✨ 3. Feedback Polish", p3_started_at, now_clock(), p3_secs))
+
+    # ===========================================================================
+    # Phase 4: Fast Verification (Skips LLM pass if all checks are already green)
+    # ===========================================================================
+    phase("🎤 4. Fast Verification")
+    p4_start = time.monotonic()
+    p4_started_at = now_clock()
+    write_stage_meta(
+        "deck",
+        preview_status="running" if preview_ok else "degraded",
+        preview_url=preview_url,
+        stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "working"},
+        current_wave=active_slice_schedule["total_waves"],
+    )
+
+    open_feedback_p4 = read_active_feedback()
+    all_slices_verified = (
+        build_runtime["backend_ok"]
+        and build_runtime["health_ok"]
+        and preview_ok
+        and css_ok
+        and build_runtime["mcp_ok"]
+        and (build_runtime["adk_ok"] if include_adk else True)
+    )
+    skip_phase4_llm = all_slices_verified and (not open_feedback_p4) and (not generate_demo_script)
+
+    if skip_phase4_llm:
+        tlog(
+            "All active slices verified cleanly and docs/DEMO_SCRIPT.md not requested - skipping Phase 4 LLM verifier (~3m saved)",
+            "ok",
+        )
+        demo_verify_res = {
+            "passed": True,
+            "build_ok": True,
+            "live_mode_status": "verified_live_services",
+            "demo_script_path": "",
+            "failures": [],
+            "summary": "All services verified cleanly (skipped duplicate LLM e2e-verifier pass)",
+        }
+        final_commit_sha, final_git_clean = commit_paths_in_python(
+            ["backend", "alberta-direct", "frontend", "alberta-gov-plugin", "docs/FEEDBACK.md"],
+            "chore: finalize verified fast-demo build",
+        )
+        demo_script_path = ""
+    else:
+        tlog(f"Running Phase 4 Demo Verification on {preview_url} (generate_demo_script={generate_demo_script})", "start")
+        p4_feedback_block = (
+            f"Final open notes from docs/FEEDBACK.md:\n{open_feedback_p4}\n\n"
+            if open_feedback_p4
+            else ""
+        )
+        checks_list = []
+        if not (build_runtime["backend_ok"] and build_runtime["health_ok"]):
+            checks_list.append(
+                f"- Verify GET {build_runtime['backend_url']}/api/health, /openapi.json, /workflow-state, and POST /webhook/proactive-trigger return HTTP 200 JSON (then POST /reset)."
+            )
+        if include_adk and not build_runtime["adk_ok"]:
+            checks_list.append(
+                f"- Run ADK smoke check (preserving real $HOME / GOOGLE_APPLICATION_CREDENTIALS): python3 {smoke_adk_script} --backend-dir alberta-direct --soft-quota"
+            )
+        if not build_runtime["mcp_ok"]:
+            checks_list.append(
+                f"- Verify SEP-1865 MCP App plugin: python3 {verify_mcp_script} --plugin-dir alberta-gov-plugin --backend-url {build_runtime['backend_url']}"
+            )
+        if not (preview_ok and css_ok):
+            checks_list.append(
+                f"- Verify {preview_url} loads cleanly with 0 console/5xx errors and Reset Demo (Alt+R) works."
+            )
+        checks_list.append("- Do NOT run `agents-cli eval run` here (evals belong in optional `/vibe-e2e`).")
+        checks_list.append("- Fix any blocking runtime/build bug immediately and re-verify cleanly.")
+        checks_block_p4 = "\n".join(checks_list)
+
+        cue_card_step = (
+            "Step 2 - Write docs/DEMO_SCRIPT.md (Zero em-dashes! Concise 4-beat stage cue card covering Demo Mode + Live Mode, ADK :8080 traces, HITL approval, and AGY Chat MCP App ui:// sync).\n\n"
+            if generate_demo_script
+            else "Step 2 - Skip generating docs/DEMO_SCRIPT.md (set demo_script_path='').\n\n"
+        )
+        urls_line = (
+            f"Live URLs: Citizen Portal={preview_url} | Shared FastAPI={build_runtime['backend_url']}"
+            + (f" | ADK 2.x={build_runtime['adk_url']}" if include_adk else "")
+        )
+        set_stage_worker(
+            "stage-demo-verifier",
+            stage="deck",
+            status="working",
+            activity="Verifying live stack & demo path",
+            role="subagent",
+            tool_name="run_command",
+            display_name="e2e-verifier",
+        )
+        write_stage_meta(
+            "deck",
+            preview_status="running" if preview_ok else "degraded",
+            preview_url=preview_url,
+            backend_url=build_runtime["backend_url"],
+            adk_url=build_runtime["adk_url"],
+            mcp_status="pass" if build_runtime["mcp_ok"] else "warn",
+            stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "working"},
+            current_wave=active_slice_schedule["total_waves"],
+        )
+        demo_verify_res = await agent(
+            (
+                "[vibe-role: stage-demo-verifier]\n"
+                f"Verify and fix any remaining blocking demo issue for '{app_name}' in {workspace_dir}.\n"
+                f"{urls_line}\n\n"
+                f"{p4_feedback_block}"
+                "Step 1 - Targeted live verification (single prefix-safe commands):\n"
+                f"{checks_block_p4}\n\n"
+                f"{cue_card_step}"
+                "- Do NOT generate slides, pitch decks, or demo.mp4.\n"
+                "- Do NOT run git commit (committed atomically in Python right after you finish).\n\n"
+                f"{SHARED_HYGIENE}"
+            ),
+            schema=DEMO_VERIFY_SCHEMA,
+            role="Demo Verifier",
+            type_name="e2e-verifier",
+            model="inherit",
+        )
+
+        css_ok, css_info = assert_polyglot_frontend_css()
+        css_assert_verdict = (
+            f"✅ PASS (`{css_info.get('sample_file', 'frontend/dist')}`)"
+            if css_ok
+            else f"⚠️ WARN ({css_info.get('reason', 'check frontend CSS')})"
+        )
+        if not build_runtime["mcp_ok"]:
+            m_ok_final, m_rep_final = run_mcp_plugin_verification(build_runtime["backend_url"])
+            build_runtime["mcp_ok"] = m_ok_final
+            build_runtime["mcp_verdict"] = (
+                f"✅ PASS (tools={m_rep_final.get('tools', [])}, live={m_rep_final.get('live_tool_call', 'n/a')})"
+                if m_ok_final
+                else f"⚠️ WARN ({'; '.join(m_rep_final.get('errors', [])[:2])})"
+            )
+        if open_feedback_p4 and demo_verify_res["passed"]:
+            resolve_open_feedback_in_python("Demo Verification")
+        final_commit_sha, final_git_clean = commit_paths_in_python(
+            ["backend", "alberta-direct", "frontend", "alberta-gov-plugin", "docs/DEMO_SCRIPT.md", "docs/FEEDBACK.md"],
+            "chore: verify live demo path and finalize build",
+        )
+        demo_script_path = (
+            demo_verify_res.get("demo_script_path") or ("docs/DEMO_SCRIPT.md" if generate_demo_script else "")
+        )
+
+    if "stage-demo-verifier" in active_stage_workers:
+        set_stage_worker(
+            "stage-demo-verifier",
+            stage="deck",
+            status="done",
+            activity="Live stack & demo path verified",
+            role="subagent",
+            display_name="e2e-verifier",
+        )
+    write_stage_meta(
+        "deck",
+        preview_status="running" if preview_ok else "degraded",
+        preview_url=preview_url,
+        backend_url=build_runtime["backend_url"],
+        adk_url=build_runtime["adk_url"],
+        mcp_status="pass" if build_runtime["mcp_ok"] else "warn",
+        stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "done"},
+        current_wave=active_slice_schedule["total_waves"],
+    )
+    p4_secs = time.monotonic() - p4_start
+    phase_timings.append(("🎤 4. Fast Verification", p4_started_at, now_clock(), p4_secs))
+
+    # ===========================================================================
+    # Phase 5: Build Summary
+    # ===========================================================================
+    phase("🏁 5. Build Summary")
+    total_secs = time.monotonic() - sprint_start
+    sprint_finished_at = now_clock()
+
+    if demo_verify_res["passed"]:
+        smoke_verdict = (
+            "✅ PASS (3 servers + ADK smoke + MCP plugin verified)"
+            if include_adk
+            else "✅ PASS (Backend :8000 + Citizen Portal :3000 + MCP plugin verified)"
         )
     else:
-        impl_lens_results.append(out)
+        smoke_verdict = f"❌ FAIL ({len(demo_verify_res['failures'])} issue(s))"
 
-impl_rubric_res = aggregate_rubric_panel("implementation_review", impl_lens_results)
-i_scores = impl_rubric_res["scores"]
-tlog(
-    f"Adversarial Implementation Review (5-way parallel): {i_scores['total']}/25 "
-    f"(Ambition={i_scores['ambition']}, Useful={i_scores['useful']}, Trustworthy={i_scores['trustworthy']}, "
-    f"PathToReal={i_scores['path_to_real']}, Wow={i_scores['wow']} | "
-    f"level={impl_rubric_res['ladder_level_reached']}, critical_gaps={impl_rubric_res['critical_gaps']}, "
-    f"weakest={impl_rubric_res['weakest_lens']})",
-    "ok" if impl_rubric_res["passed"] else "warn",
-)
-if impl_rubric_res.get("judge_kill_questions"):
-    judge_kill_questions = list(impl_rubric_res["judge_kill_questions"])
-judge_stage_preview = {
-    "ladder_level": impl_rubric_res.get("ladder_level_reached", judge_stage_preview["ladder_level"]),
-    "strongest_thing": impl_rubric_res.get("strongest_thing") or judge_stage_preview["strongest_thing"],
-    "one_thing_to_take_further": (
-        impl_rubric_res.get("one_thing_to_take_further") or judge_stage_preview["one_thing_to_take_further"]
-    ),
-}
-impl_actionable_fixes = [
-    f for f in (impl_rubric_res.get("findings") or []) if f.get("severity") in ("CRITICAL", "MAJOR")
-]
-impl_rubric_verdict = (
-    f"✅ PASS ({i_scores['total']}/25, level `{impl_rubric_res['ladder_level_reached']}`, 0 critical gaps, weakest: `{impl_rubric_res['weakest_lens']}`)"
-    if impl_rubric_res["passed"]
-    else f"⚠️ POLISHED ({i_scores['total']}/25, level `{impl_rubric_res['ladder_level_reached']}` -> {len(impl_actionable_fixes)} gap(s) fed into polish)"
-)
+    created_doc_paths = [
+        rel for rel in ("docs/SPEC.md", "docs/STATE_CONTRACT.json", "docs/FEEDBACK.md", "docs/DEMO_SCRIPT.md")
+        if (Path(workspace_dir) / rel).is_file()
+    ]
+    created_docs_block = "\n".join(
+        f"- 📄 `{rel}` (`file://{Path(workspace_dir) / rel}`)" for rel in created_doc_paths
+    ) or "- None detected under `docs/`"
 
-needs_polish = (
-    (ui_audit_res is not None and not ui_audit_res["passed"])
-    or (not impl_rubric_res["passed"] and bool(impl_actionable_fixes))
-    or bool(open_feedback_p3)
-    or not css_ok
-)
-if not needs_polish:
-    ui_audit_verdict = (
-        "✅ PASS (`first_pass`, 0 HIGH / 0 MEDIUM, 0 open feedback)"
-        if ui_audit_res is not None
-        else "⏭️ Skipped (capture unavailable, 0 open feedback)"
+    timing_rows = "\n".join(
+        f"| {name} | `{started}` | `{finished}` | {secs:.1f}s ({format_duration(secs)}) |"
+        for name, started, finished, secs in phase_timings
     )
-else:
-    feedback_section = (
-        f"Human & Track A DOM feedback from docs/FEEDBACK.md (MUST address every item):\n{open_feedback_p3}\n\n"
-        if open_feedback_p3
-        else "Human feedback in docs/FEEDBACK.md: None pending.\n\n"
-    )
-    distill_list = (ui_audit_res or {}).get("distill_items") or []
-    polish_list = (ui_audit_res or {}).get("polish_fixes") or []
-    slop_list = (cap_info.get("slop_flags") or []) if cap_ok else []
-    rubric_fix_section = (
-        f"Adversarial Rubric Judge findings (CRITICAL & MAJOR - close every scoring gap):\n{json.dumps(impl_actionable_fixes, indent=2)}\n\n"
-        if impl_actionable_fixes
-        else "Adversarial Rubric Judge findings: None pending.\n\n"
-    )
-    polish_res = await agent(
-        (
-            "[vibe-role: ui-polish]\n"
-            f"Apply ONE targeted Polish & Course-Correction pass for '{app_name}' in {workspace_dir}/src/ ONLY "
-            "(do NOT rewrite working screens from scratch!).\n"
-            f"Read docs/DESIGN.md and {ui_skill_path} first.\n\n"
-            f"{feedback_section}"
-            f"{rubric_fix_section}"
-            f"Distill items (remove/simplify clutter):\n{json.dumps(distill_list, indent=2)}\n\n"
-            f"Polish fixes (concrete TSX/CSS patches):\n{json.dumps(polish_list, indent=2)}\n\n"
-            f"DOM slop flags detected:\n{json.dumps(slop_list, indent=2)}\n\n"
-            "STRICT RULES:\n"
-            "- Make surgical fixes rather than rewriting working components.\n"
-            "- Never break any API contract, data-status attribute, or data-testid.\n"
-            "- Enforce html { font-size: 16px } with body { font-size: 15px } and replace any sub-12px classes (text-[11px], text-[10px]) with text-xs (>= 12px).\n"
-            "- Keep postcss.config.mjs configured with @tailwindcss/postcss and preserve Live Agent hot-enable wiring.\n"
-            "- Preserve the Alberta Civic theme pack, lucide-react icons, inline SVG favicon, authentic citizen copy (zero 'L3 -> L4 -> L5' UI badges), and collapsible Receipts/Audit Drawer.\n"
-            "- Verify with single prefix-safe commands:\n"
-            "  - npx tsc --noEmit\n"
-            "  - npm run build\n"
-            "- Do NOT run git commit (committed deterministically in Python right after you finish).\n\n"
-            f"{SHARED_HYGIENE}"
-        ),
-        schema=UI_POLISH_SCHEMA,
-        role="Targeted Polish & Course-Correction",
-        type_name="self",
-        workspace="inherit",
-        model="inherit",
-    )
-    css_ok, css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
-    css_assert_verdict = (
-        f"✅ PASS (`{css_info.get('sample_file', '.next/static/css/*.css')}`, `grid-cols-*` verified)"
-        if css_ok
-        else f"⚠️ WARN ({css_info.get('reason', 'Tailwind utilities missing')})"
-    )
-    tlog(f"Post-polish 2s Tailwind v4 CSS assertion: {css_assert_verdict}", "ok" if css_ok else "warn")
 
-    resolved_fb_p3 = resolve_open_feedback_in_python("Polish") if open_feedback_p3 and polish_res["checks_passed"] else 0
-    polish_sha, _ = commit_paths_in_python(
-        ["src", "app", "postcss.config.mjs", "docs/FEEDBACK.md"],
-        "style(ui): apply targeted polish, rubric fixes, and ui-auditor refinements",
+    stack_desc = (
+        "`polyglot_adk_mcp` (FastAPI `:8000` || ADK 2.x `:8080` || Citizen Portal `:3000` [Demo + Live] || AGY MCP App `ui://`)"
+        if include_adk
+        else "`polyglot_adk_mcp` (`include_adk=False`: FastAPI `:8000` || Citizen Portal `:3000` [Demo + Live] || AGY MCP App `ui://`)"
     )
-    tlog(
-        f"Targeted Polish complete (applied={polish_res['applied_count']}, "
-        f"feedback_resolved={resolved_fb_p3}, checks={polish_res['checks_passed']}, commit={polish_sha}): {polish_res['summary']}",
-        "ok" if polish_res["checks_passed"] else "warn",
-    )
-    preview_ok, preview_info = manage_live_preview("reload" if preview_ok else "start")
-    if preview_ok:
-        preview_url = preview_info.get("frontend_url") or preview_url
-    if preview_ok and polish_res["checks_passed"]:
-        shutil.rmtree(ui_audit_dir, ignore_errors=True)
-        re_ok, re_info = run_ui_audit_capture(preview_url, ui_audit_dir, audit_mode="quick")
-        rem_slop = len(re_info.get("slop_flags") or []) if re_ok else 0
-        ui_audit_verdict = (
-            f"✅ PASS (`after_polish`, {polish_res['applied_count']} fixes, {resolved_fb_p3} feedback resolved, 0 slop flags)"
-            if rem_slop == 0
-            else f"⚠️ POLISHED ({polish_res['applied_count']} fixes, {rem_slop} minor DOM flag(s))"
-        )
-    else:
-        ui_audit_verdict = "✅ Polished (build verified)"
-shutil.rmtree(ui_audit_dir, ignore_errors=True)
-p3_secs = time.monotonic() - p3_start
-phase_timings.append(("✨ 3. Parallel Audit & Targeted Polish", p3_started_at, now_clock(), p3_secs))
 
-# ===========================================================================
-# Phase 4: Demo Hardening & Live Cue Card (docs/DEMO_SCRIPT.md)
-# ===========================================================================
-phase("🎤 4. Demo Hardening & Live Cue Card")
-p4_start = time.monotonic()
-p4_started_at = now_clock()
-write_stage_meta(
-    "deck",
-    preview_status="running" if preview_ok else "degraded",
-    preview_url=preview_url,
-    stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "working"},
-    current_wave=active_slice_schedule["total_waves"],
-)
-tlog(f"Starting Phase 4 Demo Hardening & Live Cue Card on {preview_url}", "start")
-
-demo_verify_res = await agent(
-    (
-        "[vibe-role: stage-demo-verifier]\n"
-        f"Harden the exact live demo path and write docs/DEMO_SCRIPT.md for '{app_name}' in {workspace_dir}.\n"
-        f"Live preview URL: {preview_url}\n\n"
-        "Step 1 - Fast build & live endpoint smoke verification (single prefix-safe commands):\n"
-        "- Run: npx tsc --noEmit\n"
-        "- Run: npm run build\n"
-        f"- Verify GET {preview_url}/api/health returns HTTP 200 with status='ok', agent_status='ready', live_ready, provider, and model_id.\n"
-        f"- Smoke test POST {preview_url}/api/agent in BOTH Replay (fixture) mode and Live mode (if live_ready=true, verifying SSE/JSON parity) confirming 0 HTTP 5xx and crisp structured receipts.\n"
-        "- Fix any blocking runtime/build bug immediately and re-verify cleanly.\n\n"
-        "Step 2 - Write docs/DEMO_SCRIPT.md (Zero em-dashes! Clean stage cue card matching the 4-beat live demo flow):\n"
-        "  1. **0:00-0:30 Who & What**: The persona/group built for, their real-world constraint, and what the service accomplishes for them.\n"
-        "  2. **0:30-4:30 Run It Live**: Exact click-by-click choreography showing the end-to-end completion, proactive trigger, citizen-agent <-> gov-agent handshake (consent limits + instant revoke + receipt), companion personas, Real-Constraint toggle, and Reset Demo (Alt+R).\n"
-        "  3. **4:30-5:30 Show Your Receipts**: Exact clicks into Tab 1 (Official Receipts, public alberta.ca sources & Honest Boundaries), Tab 2 (Real vs. Mocked ledger), and Tab 3 (Alberta Path-to-Real: shared Zod schema, cross-ministry data flow, legal authority, open Agent API).\n"
-        "  4. **5:30-6:00 The Big Idea**: One punchy closing takeaway on what changes for Albertans if shipped (winning the People's Choice room vote).\n"
+    live_surfaces_md = (
+        f"- 🌐 **Citizen Web Portal (Demo + Live modes)**: `{preview_url}` (status: `{'RUNNING' if preview_ok else 'check /tmp/vibe_preview_frontend.log'}`)\n"
+        f"- ⚙️ **Shared FastAPI Mock APIs**: `{build_runtime['backend_url']}` (`/docs`, `/openapi.json`, `/workflow-state`, status: `{'RUNNING' if build_runtime['backend_ok'] else 'check /tmp/vibe_preview_backend.log'}`)\n"
         + (
-            f"  5. **Mock Judge Panel Feedback & Q&A Prep** (simulated level: {judge_stage_preview['ladder_level']}):\n"
-            + (f"     - Strongest signal to lean into: {judge_stage_preview['strongest_thing']}\n" if judge_stage_preview.get("strongest_thing") else "")
-            + (f"     - One thing judges may push further on: {judge_stage_preview['one_thing_to_take_further']}\n" if judge_stage_preview.get("one_thing_to_take_further") else "")
-            + "     - Crisp 1-sentence answers to these adversarial judge questions:\n"
-            + "\n".join(f"       - {q}" for q in judge_kill_questions[:3])
-            + "\n\n"
-            if judge_kill_questions or judge_stage_preview.get("strongest_thing")
-            else "\n"
+            f"- 🧠 **ADK 2.x Web & Agent Server**: `{build_runtime['adk_url']}` (status: `{'RUNNING' if build_runtime['adk_ok'] else 'check /tmp/vibe_preview_adk.log'}`)\n"
+            if include_adk
+            else ""
         )
-        + "- Do NOT generate slides, pitch decks, demo.mp4, or OKF catalogs.\n"
-        "- Do NOT run git commit (committed atomically in Python right after you finish).\n\n"
-        f"{SHARED_HYGIENE}"
-    ),
-    schema=DEMO_VERIFY_SCHEMA,
-    role="Demo Hardening Verifier",
-    type_name="e2e-verifier",
-    model="inherit",
-)
+        + f"- 🔌 **AGY MCP App Plugin (`alberta-gov-plugin/`)**: {build_runtime['mcp_verdict']}\n"
+    )
 
-css_ok, css_info = verify_and_heal_nextjs_css(allow_rebuild=True)
-css_assert_verdict = (
-    f"✅ PASS (`{css_info.get('sample_file', '.next/static/css/*.css')}`, `grid-cols-*` verified)"
-    if css_ok
-    else f"⚠️ WARN ({css_info.get('reason', 'Tailwind utilities missing')})"
-)
-final_commit_sha, final_git_clean = commit_paths_in_python(
-    ["src", "app", "postcss.config.mjs", "docs/DEMO_SCRIPT.md"],
-    "chore: harden live demo path and add stage cue card",
-)
-preview_ok, preview_info = manage_live_preview("reload" if preview_ok else "start")
-if preview_ok:
-    preview_url = preview_info.get("frontend_url") or preview_url
+    demo_script_abs = str(Path(workspace_dir) / demo_script_path) if demo_script_path else ""
+    cue_card_ready_line = (
+        f"- 🎤 **Live Cue Card**: `{demo_script_path}` (`file://{demo_script_abs}`)\n"
+        if demo_script_path and (Path(workspace_dir) / demo_script_path).is_file()
+        else "- 🎤 **Live Cue Card**: Skipped (pass `\"generate_demo_script\": true` when needed)\n"
+    )
 
-demo_script_path = demo_verify_res.get("demo_script_path") or "docs/DEMO_SCRIPT.md"
-write_stage_meta(
-    "deck",
-    preview_status="running" if preview_ok else "degraded",
-    preview_url=preview_url,
-    stages_override={"ideate": "done", "plan": "done", "build": "done", "e2e": "done", "deck": "done"},
-    current_wave=active_slice_schedule["total_waves"],
-)
-p4_secs = time.monotonic() - p4_start
-phase_timings.append(("🎤 4. Demo Hardening & Cue Card", p4_started_at, now_clock(), p4_secs))
-tlog(
-    f"Phase 4 complete in {format_duration(p4_secs)} "
-    f"(passed={demo_verify_res['passed']}, live={demo_verify_res['live_mode_status']}, "
-    f"cue_card={demo_script_path}, commit={final_commit_sha})",
-    "ok" if demo_verify_res["passed"] else "warn",
-)
+    summary_md = (
+        f"## 🏁 Vibe Games Build Summary: {app_name}\n\n"
+        f"- **Stack**: {stack_desc} | **Model**: `{active_model_id}` | **Theme**: `{theme_pack}` (`{ux_archetype}`)\n"
+        f"- **Wave Topology**: `{active_slice_schedule['total_slices']}` parallel slices (`{wave_topology_summary}`)\n"
+        f"{live_surfaces_md}\n"
+        "### ⏱️ Phase Timing\n"
+        "| Phase | Started | Finished | Wall-Clock Time |\n"
+        "| :--- | :--- | :--- | :--- |\n"
+        f"{timing_rows}\n"
+        f"| **Total Runtime** | `{sprint_started_at}` | `{sprint_finished_at}` | **{total_secs:.1f}s ({format_duration(total_secs)})** |\n\n"
+        "### 📊 Verification Summary\n"
+        "| Check | Result |\n"
+        "| :--- | :--- |\n"
+        f"| **Frontend CSS Check** | {css_assert_verdict} |\n"
+        f"| **3s Headless DOM/Console Check** | {build_runtime['dom_check_verdict']} |\n"
+        f"| **SEP-1865 MCP App Plugin** | {build_runtime['mcp_verdict']} |\n"
+        f"| **Feedback Polish Pass** | {polish_verdict} |\n"
+        f"| **Live Services Gate** | {smoke_verdict} |\n"
+        f"| **Git Tree Clean** | {'✅ Yes' if final_git_clean else '⚠️ Check git status'} |\n\n"
+        "### 📄 Created Documents\n"
+        f"{created_docs_block}\n\n"
+        "### 🚀 Ready to Test & Iterate\n"
+        f"{live_surfaces_md}"
+        "- 🔗 **Zero-Restart AGY Plugin Link**: `ln -sfn \"$(pwd)/alberta-gov-plugin\" \"$HOME/.gemini/config/plugins/alberta-gov-plugin\"`\n"
+        f"{cue_card_ready_line}"
+    )
 
-# ===========================================================================
-# Phase 5: Build Summary & Rubric Scorecard
-# ===========================================================================
-phase("🏁 5. Build Summary")
-total_secs = time.monotonic() - sprint_start
-sprint_finished_at = now_clock()
+    log(summary_md)
+    print(summary_md)
+    workflow_result = {
+        "status": "completed",
+        "app_name": app_name,
+        "architecture_track": "polyglot_adk_mcp",
+        "include_adk": include_adk,
+        "preview_url": preview_url,
+        "backend_url": build_runtime["backend_url"],
+        "adk_url": build_runtime["adk_url"] if include_adk else "",
+        "mcp_ok": build_runtime["mcp_ok"],
+        "passed": bool(demo_verify_res["passed"]),
+        "elapsed_secs": round(total_secs, 1),
+    }
+else:
+    workflow_result = paused_result
 
-smoke_verdict = (
-    "✅ PASS (build + health + Replay & Live smoke)"
-    if demo_verify_res["passed"]
-    else f"❌ FAIL ({len(demo_verify_res['failures'])} issue(s))"
-)
-
-artifact_doc_candidates = ["docs/SPEC.md", "docs/DESIGN.md", "docs/SLICES.md", "docs/DEMO_SCRIPT.md", "docs/FEEDBACK.md"]
-created_doc_paths = [rel for rel in artifact_doc_candidates if (Path(workspace_dir) / rel).is_file()]
-created_docs_block = "\n".join(
-    f"- 📄 `{rel}` (`file://{Path(workspace_dir) / rel}`)" for rel in created_doc_paths
-) or "- None detected under `docs/`"
-
-timing_rows = "\n".join(
-    f"| {name} | `{started}` | `{finished}` | {secs:.1f}s ({format_duration(secs)}) |"
-    for name, started, finished, secs in phase_timings
-)
-
-demo_script_abs = str(Path(workspace_dir) / demo_script_path)
-phase_elapsed_log = ", ".join(f"{name}={secs:.1f}s" for name, _, _, secs in phase_timings)
-tlog(
-    f"Build metrics: stack={architecture_track}, theme={theme_pack}, "
-    f"slices={active_slice_schedule['total_slices']}/{active_slice_schedule['total_waves']}w, "
-    f"plan_rubric={plan_review_res['summary']}, impl_rubric={impl_rubric_res['summary']}, "
-    f"total={total_secs:.1f}s ({format_duration(total_secs)}), phases=[{phase_elapsed_log}]",
-    "metric",
-)
-
-kill_q_block = (
-    "\n".join(f"- {q}" for q in judge_kill_questions[:3])
-    if judge_kill_questions
-    else "- None flagged"
-)
-
-summary_md = (
-    f"## 🏁 Vibe Games Build Summary: {app_name}\n\n"
-    f"- **Stack**: `nextjs_genai` (`@google/genai` + `zod` + `framer-motion`) "
-    f"| **Model**: `{active_model_id}` "
-    f"| **Alberta UI Theme**: `{theme_pack}` (`{ux_archetype}`)\n"
-    f"- **Slice Plan**: `{active_slice_schedule['total_slices']}` slices across `{active_slice_schedule['total_waves']}` wave(s) (`{wave_topology_summary}`)\n"
-    f"- **Live App Preview**: `{preview_url}` (status: `{'RUNNING' if preview_ok else 'check /tmp/vibe_preview_*.log'}`)\n\n"
-    "### ⏱️ Phase Timing Benchmark\n"
-    "| Phase | Started | Finished | Wall-Clock Time |\n"
-    "| :--- | :--- | :--- | :--- |\n"
-    f"{timing_rows}\n"
-    f"| **Total Runtime** | `{sprint_started_at}` | `{sprint_finished_at}` | **{total_secs:.1f}s ({format_duration(total_secs)})** |\n\n"
-    "### 📊 Quality & Adversarial Rubric Scorecard\n"
-    "| Check | Result |\n"
-    "| :--- | :--- |\n"
-    f"| **Tailwind v4 CSS Assertion** | {css_assert_verdict} |\n"
-    f"| **Adversarial Plan Review (5x `rubric-judge`)** | {plan_rubric_verdict} |\n"
-    f"| **Adversarial Implementation Review (5x `rubric-judge`)** | {impl_rubric_verdict} |\n"
-    f"| **UI Craft & Anti-Slop Audit (`ui-auditor`)** | {ui_audit_verdict} |\n"
-    f"| **Demo Smoke Gate** | {smoke_verdict} |\n"
-    f"| **Live Mode** | {demo_verify_res['live_mode_status']} |\n"
-    f"| **Git Tree Clean** | {'✅ Yes' if final_git_clean else '⚠️ Check git status'} |\n\n"
-    "### ⚖️ Simulated Judge Panel Preview\n"
-    f"- **Estimated Level**: `{judge_stage_preview['ladder_level']}`\n"
-    + (f"- **Strongest Thing**: {judge_stage_preview['strongest_thing']}\n" if judge_stage_preview.get("strongest_thing") else "")
-    + (f"- **One Thing to Push Further**: {judge_stage_preview['one_thing_to_take_further']}\n" if judge_stage_preview.get("one_thing_to_take_further") else "")
-    + f"- **Top Judge Kill-Questions**:\n{kill_q_block}\n\n"
-    "### 📄 Created Documents\n"
-    f"{created_docs_block}\n\n"
-    "### 🚀 Ready to Demo\n"
-    f"- 🌐 **Live App**: `{preview_url}`\n"
-    f"- 🎤 **Live Cue Card**: `docs/DEMO_SCRIPT.md` (`file://{demo_script_abs}`)\n"
-)
-
-log(summary_md)
-print(summary_md)
+workflow_result

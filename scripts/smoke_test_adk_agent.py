@@ -219,14 +219,55 @@ def extract_tool_name(tool: Any) -> str:
     return type(tool).__name__
 
 
+def _iter_child_agents(node: Any) -> list[Any]:
+    """Extract child agents from SequentialAgent/ParallelAgent (.sub_agents) or ADK 2.x Workflow (.nodes/.agents/.steps)."""
+    children: list[Any] = []
+    seen_ids: set[int] = set()
+
+    def _add(item: Any) -> None:
+        if item is None:
+            return
+        # Unwrap Workflow node wrappers that hold an `.agent` attribute
+        inner = getattr(item, "agent", None)
+        target = inner if inner is not None else item
+        if isinstance(target, (str, int, float, bool, bytes)):
+            return
+        # Only treat objects with agent-like attributes as child nodes
+        if not any(
+            hasattr(target, attr)
+            for attr in ("name", "tools", "sub_agents", "nodes", "output_key", "instruction", "model")
+        ):
+            return
+        oid = id(target)
+        if oid not in seen_ids:
+            seen_ids.add(oid)
+            children.append(target)
+
+    for attr in ("sub_agents", "nodes", "agents", "steps"):
+        raw = getattr(node, attr, None)
+        if isinstance(raw, dict):
+            for val in raw.values():
+                _add(val)
+        elif isinstance(raw, (list, tuple, set)):
+            for val in raw:
+                _add(val)
+
+    return children
+
+
 def introspect_agent(root_agent: Any) -> tuple[str, list[StageSpec]]:
-    """Walk the ADK agent tree and collect leaf/LLM stages with tools and output_keys."""
+    """Walk the ADK 1.x/2.x agent or Workflow graph and collect leaf/LLM stages with tools and output_keys."""
     root_type = type(root_agent).__name__
     stages: list[StageSpec] = []
+    visited: set[int] = set()
 
     def walk(node: Any) -> None:
+        oid = id(node)
+        if oid in visited:
+            return
+        visited.add(oid)
         node_type = type(node).__name__
-        sub_agents = getattr(node, "sub_agents", None) or []
+        children = _iter_child_agents(node)
         raw_tools = getattr(node, "tools", None) or []
         tool_names = [extract_tool_name(t) for t in raw_tools]
         output_key = getattr(node, "output_key", None)
@@ -235,7 +276,7 @@ def introspect_agent(root_agent: Any) -> tuple[str, list[StageSpec]]:
         desc = str(getattr(node, "description", "") or "").strip()
         name = str(getattr(node, "name", node_type))
 
-        if sub_agents:
+        if children:
             if tool_names or output_key:
                 stages.append(
                     StageSpec(
@@ -246,7 +287,7 @@ def introspect_agent(root_agent: Any) -> tuple[str, list[StageSpec]]:
                         description=desc,
                     )
                 )
-            for child in sub_agents:
+            for child in children:
                 walk(child)
         else:
             stages.append(
@@ -363,8 +404,22 @@ def is_subsequence(expected: list[str], actual: list[str]) -> bool:
     return all(item in it for item in expected)
 
 
-async def run_agent_live(root_agent: Any, prompt: str, timeout_secs: int) -> tuple[dict[str, StageTrace], list[str], dict[str, Any], str]:
-    """Execute root_agent via ADK InMemoryRunner and capture per-stage traces and state."""
+def _event_requests_hitl_confirmation(event: Any, call_names: list[str]) -> bool:
+    """Return True if an ADK event represents an intentional HITL request_confirmation pause."""
+    for name in call_names:
+        lower = name.lower()
+        if "request_confirmation" in lower or lower == "adk_request_confirmation":
+            return True
+    actions = getattr(event, "actions", None)
+    if actions is not None:
+        req_conf = getattr(actions, "requested_tool_confirmations", None)
+        if req_conf:
+            return True
+    return False
+
+
+async def run_agent_live(root_agent: Any, prompt: str, timeout_secs: int) -> tuple[dict[str, StageTrace], list[str], dict[str, Any], str, bool]:
+    """Execute root_agent via ADK InMemoryRunner and capture per-stage traces, state, and HITL pauses."""
     from google.adk.runners import InMemoryRunner
     from google.genai import types
 
@@ -383,8 +438,10 @@ async def run_agent_live(root_agent: Any, prompt: str, timeout_secs: int) -> tup
     traces: dict[str, StageTrace] = {}
     ordered_tool_calls: list[str] = []
     final_texts: list[str] = []
+    hitl_paused = False
 
     async def _consume() -> None:
+        nonlocal hitl_paused
         async for event in runner.run_async(
             user_id=user_id,
             session_id=session.id,
@@ -393,12 +450,17 @@ async def run_agent_live(root_agent: Any, prompt: str, timeout_secs: int) -> tup
             author = str(getattr(event, "author", None) or "unknown")
             trace = traces.setdefault(author, StageTrace(name=author))
 
+            event_call_names: list[str] = []
             get_calls = getattr(event, "get_function_calls", None)
             if callable(get_calls):
                 for call in get_calls() or []:
                     call_name = str(getattr(call, "name", None) or "unknown_tool")
                     trace.tool_calls.append(call_name)
                     ordered_tool_calls.append(call_name)
+                    event_call_names.append(call_name)
+
+            if _event_requests_hitl_confirmation(event, event_call_names):
+                hitl_paused = True
 
             get_resps = getattr(event, "get_function_responses", None)
             if callable(get_resps):
@@ -425,7 +487,7 @@ async def run_agent_live(root_agent: Any, prompt: str, timeout_secs: int) -> tup
 
     state = dict(getattr(updated_session, "state", None) or {})
     final_text = final_texts[-1] if final_texts else ""
-    return traces, ordered_tool_calls, state, final_text
+    return traces, ordered_tool_calls, state, final_text, hitl_paused
 
 
 def evaluate_smoke_run(
@@ -439,6 +501,7 @@ def evaluate_smoke_run(
     expect_contains: list[str],
     min_tools: int | None,
     require_ordered: bool,
+    hitl_paused: bool = False,
 ) -> list[str]:
     """Evaluate all generic invariants and return actionable failure strings."""
     failures: list[str] = []
@@ -446,17 +509,17 @@ def evaluate_smoke_run(
     all_text = "\n".join(
         text for trace in traces.values() for text in trace.texts
     ).strip()
-    if not final_text.strip() and not all_text:
+    if not final_text.strip() and not all_text and not hitl_paused:
         failures.append("Model returned empty output across all stages.")
 
     # 1. Explicit tool expectations
     if expect_tools:
         missing = [t for t in expect_tools if t not in ordered_tool_calls]
-        if missing:
+        if missing and not hitl_paused:
             failures.append(
                 f"Expected tools not called: {missing}. Actual tool trajectory: {ordered_tool_calls}."
             )
-        elif (require_ordered or root_type == "SequentialAgent") and not is_subsequence(
+        elif not missing and (require_ordered or root_type == "SequentialAgent") and not is_subsequence(
             expect_tools, ordered_tool_calls
         ):
             failures.append(
@@ -464,7 +527,7 @@ def evaluate_smoke_run(
             )
     else:
         # 2. Auto-inferred topology tool expectations
-        if root_type == "SequentialAgent":
+        if root_type == "SequentialAgent" and not hitl_paused:
             for st in stages:
                 if not st.tools:
                     continue
@@ -482,32 +545,35 @@ def evaluate_smoke_run(
         else:
             total_declared_tools = sum(len(st.tools) for st in stages)
             required_min = min_tools if min_tools is not None else (1 if total_declared_tools > 0 else 0)
-            if len(ordered_tool_calls) < required_min:
+            if len(ordered_tool_calls) < required_min and not hitl_paused:
                 failures.append(
                     f"Expected at least {required_min} tool call(s), but only {len(ordered_tool_calls)} fired "
                     f"(actual: {ordered_tool_calls})."
                 )
 
-    # 3. Refusal / confirmation stall detection on stages that skipped their tools
-    stage_by_name = {st.name: st for st in stages}
-    for author, trace in traces.items():
-        if author == "user":
-            continue
-        stage_spec = stage_by_name.get(author)
-        declared_tools = stage_spec.tools if stage_spec else []
-        joined_stage_text = " ".join(trace.texts)
-        refusal_label = find_refusal_match(joined_stage_text)
-        if refusal_label and (
-            (declared_tools and not trace.tool_calls) or (not ordered_tool_calls)
-        ):
-            failures.append(
-                f"Stage '{author}' stalled with refusal/confirmation pattern '{refusal_label}' "
-                f"without calling tools: {joined_stage_text[:200]!r}"
-            )
+    # 3. Refusal / confirmation stall detection on stages that skipped their tools (exempt native HITL pauses)
+    if not hitl_paused:
+        stage_by_name = {st.name: st for st in stages}
+        for author, trace in traces.items():
+            if author == "user":
+                continue
+            stage_spec = stage_by_name.get(author)
+            declared_tools = stage_spec.tools if stage_spec else []
+            joined_stage_text = " ".join(trace.texts)
+            refusal_label = find_refusal_match(joined_stage_text)
+            if refusal_label and (
+                (declared_tools and not trace.tool_calls) or (not ordered_tool_calls)
+            ):
+                failures.append(
+                    f"Stage '{author}' stalled with refusal/confirmation pattern '{refusal_label}' "
+                    f"without calling tools: {joined_stage_text[:200]!r}"
+                )
 
-    # 4. Declared output_key population check
+    # 4. Declared output_key population check (if HITL paused cleanly, only require output_keys from executed stages)
     for st in stages:
         if st.output_key:
+            if hitl_paused and st.name not in traces:
+                continue
             val = state.get(st.output_key)
             if val is None or (isinstance(val, str) and not val.strip()):
                 failures.append(
@@ -553,8 +619,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--backend-dir",
-        default="backend",
-        help="Path to the backend directory containing agents/ and .env (default: backend).",
+        default=None,
+        help="Path to the ADK directory containing app/agent.py or agents/ (auto-detects alberta-direct/ then backend/).",
     )
     parser.add_argument(
         "--agent-dir",
@@ -629,9 +695,14 @@ def main() -> int:
     args = parser.parse_args()
 
     cwd = Path.cwd().resolve()
-    backend_dir = Path(args.backend_dir)
-    if not backend_dir.is_absolute():
-        backend_dir = (cwd / backend_dir).resolve()
+    if args.backend_dir:
+        backend_dir = Path(args.backend_dir)
+        if not backend_dir.is_absolute():
+            backend_dir = (cwd / backend_dir).resolve()
+    elif (cwd / "alberta-direct" / "app" / "agent.py").is_file() or (cwd / "alberta-direct").is_dir():
+        backend_dir = (cwd / "alberta-direct").resolve()
+    else:
+        backend_dir = (cwd / "backend").resolve()
     if not backend_dir.exists() and (cwd / "agents").is_dir():
         backend_dir = cwd
 
@@ -718,8 +789,9 @@ def main() -> int:
         state: dict[str, Any] = {}
         final_text = ""
 
+        hitl_paused = False
         try:
-            traces, ordered_tool_calls, state, final_text = asyncio.run(
+            traces, ordered_tool_calls, state, final_text, hitl_paused = asyncio.run(
                 run_agent_live(root_agent, prompt, effective_timeout)
             )
         except Exception as exc:
@@ -751,6 +823,7 @@ def main() -> int:
                 expect_contains=expect_contains,
                 min_tools=args.min_tools,
                 require_ordered=args.ordered,
+                hitl_paused=hitl_paused,
             )
 
         passed = len(failures) == 0
@@ -782,6 +855,7 @@ def main() -> int:
             "prompt": prompt,
             "elapsed_secs": elapsed_s,
             "passed": passed,
+            "hitl_confirmation_paused": hitl_paused,
             "quota_deferred": quota_deferred,
             "quota_error": error_str if quota_hit else None,
             "tool_trajectory": ordered_tool_calls,

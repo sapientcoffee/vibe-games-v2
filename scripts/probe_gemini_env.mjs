@@ -39,9 +39,11 @@ function parseArgs(argv) {
   const opts = {
     projectDir: process.cwd(),
     writeEnv: "",
+    alsoWriteEnv: [],
     timeoutMs: 12000,
     noNetwork: false,
     seedStage65: false,
+    seedPolyglot: false,
     cacheDir: defaultCacheDir(),
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -50,22 +52,127 @@ function parseArgs(argv) {
       opts.projectDir = path.resolve(argv[++i]);
     } else if (arg === "--write-env" && argv[i + 1]) {
       opts.writeEnv = argv[++i];
+    } else if (arg === "--also-write-env" && argv[i + 1]) {
+      opts.alsoWriteEnv.push(argv[++i]);
     } else if (arg === "--cache-dir" && argv[i + 1]) {
       opts.cacheDir = path.resolve(argv[++i]);
     } else if (arg === "--seed-stage65") {
       opts.seedStage65 = true;
+    } else if (arg === "--seed-polyglot") {
+      opts.seedPolyglot = true;
     } else if (arg === "--timeout-ms" && argv[i + 1]) {
       opts.timeoutMs = Math.max(2000, Number.parseInt(argv[++i], 10) || 12000);
     } else if (arg === "--no-network") {
       opts.noNetwork = true;
     } else if (arg === "-h" || arg === "--help") {
       console.log(
-        "Usage: node scripts/probe_gemini_env.mjs [--project-dir DIR] [--write-env .env.local] [--seed-stage65] [--cache-dir DIR] [--timeout-ms 12000] [--no-network]"
+        "Usage: node scripts/probe_gemini_env.mjs [--project-dir DIR] [--write-env .env] [--also-write-env alberta-direct/.env] [--seed-polyglot] [--seed-stage65] [--cache-dir DIR] [--timeout-ms 12000] [--no-network]"
       );
       process.exit(0);
     }
   }
   return opts;
+}
+
+function hasRequiredPackages(nodeModulesDir, requiredPkgs) {
+  return requiredPkgs.every((pkg) => {
+    const pkgPath = path.join(nodeModulesDir, ...pkg.split("/"));
+    return fs.existsSync(pkgPath);
+  });
+}
+
+function findFeKitDirs(cacheDir, kitSubdirs = ["fe-kit"]) {
+  const dirs = [];
+  if (process.env.VIBE_FE_CACHE_DIR) {
+    dirs.push(path.resolve(process.env.VIBE_FE_CACHE_DIR));
+  }
+  for (const sub of kitSubdirs) {
+    dirs.push(path.join(cacheDir, sub));
+  }
+  return [...new Set(dirs)];
+}
+
+function copyNodeModulesWithFallback(srcNm, dstNm, requiredPkgs) {
+  const cpFlag = process.platform === "darwin" ? "-cR" : "-al";
+  const fastRes = spawnSync("cp", [cpFlag, srcNm, dstNm], {
+    stdio: "pipe",
+    timeout: 30000,
+  });
+  if (fastRes.status === 0 && hasRequiredPackages(dstNm, requiredPkgs)) {
+    return { ok: true, status: "hardlinked" };
+  }
+  // Clean up any partial directory (e.g. EXDEV cross-device link on /tmp) and fall back to cp -a
+  try {
+    fs.rmSync(dstNm, { recursive: true, force: true });
+  } catch {
+    // non-fatal
+  }
+  const fallbackFlag = process.platform === "darwin" ? "-R" : "-a";
+  const fallbackRes = spawnSync("cp", [fallbackFlag, srcNm, dstNm], {
+    stdio: "pipe",
+    timeout: 60000,
+  });
+  const ok = fallbackRes.status === 0 && hasRequiredPackages(dstNm, requiredPkgs);
+  return { ok, status: ok ? "copied_fallback" : "copy_failed" };
+}
+
+function hardlinkFeKitInto(targetDir, cacheDir, opts = {}) {
+  const requiredPkgs = opts.requiredPkgs || ["vite"];
+  const kitSubdirs = opts.kitSubdirs || ["fe-kit"];
+  const dstNm = path.join(targetDir, "node_modules");
+  if (hasRequiredPackages(dstNm, requiredPkgs)) {
+    return { seeded: true, status: "already_present" };
+  }
+  const candidateDirs = findFeKitDirs(cacheDir, kitSubdirs);
+  const kitDir = candidateDirs.find((d) =>
+    hasRequiredPackages(path.join(d, "node_modules"), requiredPkgs)
+  );
+  if (!kitDir) {
+    return {
+      seeded: false,
+      status: "cache_cold",
+      checked_dirs: candidateDirs,
+      hint: "Run ./bootstrap.sh --stage or scripts/prewarm_cache.sh to warm fe-kit and py-kit caches",
+    };
+  }
+  if (fs.existsSync(dstNm)) {
+    return { seeded: false, status: "node_modules_exists", cache_dir: kitDir };
+  }
+  fs.mkdirSync(targetDir, { recursive: true });
+  const copyRes = copyNodeModulesWithFallback(
+    path.join(kitDir, "node_modules"),
+    dstNm,
+    requiredPkgs
+  );
+  return {
+    seeded: copyRes.ok,
+    status: copyRes.status,
+    cache_dir: kitDir,
+  };
+}
+
+function checkPythonUvCache(cacheDir) {
+  const venvPy = path.join(cacheDir, "py-kit", ".venv", "bin", "python");
+  const warm = fs.existsSync(venvPy);
+  return {
+    warm,
+    status: warm ? "warm" : "cache_cold",
+    venv_python: venvPy,
+  };
+}
+
+function seedPolyglotCaches(projectDir, cacheDir) {
+  return {
+    frontend: hardlinkFeKitInto(path.join(projectDir, "frontend"), cacheDir, {
+      requiredPkgs: ["vite", "react", "tailwindcss"],
+      kitSubdirs: ["fe-kit"],
+    }),
+    mcp_ui: hardlinkFeKitInto(path.join(projectDir, "alberta-gov-plugin", "ui"), cacheDir, {
+      requiredPkgs: ["vite", "vite-plugin-singlefile", "@modelcontextprotocol/ext-apps"],
+      kitSubdirs: ["mcp-ui-kit", "fe-kit"],
+    }),
+    python_uv: checkPythonUvCache(cacheDir),
+  };
 }
 
 function findStage65KitDirs(cacheDir) {
@@ -96,16 +203,8 @@ function seedStage65Cache(projectDir, cacheDir) {
   }
 
   const srcNm = path.join(kitDir, "node_modules");
-  const cpFlag = process.platform === "darwin" ? "-cR" : "-al";
-  const cpRes = spawnSync("cp", [cpFlag, srcNm, dstNm], {
-    stdio: "pipe",
-    timeout: 30000,
-  });
-
-  const linkedOk =
-    cpRes.status === 0 &&
-    fs.existsSync(path.join(dstNm, "next")) &&
-    fs.existsSync(path.join(dstNm, "@google", "genai"));
+  const copyRes = copyNodeModulesWithFallback(srcNm, dstNm, ["next", "@google/genai"]);
+  const linkedOk = copyRes.ok;
 
   if (linkedOk) {
     const srcPkg = path.join(kitDir, "package.json");
@@ -143,7 +242,7 @@ function seedStage65Cache(projectDir, cacheDir) {
 
   return {
     seeded: linkedOk,
-    status: linkedOk ? "hardlinked" : "copy_failed",
+    status: copyRes.status,
     cache_dir: kitDir,
   };
 }
@@ -175,6 +274,7 @@ function resolveEnv(projectDir) {
   const envFiles = [
     path.join(projectDir, ".env"),
     path.join(projectDir, ".env.local"),
+    path.join(projectDir, "alberta-direct", ".env"),
     path.join(projectDir, "backend", ".env"),
   ];
   for (const f of envFiles) {
@@ -353,7 +453,28 @@ async function main() {
   const stage65Seed = opts.seedStage65
     ? seedStage65Cache(opts.projectDir, opts.cacheDir)
     : null;
+  const polyglotSeed = opts.seedPolyglot
+    ? seedPolyglotCaches(opts.projectDir, opts.cacheDir)
+    : null;
   const env = resolveEnv(opts.projectDir);
+
+  const envWriteTargets = [];
+  if (opts.writeEnv) envWriteTargets.push(opts.writeEnv);
+  for (const extra of opts.alsoWriteEnv) {
+    if (extra && !envWriteTargets.includes(extra)) envWriteTargets.push(extra);
+  }
+
+  function writeAllEnvTargets(updates) {
+    const written = [];
+    for (const relOrAbs of envWriteTargets) {
+      const target = path.isAbsolute(relOrAbs)
+        ? relOrAbs
+        : path.join(opts.projectDir, relOrAbs);
+      upsertEnvFile(target, updates);
+      written.push(target);
+    }
+    return written;
+  }
 
   const apiKey = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || "";
   const gcpProject = env.GOOGLE_CLOUD_PROJECT || "";
@@ -383,18 +504,17 @@ async function main() {
       fast_model_id: selectedFast,
       network_probed: false,
       ...(stage65Seed ? { stage65_cache: stage65Seed } : {}),
+      ...(polyglotSeed ? { polyglot_cache: polyglotSeed } : {}),
       probed,
     };
-    if (opts.writeEnv) {
-      const target = path.isAbsolute(opts.writeEnv)
-        ? opts.writeEnv
-        : path.join(opts.projectDir, opts.writeEnv);
-      upsertEnvFile(target, {
+    if (envWriteTargets.length > 0) {
+      const written = writeAllEnvTargets({
         MODEL_ID: selectedModel,
         FAST_MODEL_ID: selectedFast,
         APP_MODE: liveReady ? "live" : "fixture",
       });
-      result.wrote_env = target;
+      result.wrote_env = written[0];
+      if (written.length > 1) result.wrote_envs = written;
     }
     console.log(JSON.stringify(result, null, 2));
     return;
@@ -452,13 +572,11 @@ async function main() {
     sdk_loaded: GoogleGenAI !== null,
     network_probed: true,
     ...(stage65Seed ? { stage65_cache: stage65Seed } : {}),
+    ...(polyglotSeed ? { polyglot_cache: polyglotSeed } : {}),
     probed,
   };
 
-  if (opts.writeEnv) {
-    const target = path.isAbsolute(opts.writeEnv)
-      ? opts.writeEnv
-      : path.join(opts.projectDir, opts.writeEnv);
+  if (envWriteTargets.length > 0) {
     const envUpdates = {
       MODEL_ID: selectedModel,
       FAST_MODEL_ID: selectedFast,
@@ -472,8 +590,9 @@ async function main() {
       envUpdates.GOOGLE_CLOUD_LOCATION = env.GOOGLE_CLOUD_LOCATION || "global";
       envUpdates.GOOGLE_GENAI_USE_VERTEXAI = "TRUE";
     }
-    upsertEnvFile(target, envUpdates);
-    result.wrote_env = target;
+    const written = writeAllEnvTargets(envUpdates);
+    result.wrote_env = written[0];
+    if (written.length > 1) result.wrote_envs = written;
   }
 
   console.log(JSON.stringify(result, null, 2));

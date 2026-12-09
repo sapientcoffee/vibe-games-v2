@@ -55,8 +55,14 @@ if [[ "$has_workflow_skill" -eq 1 && "$skill_count" -ge 7 ]]; then
   core_skills_ok=1
 fi
 
+# 3. Check supporting CLI: agy (used for `agy plugin validate --strict` and MCP App installs)
+has_agy=0
+if command -v agy >/dev/null 2>&1 || [[ -x "${HOME}/.local/bin/agy" ]]; then
+  has_agy=1
+fi
+
 # Happy path: all core prereqs present -> silent no-op JSON
-if [[ "$has_agents_cli" -eq 1 && "$core_skills_ok" -eq 1 ]]; then
+if [[ "$has_agents_cli" -eq 1 && "$core_skills_ok" -eq 1 && "$has_agy" -eq 1 ]]; then
   printf '{}\n'
   exit 0
 fi
@@ -72,6 +78,9 @@ if [[ "$core_skills_ok" -eq 0 ]]; then
   else
     missing_items+=("google-agents-cli-* skills (${skill_count}/7 found in ~/.agents/skills/)")
   fi
+fi
+if [[ "$has_agy" -eq 0 ]]; then
+  missing_items+=("agy CLI (needed for 'agy plugin validate --strict' on Slice 4 MCP App)")
 fi
 
 # Supporting tools reported in diagnostic output when core prereqs are missing

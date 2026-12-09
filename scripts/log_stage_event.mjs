@@ -31,6 +31,10 @@ const E2E_KEYWORDS = [
   'e2e-verifier',
   'ui-auditor',
   'ui-polish',
+  'targeted polish',
+  'docs/feedback.md',
+  'feedback.md',
+  'dom-audit',
   'capture_ui_audit',
   'playwright',
   'agents-cli eval',
@@ -50,6 +54,11 @@ const PLAN_KEYWORDS = [
   'architect-spec-writer',
   'architect-plan-hardener',
   'rubric-judge-plan',
+  'lean contract lock',
+  'plan_review',
+  'plan review gate',
+  '.vibe-plan-checkpoint',
+  'state_contract.json',
   '03_spec',
   '03b_design',
   'docs/spec.md',
@@ -71,11 +80,24 @@ const IDEATE_KEYWORDS = [
 ];
 
 const BUILD_KEYWORDS = [
-  'vibe-ui-m3',
+  'vibe-ui-goa',
+  'vibe-mcp-app',
   'vibe-voice-live',
   'vibe-adk-agent',
   'vibe-deploy-cloud-run',
+  'polyglot_adk_mcp',
+  'alberta-direct',
+  'alberta-gov-plugin',
   'alberta-civic',
+  'goa-brand',
+  'verify_mcp_plugin',
+  'smoke_test_adk_agent',
+  'mcp_server.py',
+  'adk web',
+  'fastapi_state',
+  'adk_agent',
+  'citizen_portal',
+  'mcp_app_plugin',
   'prewarm_cache',
   'npm run build',
   'npm run dev',
@@ -91,7 +113,6 @@ const BUILD_KEYWORDS = [
   'slice 4',
   'slice 5',
   'live_preview',
-  'feedback.md',
   'gemini-4-neon',
   'gemini-4-hydrogen',
 ];
@@ -197,6 +218,8 @@ function detectStageFromPath(filePath, isWrite) {
     if (
       normalized.includes('/frontend/') ||
       normalized.includes('/backend/') ||
+      normalized.includes('/alberta-direct/') ||
+      normalized.includes('/alberta-gov-plugin/') ||
       normalized.includes('/src/') ||
       normalized.includes('/sidecars/') ||
       normalized.includes('/scripts/') ||
@@ -238,6 +261,15 @@ function inferStage({
     const cmd = String(toolArgs.CommandLine || toolArgs.command || toolArgs.cmd || '');
     const fromCmd = detectStageFromText(cmd, true);
     if (fromCmd) return fromCmd;
+    if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
+  } else if (lowerTool === 'run_workflow') {
+    const wfArgs = toolArgs.Args && typeof toolArgs.Args === 'object' ? toolArgs.Args : {};
+    const resumeFrom = String(wfArgs.resume_from || '').trim().toLowerCase();
+    if (resumeFrom === 'build') return 'build';
+    if (resumeFrom === 'polish') return 'e2e';
+    if (resumeFrom === 'start' || wfArgs.plan_review_gate) return 'plan';
+    const fromWf = detectStageFromText(`${toolArgs.Description || toolArgs.description || ''} ${argsStr || ''}`, true);
+    if (fromWf) return fromWf;
     if (prevStage && VALID_STAGES.has(prevStage)) return prevStage;
   } else if (lowerTool) {
     const fromTool = detectStageFromText(`${lowerTool} ${argsStr || ''}`, true);
@@ -580,6 +612,26 @@ function extractVibeRoleTag(lastUserInput) {
 
 function stripVibeRoleTag(text) {
   return String(text || '').replace(VIBE_ROLE_TAG_RE, '').trim();
+}
+
+function summarizeRolePrompt(roleSlug, cleanUserInput) {
+  const clean = String(cleanUserInput || '').replace(/\s+/g, ' ').trim();
+  if (roleSlug) {
+    const sliceTitleMatch = clean.match(/Slice\s+\d+\s+of\s+\d+:\s*'([^']+)'/i);
+    if (sliceTitleMatch && sliceTitleMatch[1]) {
+      return truncate(`Building ${sliceTitleMatch[1]}`, MAX_ACTIVITY_LEN);
+    }
+    if (roleSlug === 'architect-spec-writer') {
+      return 'Locking docs/SPEC.md & STATE_CONTRACT';
+    }
+    if (roleSlug === 'ui-polish') {
+      return 'Applying FEEDBACK.md polish pass';
+    }
+    if (roleSlug === 'stage-demo-verifier') {
+      return 'Verifying live stack & demo path';
+    }
+  }
+  return clean ? truncate(clean, MAX_ACTIVITY_LEN) : '';
 }
 
 function inferStageFromRoleTag(roleSlug, lastUserInput = '') {
@@ -990,11 +1042,13 @@ function main() {
     entry.status = 'working';
     entry.inFlightTool = '';
     entry.inFlightSinceMs = 0;
+    const roleTag = extractVibeRoleTag(lastUserInput);
     const cleanUserInput = stripVibeRoleTag(lastUserInput);
+    const friendlyPrompt = summarizeRolePrompt(roleTag, cleanUserInput);
     if (existing?.focus) {
       entry.activity = truncate(existing.focus, MAX_ACTIVITY_LEN);
-    } else if (cleanUserInput) {
-      entry.activity = truncate(cleanUserInput, MAX_ACTIVITY_LEN);
+    } else if (friendlyPrompt) {
+      entry.activity = friendlyPrompt;
     } else {
       entry.activity = existing?.activity && existing.status === 'working'
         ? existing.activity

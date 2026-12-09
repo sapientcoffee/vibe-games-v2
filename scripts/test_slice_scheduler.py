@@ -5,6 +5,7 @@ import unittest
 from scripts.slice_scheduler import (
     build_execution_waves,
     build_stage_slices_payload,
+    default_polyglot_four_slice_plan,
     default_two_slice_plan,
     paths_overlap,
     render_slices_markdown,
@@ -232,6 +233,57 @@ class SliceSchedulerTests(unittest.TestCase):
         self.assertIn("## Slice 3: Wire", md)
         self.assertIn("Wave 1 (Parallel:", md)
         self.assertIn("Wave 2 (Serial:", md)
+
+    def test_polyglot_four_slice_all_parallel_single_wave(self):
+        plan = default_polyglot_four_slice_plan("Alberta Direct")
+        sched = build_execution_waves(
+            plan,
+            app_name="Alberta Direct",
+            architecture_track="polyglot_adk_mcp",
+        )
+
+        self.assertFalse(sched["fallback_used"])
+        self.assertEqual(sched["architecture_track"], "polyglot_adk_mcp")
+        self.assertEqual(sched["total_slices"], 4)
+        self.assertEqual(sched["total_waves"], 1)
+        self.assertEqual(sched["max_parallel"], 4)
+        self.assertEqual(sched["waves"][0]["execution"], "parallel")
+        self.assertEqual(len(sched["waves"][0]["slice_ids"]), 4)
+
+        by_kind = {s["kind"]: s for s in sched["slices"]}
+        self.assertEqual(by_kind["fastapi_state"]["owned_paths"], ["backend"])
+        self.assertEqual(by_kind["adk_agent"]["owned_paths"], ["alberta-direct"])
+        self.assertEqual(by_kind["citizen_portal"]["owned_paths"], ["frontend"])
+        self.assertEqual(by_kind["mcp_app_plugin"]["owned_paths"], ["alberta-gov-plugin"])
+        self.assertTrue(by_kind["citizen_portal"]["allow_inline_build"])
+        self.assertTrue(by_kind["mcp_app_plugin"]["allow_inline_build"])
+
+        md = render_slices_markdown(sched, app_name="Alberta Direct")
+        self.assertIn("`polyglot_adk_mcp`", md)
+        self.assertIn(":8000", md)
+        self.assertIn(":8080", md)
+        self.assertIn(":3000", md)
+
+    def test_polyglot_empty_plan_falls_back_to_four_slices(self):
+        sched = build_execution_waves({}, app_name="Alberta Direct", architecture_track="polyglot_adk_mcp")
+        self.assertTrue(sched["fallback_used"])
+        self.assertEqual(sched["total_slices"], 4)
+        self.assertEqual(sched["total_waves"], 1)
+
+    def test_polyglot_include_adk_false_produces_three_parallel_slices(self):
+        plan = default_polyglot_four_slice_plan("Alberta Direct", include_adk=True)
+        sched = build_execution_waves(
+            plan,
+            app_name="Alberta Direct",
+            architecture_track="polyglot_adk_mcp",
+            include_adk=False,
+        )
+        self.assertFalse(sched["fallback_used"])
+        self.assertEqual(sched["total_slices"], 3)
+        self.assertEqual(sched["total_waves"], 1)
+        kinds = [s["kind"] for s in sched["slices"]]
+        self.assertEqual(kinds, ["fastapi_state", "citizen_portal", "mcp_app_plugin"])
+        self.assertNotIn("adk_agent", kinds)
 
 
 if __name__ == "__main__":
