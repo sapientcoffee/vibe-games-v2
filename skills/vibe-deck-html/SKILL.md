@@ -4,7 +4,7 @@ description: >-
   Builds a self-contained Google Cloud-themed 9-slide 16:9 HTML pitch deck
   (branded for Rob Edwards / SapientCoffee) from project docs and E2E evidence,
   captures 1280x720 screenshots in ~4s via scripts/capture_deck.mjs for visual
-  auditing by deck-auditor, and publishes live to GitHub Pages on main:/docs.
+  inspection, and publishes live to GitHub Pages on main:/docs.
 ---
 
 # Vibe Deck HTML
@@ -90,11 +90,11 @@ Confirm the JSON audit output reports:
 - `overlaysOk: true` (`S`, `G`, and `Escape` verified)
 - 9 PNG screenshots written to `/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png` at `1280x720`.
 
-## Step 4: Visual Audit Loop with `deck-auditor`
+## Step 4: Visual Audit Loop (`read_file` Vision Check)
 
-1. Invoke the **`deck-auditor` subagent** (`model: inherit`) with all 9 screenshot paths (`/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png`).
-2. Review the returned per-slide `PASS` / `NEEDS_FIX` scorecard covering text overflow, viewport clipping, element overlap, broken media, color contrast, and typography.
-3. For any slide marked `NEEDS_FIX`, apply targeted HTML/CSS/copy fixes in `docs/deck/index.html`, re-run `node "${PLUGIN_ROOT}/scripts/capture_deck.mjs" docs/deck/index.html /tmp/vibe-deck-audit`, and re-run `deck-auditor` until all 9 slides pass with zero defects.
+1. Visually inspect all 9 captured screenshots (`/tmp/vibe-deck-audit/slide-1.png`..`slide-9.png`) using `read_file`.
+2. Check every slide for text overflow, viewport clipping, element overlap, broken media/posters, color contrast, and typography legibility.
+3. For any slide with defects, apply targeted HTML/CSS/copy fixes in `docs/deck/index.html`, re-run `node "${PLUGIN_ROOT}/scripts/capture_deck.mjs" docs/deck/index.html /tmp/vibe-deck-audit`, and re-inspect the updated slides until all 9 pass cleanly.
 4. Remove `/tmp/vibe-deck-audit` once all 9 slides pass (never copy temporary `slide-1.png`..`slide-9.png` audit captures into `docs/deck/`; `validate_okf.py` enforces this).
 
 ## Step 5: Validate OKF Bundle and Publish to GitHub Pages (`main:/docs`)
@@ -108,4 +108,4 @@ Confirm the JSON audit output reports:
 4. Enable or update GitHub Pages serving from branch `main`, folder `/docs` via `gh api`, and present the live URL:
    - **Live GitHub Pages Deck**: `https://<owner>.github.io/<repo>/deck/` (and root `https://<owner>.github.io/<repo>/` auto-redirects to `./deck/`)
    - **Instant Offline Backup**: Open `docs/deck/index.html` directly in any browser (`file://`).
-5. **Publish Deck Summary Conversation Artifact**: Write `<Artifact Directory Path>/06_DECK_SUMMARY.md` via `write_file` (`Overwrite: true`, `ArtifactMetadata: {"UserFacing": true, "RequestFeedback": false, "Summary": "9-slide HTML pitch deck visual audit scorecard and preview links"}`) summarizing the `deck-auditor` 9/9 slide scorecard, offline deck/walkthrough links, and live GitHub Pages URL (if published).
+5. **Publish Deck Summary Conversation Artifact**: Write `<Artifact Directory Path>/06_DECK_SUMMARY.md` via `write_file` (`Overwrite: true`, `ArtifactMetadata: {"UserFacing": true, "RequestFeedback": false, "Summary": "9-slide HTML pitch deck visual audit scorecard and preview links"}`) summarizing the 9/9 slide visual check, offline deck/walkthrough links, and live GitHub Pages URL (if published).

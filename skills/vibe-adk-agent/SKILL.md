@@ -74,7 +74,7 @@ This generates production-ready Google Cloud primitives in ~5 to 7 seconds:
 - `alberta-direct/Dockerfile`, `alberta-direct/agents-cli-manifest.yaml`, and `alberta-direct/tests/eval/` (`eval_config.yaml`, `datasets/`, evaluation harness) plus `alberta-direct/uv.lock`
 
 Immediately apply these 4 post-scaffold hardening edits so local dev, `GEMINI_API_KEY`, and deterministic fixture mode work cleanly without GCP ADC crashes:
-1. **Replace template `MODEL` in `alberta-direct/app/agent.py`**: Read `os.getenv("MODEL_ID")` (seeded in gitignored `alberta-direct/.env` as `gemini-4-neon`), attach `BuiltInPlanner(thinking_config=ThinkingConfig(include_thoughts=True))` on `workflow_planner`, attach `GenerateContentConfig(max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "8192")))`, and export `SMOKE_PROMPT`.
+1. **Replace template `MODEL` in `alberta-direct/app/agent.py`**: Read `os.getenv("MODEL_ID")` (seeded in gitignored `alberta-direct/.env` as `gemini-4-neon`), force `os.environ["GOOGLE_CLOUD_LOCATION"] = "global"` whenever `MODEL_ID` starts with `gemini-4` or `gemini-3` (so stale regional shell vars like `us-central1` never cause Vertex AI 404s), attach `BuiltInPlanner(thinking_config=ThinkingConfig(include_thoughts=True))` on `workflow_planner`, attach `GenerateContentConfig(max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "8192")))`, and export `SMOKE_PROMPT`.
 2. **Guard GCP clients in `alberta-direct/app/fast_api_app.py`**: Wrap `google.auth.default()` and `google_cloud_logging.Client()` in `try/except Exception` so local `GEMINI_API_KEY` or offline fixture runs never crash on import. Gate `otel_to_cloud` behind `os.getenv("OTEL_TO_CLOUD", "").lower() in {"1", "true"}` and whitelist `:3000`, `:8000`, `:8080`, and `:5173` CORS origins.
 3. **Always run Slice 2 on port `8080`** (never default `:8000`, which belongs to Slice 1 `backend/server.py`!):
    - Interactive dev + API: `adk web --host 127.0.0.1 --port 8080` (or `adk api_server --port 8080` / `uvicorn app.fast_api_app:app --host 127.0.0.1 --port 8080`).
@@ -89,20 +89,38 @@ If `agents-cli` is unavailable on the host, fall back cleanly to writing `albert
 
 Apply every rule below so `alberta-direct/` works untouched across all 4 competition ballot persona groups:
 
-### 1. Outer ADK 2.x `Workflow` Graph (Avoid Deprecated `SequentialAgent` / `ParallelAgent`)
+### 1. Outer ADK 2.x `Workflow` Graph (Sequential Stage-Gated Routing + Topological Waves; Avoid Deprecated `SequentialAgent` / `ParallelAgent`)
 - Build the outer graph with **`google.adk.workflow.Workflow`** (falling back cleanly only if an older ADK package is installed):
-  - `START -> workflow_planner -> ministry_executor`
+  - `START -> workflow_planner`, with **sequential stage-gated conditional routing**: route to `END` whenever `workflow_plan.response_type` is `"research"`, `"plan_review"`, or `"chat"`, and route to `ministry_executor` **ONLY** when `workflow_plan.response_type == "execution"` (after the citizen explicitly approves the plan/steps at the HITL Consent Gate). Never branch Plan Synthesizer to Consent and Executor in parallel, and never jump straight from initial research into executing ministry tools!
+- **Canonical "Citizen Vault" (`session.state["citizen_profile"]` & `session.state["emitted_artifacts"]`)**:
+  - Maintain a single canonical entity store in `session.state["citizen_profile"]` (`source`, `verified_fields[]` with `key`, `label`, `masked_value`, `verified`, `shared_with[]`) populated once during multimodal intake (voice transcript, uploaded document/photo vision, or proactive webhook) and masked at the HITL Consent Gate.
+  - Store downstream unlocking reference IDs (e.g., registration or claim numbers produced by Wave 1) in `session.state["emitted_artifacts"]` and sync both `citizen_profile` and `emitted_artifacts` to FastAPI `POST /workflow-state` so the Citizen Portal and MCP App display "Tell It Once" field hydration live.
 - **Node 1 (`workflow_planner`, `LlmAgent`)**:
   - Uses `BuiltInPlanner(thinking_config=types.ThinkingConfig(include_thoughts=True))` to stream visible reasoning (`thoughts[]`).
-  - Parses user prompt, voice transcript, multimodal document upload, or proactive life-event webhook payload.
-  - Calls `alberta_policy_researcher` wrapped inside **`AgentTool`** so `google_search` (targeting `site:alberta.ca` and `site:canada.ca`) is isolated from function calling and never triggers Gemini `400 INVALID_ARGUMENT` multi-tool conflicts.
-  - Emits typed `output_schema=WorkflowPlan` saved to `session.state["workflow_plan"]` (`output_key="workflow_plan"`), classifying each step as `auto_api`, `requires_consent`, or `in_person_qr`.
+  - Parses user chat messages, conversation context, voice transcript, multimodal document upload, or proactive life-event webhook payload in a single multimodal pass (avoid adding an extra sequential LLM intake node that doubles per-turn latency) and outputs `citizen_profile_updates` to hydrate `session.state["citizen_profile"]`.
+  - Calls `alberta_policy_researcher` wrapped inside **`AgentTool`** so `google_search` is isolated from function calling and never triggers Gemini `400 INVALID_ARGUMENT` multi-tool conflicts. Configure a **4-tier jurisdictional domain allowlist** in `alberta_policy_researcher`'s system instruction and direct it to target **1-2 relevant domains per sub-query** (never cram all domains into one `OR` chain):
+    - **Provincial**: `site:alberta.ca`
+    - **Crown / Agencies**: `site:wcb.ab.ca`, `site:afsc.ca`, `site:albertahealthservices.ca`
+    - **Federal**: `site:canada.ca`
+    - **Municipal / Local**: `site:edmonton.ca`, `site:calgary.ca`, `site:reddeer.ca` (or relevant municipal housing/registry authority)
+  - Emits typed `output_schema=WorkflowPlan` saved to `session.state["workflow_plan"]` (`output_key="workflow_plan"`), enforcing the **3-Stage Citizen Flow**:
+    1. **`response_type: "research"` (Default on initial conversation)**: Present plain-language findings from research with official links, list **what needs to be done** (`detail_items[]`), set `offer_plan_build: true`, and explicitly ask *"Would you like me to build a step-by-step plan for you?"* Zero mutating actions.
+    2. **`response_type: "plan_review"` (When citizen says "build the plan" / clicks `Build My Plan`)**: Turn the researched list into structured DAG `steps[]` where each step includes:
+       - `id`, `wave` (`int`, topological wave 1, 2, ...), `depends_on: list[str]` (drives both DAG edges and wave order)
+       - `execution_mode`: `Literal["auto_api", "hitl_consent", "manual_in_person", "professional_review"]` (also mirrored to `mode` if needed for legacy helpers)
+       - `assigned_actor: str` (e.g., `"Alberta Direct"`, `"Citizen"`, `"Family Delegate"`, `"Caseworker"`, `"Registry Agent"`, `"Legal Advisor"`)
+       - `required_inputs: list[str]` and `emitted_artifacts: list[str]` (flat plain-language labels showing why Wave 1 unlocks Wave 2)
+       - Ask the citizen to **review the plan in the UI** before anything runs. Whenever a step or item requires an in-person visit (`manual_in_person`) or human interaction (`professional_review` or `requires_human_interaction: true`), include `appointment_options`. Whenever a step suggests sending data to another provincial ministry or federal department, mark `shares_data_externally: true` and populate `paper_form` (`form_code`, `form_title`, `recipient_agency`, `mailing_address`, `prefilled_fields[]`, `enclosures[]`, `instructions`) so the citizen can optionally print and mail a pre-populated paper form instead.
+    3. **`response_type: "execution"` (Only after explicit citizen approval in UI)**: Routes into `ministry_executor` to invoke approved OpenAPI endpoints in topological waves.
+    4. **`response_type: "chat"`**: Quick conversational follow-up Q&A.
+  - **Plain-Language Citizen Copy (No Bare Acronyms)**: Instruct `workflow_planner` and `ministry_executor` to write every citizen-facing reply, step title, program name, and explanation in plain language, spelling out full provincial program and agency names first (e.g., "Alberta Health Care Insurance Plan" instead of bare "AHCIP", "Assured Income for the Severely Handicapped" instead of bare "AISH", "Alberta Registries" instead of bare "MVR"). Never present bare unexplained provincial or technical acronyms (`AHCIP`, `AISH`, `FOIP`, `WCB`, `CRA`, `PII`, `HITL`, `MCP`) to citizens.
 - **Node 2 (`ministry_executor`, `LlmAgent`)**:
-  - Reads `{workflow_plan?}` from session state.
+  - Reads `{workflow_plan?}`, `{citizen_profile?}`, and `{emitted_artifacts?}` from session state and hydrates OpenAPI tool arguments from the canonical `citizen_profile` ("Tell It Once") plus upstream Wave 1 reference IDs.
+  - Executes approved `auto_api` / `hitl_consent` steps in **topological wave order** derived from `depends_on` (Wave 1 -> capture returned reference IDs into `session.state["emitted_artifacts"]` -> Wave 2), cleanly pausing any `manual_in_person` or `professional_review` step (and its downstream dependents) without blocking independent branches.
   - Discovers active ministry endpoints **dynamically** via **`OpenAPIToolset`** pointed at `BACKEND_OPENAPI_URL` (default `http://127.0.0.1:8000/openapi.json`). **Never hardcode ministry-specific Python tool wrappers** in `agent.py`!
   - **Parallel-build safety**: Initialize `OpenAPIToolset` lazily (or fall back to a local OpenAPI schema / graceful stub if `:8000` is still starting during Wave 1 parallel builds) so `alberta-direct/` imports and passes unit/eval checks cleanly even before Slice 1 boots `:8000`.
-  - **`before_tool_callback` (Native HITL Consent Gate)**: Intercept mutating tool prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`) and call `tool_context.request_confirmation(hint=..., payload={...})` with masked PII so execution pauses cleanly until the citizen approves (in the Web Portal or inside AGY chat via `approve_pending_action`).
-  - **`after_tool_callback` (Audit Receipts & State Sync)**: Append timestamped confirmation IDs and payloads to `tool_context.state["audit_receipts"]` and POST to `http://127.0.0.1:8000/workflow-state` using the **exact** JSON envelope below (non-fatal if `:8000` is still booting) so Slice 2 passes on the first try with zero polish:
+  - **`before_tool_callback` (Native Tool-Level HITL Guard)**: Intercept mutating tool prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`, `book_`) and call `tool_context.request_confirmation(hint=..., payload={...})` with masked personal details and a plain-language `hint` spelling out the full program/ministry name (no bare acronyms) so execution pauses cleanly until the citizen approves (in the Web Portal or inside AGY chat via `approve_pending_action`).
+  - **`after_tool_callback` (Audit Receipts, Artifacts & State Sync)**: Append timestamped confirmation IDs and payloads to `tool_context.state["audit_receipts"]`, store any emitted reference IDs in `tool_context.state["emitted_artifacts"]`, and POST to `http://127.0.0.1:8000/workflow-state` using the **exact** JSON envelope below (non-fatal if `:8000` is still booting) so Slice 2 passes on the first try with zero polish:
 
 ```json
 {
@@ -127,7 +145,7 @@ Apply every rule below so `alberta-direct/` works untouched across all 4 competi
 - Never hardcode model strings in committed Python or TypeScript source files.
 - Default to **`gemini-4-neon`** (1M unified context window, `low|medium|high|xhigh` thinking levels; note `"minimal"` is NOT supported on Gemini 4) and optionally pair with **`gemini-4-hydrogen`** (`FAST_MODEL_ID`) for lightweight sub-stages. Never use deprecated `gemini-2.5-*`, `gemini-2.0-*`, or `gemini-1.5-*` models.
 - Size `MAX_OUTPUT_TOKENS` generously (`8192`+) so thinking tokens never truncate structured `WorkflowPlan` JSON output.
-- Default Vertex AI location to `GOOGLE_CLOUD_LOCATION=global`.
+- Default Vertex AI location to `GOOGLE_CLOUD_LOCATION=global` (Gemini 4 and Gemini 3 models are served on `locations/global`, not regional endpoints like `us-central1`). In `alberta-direct/app/agent.py`, normalize `os.environ["GOOGLE_CLOUD_LOCATION"] = "global"` before constructing agents whenever `MODEL_ID` starts with `gemini-4` or `gemini-3`.
 
 ```dotenv
 # .env.example

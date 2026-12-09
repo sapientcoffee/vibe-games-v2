@@ -56,7 +56,7 @@ Your lean `scripts/verify_e2e.py` only needs to contain the app's specific `data
 5. Record each assertion via `harness.record_ac(ac_id, passed, evidence)`, run `harness.check_a11y("post_action")` on key interactive states (including open HITL dialogs), and capture `1280x720` screenshots directly into `docs/evidence/` via `harness.snap("01_landing")` through `harness.snap("05_live_or_dark")`.
 6. Call `harness.assert_clean()` and `harness.finalize()` (exiting non-zero if any console error, page error, HTTP 5xx, or AC assertion failed).
 
-*(Tip: In manual `/vibe-e2e` flows outside `/vibe-sprint`, run `python3 "${PLUGIN_ROOT}/scripts/capture_ui_audit.py" --url http://127.0.0.1:5173 --mode full` and invoke `ui-auditor` right before final E2E capture so `docs/evidence/01..05.png` and `demo.mp4` showcase the Distilled & Polished UI.)*
+*(Tip: In manual `/vibe-e2e` flows outside `/vibe-sprint`, you can run `python3 "${PLUGIN_ROOT}/scripts/capture_ui_audit.py" --url http://127.0.0.1:3000 --mode full` and inspect the screenshots with `read_file` right before final E2E capture.)*
 
 Use `vibe_browser` MCP interactively **only** if the single script fails and needs visual debugging, or if Playwright is unavailable.
 
@@ -86,7 +86,7 @@ Do NOT waste turns reading MCP `.json` schema files. Use this exact inline argum
 
 ## Step 5: Post-E2E Visual Evidence Audit (`docs/evidence/01..05.png`)
 
-DOM assertions (`data-testid` + 0 console errors) cannot catch visual hierarchy regressions or cross-panel stale state after user actions. Visually inspect every captured screenshot in `docs/evidence/01..05.png` (via `read_file` vision or by invoking `ui-auditor` in Post-E2E Evidence Audit mode) and verify 4 interactive invariants before committing:
+DOM assertions (`data-testid` + 0 console errors) cannot catch visual hierarchy regressions or cross-panel stale state after user actions. Visually inspect every captured screenshot in `docs/evidence/01..05.png` directly via `read_file` vision and verify 4 interactive invariants before committing:
 1. **Post-action above-the-fold KPI visibility (`1280x720`)**: Primary metrics/outcomes remain visible above the fold after running primary actions, not just on initial landing.
 2. **Cross-panel entity consistency**: Across view, tab, role, or record switches, persistent chrome (headers, side rails, drawers) matches the active entity in the main canvas (no stale trace or metrics from a previously selected item).
 3. **Semantic status polarity**: Negative, warning, blocked, or deficiency states never reuse positive/success styling (e.g., green success badges on adverse notices).

@@ -7,12 +7,13 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Activity, Mic, Moon, PhoneCall, RotateCcw, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
-type ActiveTab = "home" | "case" | "conflicts";
+type ActiveTab = "home" | "cases" | "conflicts";
 
 interface AlbertaDirectShellProps {
   serviceTitle: string;
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
+  activeCaseCount?: number;
   conflictCount?: number;
   lang?: "en" | "fr";
   onToggleLang?: (lang: "en" | "fr") => void;
@@ -32,6 +33,7 @@ export function AlbertaDirectShell({
   serviceTitle,
   activeTab,
   onSelectTab,
+  activeCaseCount = 0,
   conflictCount = 0,
   lang = "en",
   onToggleLang,
@@ -79,9 +81,9 @@ export function AlbertaDirectShell({
       <div className="goa-service-strip">
         <div className="flex items-center gap-2">
           <span className="goa-alpha-tag">Alpha</span>
-          <span>Alberta digital service prototype (fictional personas &amp; public data)</span>
+          <span>Alberta digital service prototype (fictional people and public data)</span>
         </div>
-        <span className="hidden sm:inline">Government of Alberta WCAG 2.2 civic standard</span>
+        <span className="hidden sm:inline">Government of Alberta digital accessibility standard</span>
       </div>
 
       <header className="sticky top-0 z-30 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 h-auto lg:h-topbar-h px-4 lg:px-6 py-2 lg:py-0 bg-light-surface border-b border-border-subtle">
@@ -117,14 +119,19 @@ export function AlbertaDirectShell({
             </button>
             <button
               type="button"
-              data-testid="nav-active-case"
-              aria-current={activeTab === "case" ? "page" : undefined}
-              onClick={() => onSelectTab("case")}
-              className={`px-3 py-1.5 rounded text-label-sm font-semibold cursor-pointer ${
-                activeTab === "case" ? "bg-sky-tint text-on-sky-tint" : "text-light-on-surface-variant hover:bg-light-surface-dim"
+              data-testid="nav-active-cases"
+              aria-current={activeTab === "cases" ? "page" : undefined}
+              onClick={() => onSelectTab("cases")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-label-sm font-semibold cursor-pointer ${
+                activeTab === "cases" ? "bg-sky-tint text-on-sky-tint" : "text-light-on-surface-variant hover:bg-light-surface-dim"
               }`}
             >
-              Active Case
+              <span>Active Cases</span>
+              {activeCaseCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-light-surface-dim text-alberta-navy font-mono text-mono-sm leading-none tabular-nums">
+                  {activeCaseCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
