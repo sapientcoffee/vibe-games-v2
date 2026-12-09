@@ -1,24 +1,24 @@
 {
   "name": "vibe-games-v2",
   "displayName": "Vibe Games Studio",
-  "version": "2.3.0",
+  "version": "2.5.0",
   "license": "Apache-2.0",
-  "description": "Vibe Games 2 competition studio: one unified, time-agnostic Next.js App Router + Tailwind v4 + @google/genai + zod + framer-motion workflow (Contract Lock + 5-way parallel rubric-judge Plan Review -> decoupled Mock-First UI live on :3000 || Live Gemini Agent hot-enabling the Live toggle -> 6-way parallel ui-auditor || 5x rubric-judge Polish Gate -> Demo Hardening + docs/DEMO_SCRIPT.md, plus the unified 5-stage Christmas Stage sidecar with manual stopwatch).",
+  "description": "Fast-demo Vibe Games studio for 4-slice polyglot ADK 2.x + SEP-1865 MCP App builds (backend/:8000 || alberta-direct/:8080 || frontend/:3000 with explicit Demo vs Live modes || alberta-gov-plugin/ ui://), lean Contract Lock -> HITL Plan Gate -> progressive per-service live boot + 3s DOM check -> interactive testing checkpoint -> on-demand FEEDBACK.md polish.",
   "logo": "assets/logo.svg",
   "keywords": [
     "vibe-games",
-    "competition",
-    "nextjs",
+    "fast-demo",
+    "adk-2",
+    "mcp-app",
+    "sep-1865",
+    "openapi-toolset",
     "gemini-4-neon",
-    "genai",
     "run-workflow",
-    "rubric-judge",
-    "generative-ui",
     "alberta-civic"
   ],
   "suggestedPrompts": [
-    "Run /vibe-sprint <winning group & personas> to probe Gemini, lock contracts + 5-way rubric-judge plan review, build Mock-First Next.js UI || Live Gemini Agent in parallel, polish via 6-way ui-auditor || 5x rubric-judge, and output docs/DEMO_SCRIPT.md",
-    "Bootstrap the pre-warmed Next.js + Gemini cache with ./bootstrap.sh --stage (or read STAGE_PLAYBOOK.md for stock-Antigravity manual steps)",
-    "Open [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) to watch the live 5-stage pipeline (Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready) and manual stopwatch"
+    "Run /vibe-sprint <use case & personas> to probe Gemini, lock docs/SPEC.md + docs/STATE_CONTRACT.json, pause at the HITL Plan Gate, build all 4 slices in parallel (backend :8000 || ADK 2.x :8080 || Citizen Portal :3000 with Demo + Live modes || AGY MCP App ui://), and stop with live servers up for hands-on testing",
+    "Bootstrap and pre-warm the full ADK 2.x + MCP App + Frontend stack with ./bootstrap.sh --stage",
+    "Open [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) to monitor stage progress, all 3 local servers (:3000, :8000, :8080), and the manual stopwatch"
   ]
 }

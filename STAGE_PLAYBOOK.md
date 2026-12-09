@@ -1,7 +1,7 @@
 # Vibe Games 2: 65-Minute Live Stage Playbook (Plugin & Stock-Antigravity Fallback)
 
 > *"Why build a better door when we could remove the walls?"*
-> **Format:** 65-minute solo live coding sprint | Next.js + `@google/genai` + `zod` + `framer-motion` | Public data & fictional personas only | **Slides do not score** (6-minute live demo + audience People's Choice vote).
+> **Format:** 65-minute solo live coding sprint | Default: 4-Slice Polyglot ADK 2.x + SEP-1865 MCP App (`backend/:8000` || `alberta-direct/:8080` || `frontend/:3000` || `alberta-gov-plugin/ ui://`) | Optional fallback: Next.js + `@google/genai` | Public data & fictional personas only | **Slides do not score** (6-minute live demo + audience People's Choice vote).
 
 This guide covers both **(A) running with the `vibe-games-v2` plugin installed** and **(B) running manually on 100% stock Google Antigravity** in case custom plugins are not installed on the provided laptop. It contains **zero pre-written application code** - strictly stagecraft, verification steps, and reusable methodology prompts.
 
@@ -17,8 +17,8 @@ Complete these checks before the show starts (never echo API keys or `.env` file
    - With plugin cloned: `node scripts/probe_gemini_env.mjs --write-env .env.local`
    - Without plugin: check that `GEMINI_API_KEY` or `GOOGLE_CLOUD_PROJECT` is set (`test -n "$GEMINI_API_KEY" && echo "KEY_OK"`), and run a 1-line SDK ping in Node to confirm which Gemini model ID responds `200 OK` on the laptop's license.
 3. **Install plugin (only if confirmed allowed at check-in):**
-   - Run `./bootstrap.sh --stage` (fast `<10s` macOS Node-only install; skips Python/`uv`/ADK/Playwright downloads).
-   - Set active Antigravity chat model to **Medium effort** with **Turbo mode** enabled so parallel builds stay snappy.
+   - Run `./bootstrap.sh --stage --yes` (warms full ADK 2.x + MCP App + Frontend stack: `uv`, `agents-cli`, 7 official skills, `FE_KIT` with `vite-plugin-singlefile` & `@modelcontextprotocol/ext-apps`, `PY_KIT` with `mcp`/`fastmcp`/`google-adk`). Use `--node-only` only on legacy Node-only laptops.
+   - Set active Antigravity chat model to **Medium effort** with **Turbo mode** enabled so 4-way parallel builds stay snappy.
 4. **Stage ergonomics:**
    - Confirm browser zoom (`110%` or `125%` for back-row projector legibility), verify microphone permissions if a voice path may be demoed, and keep personal tabs/notifications off screen.
 
@@ -47,13 +47,13 @@ As soon as the winning group is announced and you are ready to build:
 ```
 
 What happens automatically (one unified, time-agnostic pipeline; manage your clock on the room display or via Christmas Stage's manual stopwatch):
-1. Hardlinks pre-warmed Next.js cache + probes the laptop's working Gemini model into `.env.local` via `scripts/probe_gemini_env.mjs` and opens `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready` + manual stopwatch).
+1. Hardlinks pre-warmed caches + probes the laptop's working Gemini model into `.env` and `alberta-direct/.env` via `scripts/probe_gemini_env.mjs --seed-polyglot` and opens `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready`, live 3-server discovery `:3000` / `:8000` / `:8080`, and manual stopwatch).
 2. Runs 1 fast public-data citation pass (`search_web`), renders a compact inline Blueprint card, and asks **2 fast clicks** (Hero Arc + Signature Wow Hook / Constraint).
-3. Launches `run_workflow` (Next.js App Router + `@google/genai` + `zod` + `framer-motion` on `:3000`, zero slide deck generation):
-   - **Phase 1 (Contract Lock & 5-Way Plan Review)** writes `docs/SPEC.md`, `docs/DESIGN.md`, `src/lib/schemas.ts`, and `src/lib/fixtures.ts`, then fans out 5 parallel `rubric-judge` specialists (`model="flash"`) to catch and patch critical gaps before coding starts.
-   - **Phase 2 (Parallel Split Build)** runs **Track A (Mock-First Complete UI)** live on `http://127.0.0.1:3000` immediately || **Track B (Live Gemini Agent & SSE `/api/agent`)** hot-enabling the `Live` toggle on join with zero UI rewrite.
-   - **Phase 3 (6-Way Parallel Audit & Polish)** runs `ui-auditor` + 5 parallel `rubric-judge` specialists concurrently and folds all visual, rubric, and `docs/FEEDBACK.md` notes into one surgical polish pass.
-   - **Phase 4 (Demo Hardening)** verifies build, Tailwind v4 CSS, `/api/health`, Replay + Live `/api/agent`, `Alt+R` Reset Demo, and writes **`docs/DEMO_SCRIPT.md`** (4-beat cue card + simulated judge feedback + tough Q&A prep).
+3. Launches `run_workflow` (default `polyglot_adk_mcp`, or opt-in `nextjs_genai`, zero slide deck generation):
+   - **Phase 1 (Contract Lock & 5-Way Plan Review + HITL Plan Review Gate)** writes `docs/SPEC.md`, `docs/DESIGN.md`, `docs/STATE_CONTRACT.json`, `docs/SLICES.md`, and `docs/FEEDBACK.md`, runs 5 parallel `rubric-judge` specialists (`model="flash"`) to patch critical gaps, checkpoints to `.vibe-plan-checkpoint.json`, and pauses at a clickable **`plan_review.md`** gate so you can review or edit the plan before coding starts.
+   - **Phase 2 (4-Way Parallel Build with Progressive Live Boot, `resume_from="build"`)** runs all 4 isolated slices concurrently (`backend/:8000` || `alberta-direct/ ADK 2.x :8080` || `frontend/ Citizen Portal :3000` || `alberta-gov-plugin/ SEP-1865 MCP App ui://`). As each slice completes, `live_preview.py --service <name>` boots its server immediately (including interactive `adk web` on `:8080`) so you can click-test live while slower slices finish.
+   - **Phase 3 (6-Way Parallel Audit & Live Course-Correction Polish)** keeps all 3 servers live while `ui-auditor || 5x rubric-judge` runs, **re-reads `docs/FEEDBACK.md` immediately after the audit** to pick up any `[backend]`/`[adk]`/`[frontend]`/`[mcp]` notes you typed during testing, applies ONE surgical polish pass, and reloads only modified services.
+   - **Phase 4 (Demo Hardening)** verifies `:8000`, `:8080` (`smoke_test_adk_agent.py` + `CI=1 agents-cli eval run`), `:3000`, and `alberta-gov-plugin/` (`verify_mcp_plugin.py` + zero-restart `~/.gemini/config/plugins/` symlink readiness), and writes **`docs/DEMO_SCRIPT.md`** (4-beat cue card covering Citizen Portal + Level 5 AGY Chat MCP App + simulated judge Q&A).
 4. Optional standalone skills (outside this workflow): `/vibe-e2e`, `/vibe-deploy-cloud-run`, or `/vibe-deck-html` if ever needed post-event.
 
 ---
@@ -74,7 +74,7 @@ Winning group & personas:
 1. Run a quick web search (20-30s) strictly for accurate public government program names, eligibility rules, jurisdictional boundaries (provincial vs federal/municipal/private), and real public URLs (e.g., alberta.ca / canada.ca) so every citation on screen is authentic public data.
 2. Create ONLY two lean docs:
    - docs/SPEC.md (<= 80 lines): Single-server Next.js App Router contract (GET /api/health returning status, live_ready, provider, model_id; POST /api/agent running @google/genai tool orchestration + zod schemas with 100% deterministic Replay Mode parity), shared Zod data definitions, Real vs. Mocked ledger, and core data-testid hooks.
-   - docs/DESIGN.md (<= 60 lines): "Remove the Walls" UX (NOT a blank chatbot or legacy menu portal). Aim to visibly demonstrate end-to-end transaction completion, proactive outreach, and agent-to-agent delegation (keep `L3 -> L4 -> L5` / "Ambition Ladder" strictly out of the citizen-facing UI; let the live workflows speak for themselves). Lock Alberta-calibrated civic palette (#0070c4 interactive blue, #004f84 hover, #0081a2 brand teal, #333333 ink, #ffffff/#f1f1f1 surfaces, Light + Dark modes, ALPHA prototype strip noting fictional personas & public data, zero official government crests), projector legibility (body >= 15px, large tabular-nums KPIs, lucide-react icons only, zero emoji chrome, zero nested Cardocalypse boxes), and a collapsible 3-tab "Show Your Receipts" drawer:
+   - docs/DESIGN.md (<= 60 lines): "Remove the Walls" UX (`alberta_direct_workspace` default: calm Simple Launch expanding on action into the `40/60` Split Execution Board + Policy/Data-Minimization Audit + My Data & Conflicts). Aim to visibly demonstrate end-to-end transaction completion, proactive outreach, and agent-to-agent delegation (keep `L3 -> L4 -> L5` / "Ambition Ladder" strictly out of the citizen-facing UI; let the live workflows speak for themselves). Lock the official Government of Alberta `alberta-direct` theme pack (official Alberta Provincial Shield + script wordmark SVGs from `goa-brand/`, scoped `.goa-*` components + `.ab-footer`, `#005072` Navy, `#006dcc` Sky Blue, `#006f4c`/`#d8f7e6` Emerald, `#f9ce2d`/`#fff6e5` Amber, `#0081a2` GoA Teal, Light + Dark modes, slim `ALPHA` prototype strip noting fictional personas & public data), projector legibility (body >= 15px, `>= 12px` minimum labels, large tabular-nums KPIs, lucide-react icons only, zero emoji chrome, zero nested Cardocalypse boxes), and a collapsible 3-tab "Show Your Receipts" drawer:
      Tab 1: Official Receipts, Public Sources & Honest Boundaries (what it cannot do yet)
      Tab 2: Real vs. Mocked Ledger
      Tab 3: Path to Real Blueprint (Shared Zod Schema, Cross-Ministry Data Flow, Legal Authority/Consent, Open Agent API Manifest).

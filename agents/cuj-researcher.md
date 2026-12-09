@@ -25,11 +25,12 @@ Given a mystery use case, problem space, or research track from the parent agent
    - `fullstack_web`: A fast, high-craft web workflow/dashboard where bolting on an AI agent would be artificial bloat.
 3. **Recommend a "Remove the Walls" / Outcome-First UX Archetype, Ambition Ladder Arc (L3->L4->L5) & Alberta Civic Theme Pack**:
    - Pick the best **UX Archetype** from:
+     - `alberta_direct_workspace` *(Default Flagship)*: Calm Simple Launch (`Home` proactive inbox + Acting-For Delegate) expanding on action into the `40/60` Split Execution Board (`Active Case`: 4-state color-coded workflow cards, HITL Consent Gate, 3-tab Receipts/QR/MCP) + Policy & Data Minimization Audit + My Data & Conflicts resolver
      - `proactive_life_event_hub` (Level 3-4: "Tell Us Once" cross-ministry cascade + 1-tap consent + receipts + Honest Boundaries)
      - `dual_agent_handshake` (Level 5: "Your Agent Talks to Theirs" live protocol bridge + consent limits + verifiable receipt)
      - `constraint_adaptive_concierge` (Real-constraint empathy modes: low battery/weak signal, voice/phone path, or in-language cited split view)
      - `triage_decision_desk`, `guided_intake_packet`, `document_policy_audit`, `operations_command_board`, or `scenario_impact_simulator`
-   - Pick the best **Alberta Civic Theme Pack** from: `alberta-civic`, `alberta-editorial`, `alberta-operations`, or `alberta-human-services`.
+   - Pick the best **Alberta Theme Pack** from: `alberta-direct` *(Default)*, `alberta-civic`, `alberta-editorial`, `alberta-operations`, or `alberta-human-services`.
    - Evaluate every candidate CUJ against the **5 Live-Stage Judge Lenses**: *Ambition* (L3/L4/L5), *Useful* (real human constraints), *Trustworthy* (receipts, citations, consent, honesty about limits), *Path to Real* (shared data schema, cross-ministry flow, legal authority, open agent API), and *Wow*.
    - Specify what **pre-loaded Scenario #1 outcome** appears immediately above the fold at `1280x720` within 3 seconds of opening the app.
 4. **Build CUJs Around the Top Researched Issues**: Map the highest-impact researched issues (`Issue #1..#3`) directly to **Critical User Journeys (`CUJ-1..CUJ-N`)** so every journey visibly resolves a documented real-world pain point.
@@ -73,8 +74,8 @@ inputs:
 
 ## Architecture & UX Direction Recommendation
 - **Recommended Track**: `adk_agent` | `gemini_direct` | `fullstack_web`
-- **Outcome-First UX Archetype**: `triage_decision_desk` | `guided_intake_packet` | `document_policy_audit` | `operations_command_board` | `scenario_impact_simulator`
-- **Alberta Civic Theme Pack**: `alberta-civic` | `alberta-editorial` | `alberta-operations` | `alberta-human-services`
+- **Outcome-First UX Archetype**: `alberta_direct_workspace` *(Default)* | `proactive_life_event_hub` | `dual_agent_handshake` | `constraint_adaptive_concierge` | `triage_decision_desk` | `guided_intake_packet` | `document_policy_audit` | `operations_command_board` | `scenario_impact_simulator`
+- **Alberta Theme Pack**: `alberta-direct` *(Default)* | `alberta-civic` | `alberta-editorial` | `alberta-operations` | `alberta-human-services`
 - **3-Second Above-the-Fold Outcome**: <What pre-loaded Scenario #1 view judges immediately see at 1280x720>
 - **Why**: <1 to 2 sentences explaining why this architecture + UX archetype best solves the top issues>
 

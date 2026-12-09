@@ -25,7 +25,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "*",
+        "matcher": "ask_question|run_workflow|invoke_subagent|manage_subagents|swarm|update_steps|update_focus",
         "hooks": [
           {
             "type": "command",
@@ -37,7 +37,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "*",
+        "matcher": "ask_question|run_workflow|invoke_subagent|manage_subagents|swarm",
         "hooks": [
           {
             "type": "command",
