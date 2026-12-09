@@ -17,8 +17,8 @@
     "alberta-civic"
   ],
   "suggestedPrompts": [
-    "Run /vibe-sprint <use case & personas> to probe Gemini, lock docs/SPEC.md + docs/STATE_CONTRACT.json, pause at the HITL Plan Gate, build all 4 slices in parallel (backend :8000 || ADK 2.x :8080 || Citizen Portal :3000 with Demo + Live modes || AGY MCP App ui://), and stop with live servers up for hands-on testing",
-    "Bootstrap and pre-warm the full ADK 2.x + MCP App + Frontend stack with ./bootstrap.sh --stage",
+    "Run /vibe-cuj <problem statement or personas> to research how citizens navigate it today (As-Is portals, deadlines, traps) and produce docs/CUJ_BLUEPRINT.md ready for /vibe-sprint",
+    "Run /vibe-sprint <use case & personas> to run CUJ discovery (or reuse docs/CUJ_BLUEPRINT.md), lock docs/SPEC.md + docs/STATE_CONTRACT.json, pause at the HITL Plan Gate, build all 4 slices in parallel (backend :8000 || ADK 2.x :8080 || Citizen Portal :3000 with Demo + Live modes || AGY MCP App ui://), and stop with live servers up for hands-on testing",
     "Open [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) to monitor stage progress, all 3 local servers (:3000, :8000, :8080), and the manual stopwatch"
   ]
 }
