@@ -43,20 +43,6 @@
       lastSeenMs: 0,
     },
     {
-      id: 'standby-cuj-researcher',
-      conversationId: null,
-      name: 'cuj-researcher',
-      displayName: 'cuj-researcher',
-      role: 'subagent',
-      model: 'antigravity',
-      stage: 'ideate',
-      status: 'idle',
-      activity: 'Checking alberta.ca citations by the fire',
-      toolName: '',
-      isStandby: true,
-      lastSeenMs: 0,
-    },
-    {
       id: 'standby-agent-architect',
       conversationId: null,
       name: 'agent-architect',
@@ -71,43 +57,57 @@
       lastSeenMs: 0,
     },
     {
-      id: 'standby-rubric-judge',
+      id: 'standby-slice-1-fastapi_state',
       conversationId: null,
-      name: 'rubric-judge',
-      displayName: 'rubric-judge',
-      role: 'subagent',
+      name: 'slice-1-fastapi_state',
+      displayName: '@slice-1-backend',
+      role: 'worker',
       model: 'antigravity',
-      stage: 'e2e',
+      stage: 'build',
       status: 'idle',
-      activity: 'Ready for optional 5-lens review',
+      activity: 'Ready to spin up FastAPI :8000',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
     },
     {
-      id: 'standby-ui-auditor',
+      id: 'standby-slice-2-adk_agent',
       conversationId: null,
-      name: 'ui-auditor',
-      displayName: 'ui-auditor',
-      role: 'subagent',
+      name: 'slice-2-adk_agent',
+      displayName: '@slice-2-adk',
+      role: 'worker',
       model: 'antigravity',
-      stage: 'e2e',
+      stage: 'build',
       status: 'idle',
-      activity: 'Checking GoA contrast & 3s DOM',
+      activity: 'Ready to build ADK 2.x :8080',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
     },
     {
-      id: 'standby-e2e-verifier',
+      id: 'standby-slice-3-citizen_portal',
       conversationId: null,
-      name: 'e2e-verifier',
-      displayName: 'e2e-verifier',
-      role: 'subagent',
+      name: 'slice-3-citizen_portal',
+      displayName: '@slice-3-portal',
+      role: 'worker',
       model: 'antigravity',
-      stage: 'deck',
+      stage: 'build',
       status: 'idle',
-      activity: 'Verifying :3000, :8000, :8080 & MCP',
+      activity: 'Ready to craft GoA Portal :3000',
+      toolName: '',
+      isStandby: true,
+      lastSeenMs: 0,
+    },
+    {
+      id: 'standby-slice-4-mcp_app_plugin',
+      conversationId: null,
+      name: 'slice-4-mcp_app_plugin',
+      displayName: '@slice-4-mcp',
+      role: 'worker',
+      model: 'antigravity',
+      stage: 'build',
+      status: 'idle',
+      activity: 'Ready to bundle MCP App ui://',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -490,8 +490,8 @@
       hat = 'white-hat';
     } else if (
       key.includes('fastapi') ||
-      key.includes('slice-1') ||
-      key.includes('backend')
+      key.includes('backend') ||
+      (key.includes('slice-1') && !key.includes('adk') && !key.includes('portal') && !key.includes('mcp'))
     ) {
       // Slice 1: Shared FastAPI Backend Elf
       sweater = '#1d4ed8';
@@ -505,7 +505,7 @@
       shoeColor = '#1e3a8a';
     } else if (
       key.includes('adk') ||
-      key.includes('slice-2')
+      (key.includes('slice-2') && !key.includes('portal') && !key.includes('frontend') && !key.includes('mcp'))
     ) {
       // Slice 2: ADK 2.x Workflow Agent Elf
       sweater = '#be123c';
@@ -519,8 +519,8 @@
       shoeColor = '#9f1239';
     } else if (
       key.includes('portal') ||
-      key.includes('slice-3') ||
-      key.includes('frontend')
+      key.includes('frontend') ||
+      (key.includes('slice-3') && !key.includes('adk') && !key.includes('mcp'))
     ) {
       // Slice 3: GoA Citizen Web Portal Elf
       sweater = '#047857';
@@ -1031,8 +1031,11 @@
       .replace(/^@+/, '')
       .toLowerCase();
     if (key === 'architect-spec-writer') return 'agent-architect';
-    if (key === 'stage-demo-verifier') return 'e2e-verifier';
-    if (key === 'ui-polish') return 'ui-auditor';
+    if (key === 'demo-verifier') return 'stage-demo-verifier';
+    if (key.includes('fastapi_state')) return 'slice-1-fastapi_state';
+    if (key.includes('adk_agent')) return 'slice-2-adk_agent';
+    if (key.includes('citizen_portal')) return 'slice-3-citizen_portal';
+    if (key.includes('mcp_app_plugin')) return 'slice-4-mcp_app_plugin';
     return key;
   }
 
@@ -1649,11 +1652,11 @@
         isDemo: true,
         lastSeenMs: nowMs,
       },
-      cuj: {
-        id: 'demo-cuj-researcher',
+      research: {
+        id: 'demo-research',
         conversationId: null,
-        name: 'cuj-researcher',
-        displayName: 'cuj-researcher',
+        name: 'research',
+        displayName: 'research',
         role: 'subagent',
         model: 'gemini-4-hydrogen',
         projectName,
@@ -1822,11 +1825,11 @@
         isDemo: true,
         lastSeenMs: nowMs,
       },
-      e2eVerifier: {
-        id: 'demo-e2e-verifier',
+      demoVerifier: {
+        id: 'demo-stage-verifier',
         conversationId: null,
-        name: 'e2e-verifier',
-        displayName: 'e2e-verifier',
+        name: 'stage-demo-verifier',
+        displayName: '@demo-verifier',
         role: 'subagent',
         model: 'gemini-4-hydrogen',
         projectName,
@@ -1854,14 +1857,14 @@
       phase = 0;
       currentStage = 'ideate';
       crew.coordinator.stage = 'ideate';
-      crew.cuj.stage = 'ideate';
+      crew.research.stage = 'ideate';
 
       if (t < 0.45) {
         // Brief beat at hearth so direct ?demo=1 loads also show characters standing up & walking through doorway
         crew.coordinator.status = 'idle';
         crew.coordinator.activity = 'Ready to kick off /vibe-sprint';
-        crew.cuj.status = 'idle';
-        crew.cuj.activity = 'Standing by for alberta.ca check';
+        crew.research.status = 'idle';
+        crew.research.activity = 'Standing by for alberta.ca check';
         tickerAgent = '@coordinator';
         tickerText = 'Starting /vibe-sprint fast-demo workflow (4-slice ADK 2.x + MCP App)';
       } else if (t < 3.5) {
@@ -1870,10 +1873,10 @@
         crew.coordinator.focus = 'Confirming personas, GoA theme & Open Data toggle';
         crew.coordinator.toolName = 'ask_question';
 
-        crew.cuj.status = 'working';
-        crew.cuj.activity = 'Checking alberta.ca program URLs';
-        crew.cuj.focus = 'Verifying public program eligibility & citations';
-        crew.cuj.toolName = 'search_web';
+        crew.research.status = 'working';
+        crew.research.activity = 'Checking alberta.ca program URLs';
+        crew.research.focus = 'Verifying public program eligibility & citations';
+        crew.research.toolName = 'search_web';
 
         tickerAgent = '@coordinator';
         tickerText = 'Phase 0 Kickoff: 1 concise scope question & alberta.ca citation lookup';
@@ -1883,20 +1886,20 @@
         crew.coordinator.focus = 'probe_gemini_env.mjs --seed-polyglot --write-env .env';
         crew.coordinator.toolName = 'run_command';
 
-        crew.cuj.status = 'working';
-        crew.cuj.activity = 'Attaching verified public URLs';
-        crew.cuj.focus = 'Grounded citations ready for docs/STATE_CONTRACT.json';
-        crew.cuj.toolName = 'search_web';
+        crew.research.status = 'working';
+        crew.research.activity = 'Attaching verified public URLs';
+        crew.research.focus = 'Grounded citations ready for docs/STATE_CONTRACT.json';
+        crew.research.toolName = 'search_web';
 
-        tickerAgent = 'cuj-researcher';
+        tickerAgent = 'research';
         tickerText = 'Polyglot caches hardlinked (<1s) & gemini-4-neon verified in .env + alberta-direct/.env';
       }
     } else if (t < 14) {
       // 7-14s: Phase 1 Lean Contract Lock -> HITL Plan Review Gate
       phase = 1;
       currentStage = 'plan';
-      crew.cuj.status = 'done';
-      crew.cuj.activity = 'Hot cocoa break after citations!';
+      crew.research.status = 'done';
+      crew.research.activity = 'Hot cocoa break after citations!';
 
       if (t < 10.8) {
         crew.coordinator.status = 'working';
@@ -2049,14 +2052,14 @@
       crew.uiPolish.toolName = 'edit_file';
 
       if (t >= 32.0) {
-        crew.e2eVerifier.status = 'working';
-        crew.e2eVerifier.stage = 'e2e';
-        crew.e2eVerifier.activity = 'Post-polish 3s DOM & MCP check';
-        crew.e2eVerifier.focus = 'Confirming 0 console/5xx errors & MCP round-trip';
-        crew.e2eVerifier.toolName = 'run_command';
+        crew.demoVerifier.status = 'working';
+        crew.demoVerifier.stage = 'e2e';
+        crew.demoVerifier.activity = 'Post-polish 3s DOM & MCP check';
+        crew.demoVerifier.focus = 'Confirming 0 console/5xx errors & MCP round-trip';
+        crew.demoVerifier.toolName = 'run_command';
       }
 
-      tickerAgent = t >= 34.5 ? 'e2e-verifier' : '@ui-polish';
+      tickerAgent = t >= 34.5 ? '@demo-verifier' : '@ui-polish';
       tickerText =
         t >= 34.5
           ? 'Phase 3 Polish PASS! Selectively reloaded :3000; 0 DOM/console/5xx errors & MCP green'
@@ -2072,11 +2075,11 @@
       crew.slicePortal.status = 'done';
       crew.sliceMcp.status = 'done';
 
-      crew.e2eVerifier.status = t >= 41.5 ? 'done' : 'working';
-      crew.e2eVerifier.stage = 'deck';
-      crew.e2eVerifier.activity = t >= 41.5 ? 'All 3 servers & MCP verified!' : 'Verifying :3000, :8000 & :8080';
-      crew.e2eVerifier.focus = 'Confirming live /api/health, ADK traces & zero-restart MCP link';
-      crew.e2eVerifier.toolName = 'run_command';
+      crew.demoVerifier.status = t >= 41.5 ? 'done' : 'working';
+      crew.demoVerifier.stage = 'deck';
+      crew.demoVerifier.activity = t >= 41.5 ? 'All 3 servers & MCP verified!' : 'Verifying :3000, :8000 & :8080';
+      crew.demoVerifier.focus = 'Confirming live /api/health, ADK traces & zero-restart MCP link';
+      crew.demoVerifier.toolName = 'run_command';
 
       crew.coordinator.status = t >= 41.5 ? 'done' : 'working';
       crew.coordinator.stage = 'deck';
@@ -2103,7 +2106,7 @@
       },
       {
         at: 0.8,
-        agent: 'cuj-researcher',
+        agent: 'research',
         stage: 'ideate',
         text: 'Checking public alberta.ca & canada.ca program rules and URLs',
         kind: 'subagent',
@@ -2229,7 +2232,7 @@
       },
       {
         at: 35.0,
-        agent: 'e2e-verifier',
+        agent: '@demo-verifier',
         stage: 'e2e',
         text: 'Post-polish 3s DOM check & verify_mcp_plugin.py PASS (0 console/5xx errors)',
         kind: 'done',
@@ -2366,14 +2369,14 @@
     const demoTokenUsage = computeDemoTokenUsage(
       [
         { agent: crew.coordinator, start: 0.4, end: 44, target: 42400 },
-        { agent: crew.cuj, start: 0.5, end: 7, target: 18600 },
+        { agent: crew.research, start: 0.5, end: 7, target: 18600 },
         { agent: crew.architect, start: 7, end: 10.8, target: 28900 },
         { agent: crew.sliceBackend, start: 14, end: 18.5, target: 52400 },
         { agent: crew.sliceAdk, start: 14, end: 26.5, target: 68200 },
         { agent: crew.slicePortal, start: 14, end: 23.5, target: 86400 },
         { agent: crew.sliceMcp, start: 14, end: 21.5, target: 44800 },
         { agent: crew.uiPolish, start: 29, end: 35, target: 26500 },
-        { agent: crew.e2eVerifier, start: 32, end: 41.5, target: 19400 },
+        { agent: crew.demoVerifier, start: 32, end: 41.5, target: 19400 },
       ],
       t,
     );
@@ -4670,12 +4673,9 @@
     if (clean.length <= maxChars) return clean;
     const shortened = clean
       .replace(/^@coordinator$/, '@coord')
-      .replace(/^cuj-researcher$/i, 'cuj-res')
       .replace(/^agent-architect$/i, 'arch')
-      .replace(/^stage-demo-verifier$/i, 'demo')
-      .replace(/^e2e-verifier$/i, 'e2e-qa')
-      .replace(/^ui-auditor$/i, 'ui-qa')
-      .replace(/^deck-auditor$/i, 'deck')
+      .replace(/^@?stage-demo-verifier$/i, 'demo')
+      .replace(/^@demo-verifier$/i, 'demo')
       .replace(/^@frontend-ui$/i, '@front')
       .replace(/^@agent-backend$/i, '@back');
     if (shortened.length <= maxChars) return shortened;
@@ -4961,7 +4961,7 @@
     c.fillStyle = '#1e293b';
     c.fillRect(bx + bw * 0.28, by + bh * 0.06, bw * 0.44, Math.max(2, bh * 0.045));
 
-    // Panel 1 (Blue marker)
+    // Panel 1 (Blue marker: 2 side-by-side triggers -> Persona Router -> Live Flowchart & Receipts)
     const topY = by + bh * 0.16;
     const bodyH = bh * 0.78;
     const p1x = bx + bw * 0.03;
@@ -4973,13 +4973,18 @@
     c.fillStyle = 'rgba(37, 99, 235, 0.78)';
     roundRectPath(c, p1x, topY, p1w, bh * 0.08, 2);
     c.fill();
-    for (let i = 0; i < 3; i += 1) {
-      c.strokeStyle = 'rgba(37, 99, 235, 0.72)';
-      roundRectPath(c, p1x + 3, topY + bh * (0.12 + i * 0.21), p1w - 6, bh * 0.17, 2);
-      c.stroke();
-    }
+    c.strokeStyle = 'rgba(37, 99, 235, 0.72)';
+    const halfW = (p1w - 9) * 0.5;
+    roundRectPath(c, p1x + 3, topY + bh * 0.12, halfW, bh * 0.22, 2);
+    c.stroke();
+    roundRectPath(c, p1x + 6 + halfW, topY + bh * 0.12, halfW, bh * 0.22, 2);
+    c.stroke();
+    roundRectPath(c, p1x + 3, topY + bh * 0.39, p1w - 6, bh * 0.17, 2);
+    c.stroke();
+    roundRectPath(c, p1x + 3, topY + bh * 0.60, p1w - 6, bh * 0.13, 2);
+    c.stroke();
 
-    // Panel 2 (Center ADK Graph Workflow - Indigo, Teal, Green, Amber)
+    // Panel 2 (Center ADK Graph Workflow - Indigo, Teal, Green, Amber stacked above DAG Executor)
     const p2x = bx + bw * 0.265;
     const p2w = bw * 0.46;
     c.strokeStyle = '#3730a3';
@@ -4991,13 +4996,13 @@
 
     // Inner workflow nodes
     const nodes = [
-      { x: 0.03, y: 0.12, w: 0.22, h: 0.14, col: '#4338ca' },
-      { x: 0.30, y: 0.11, w: 0.67, h: 0.16, col: '#3730a3' },
-      { x: 0.04, y: 0.31, w: 0.92, h: 0.16, col: '#0d9488' },
-      { x: 0.04, y: 0.51, w: 0.92, h: 0.16, col: '#16a34a' },
-      { x: 0.04, y: 0.71, w: 0.43, h: 0.12, col: '#d97706' },
-      { x: 0.51, y: 0.71, w: 0.45, h: 0.12, col: '#15803d' },
-      { x: 0.28, y: 0.86, w: 0.66, h: 0.09, col: '#4338ca' },
+      { x: 0.03, y: 0.11, w: 0.22, h: 0.13, col: '#4338ca' },
+      { x: 0.29, y: 0.11, w: 0.68, h: 0.13, col: '#3730a3' },
+      { x: 0.04, y: 0.27, w: 0.92, h: 0.13, col: '#0d9488' },
+      { x: 0.04, y: 0.43, w: 0.92, h: 0.12, col: '#16a34a' },
+      { x: 0.04, y: 0.58, w: 0.92, h: 0.10, col: '#d97706' },
+      { x: 0.04, y: 0.71, w: 0.92, h: 0.13, col: '#15803d' },
+      { x: 0.04, y: 0.87, w: 0.92, h: 0.09, col: '#4338ca' },
     ];
     for (const nd of nodes) {
       c.strokeStyle = nd.col;

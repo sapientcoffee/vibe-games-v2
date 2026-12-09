@@ -96,20 +96,20 @@ test('attachTokenUsage resolves brainRoots transcripts, attaches per-agent token
       {
         id: convB,
         conversationId: convB,
-        name: 'cuj-researcher',
-        displayName: 'cuj-researcher',
+        name: 'agent-architect',
+        displayName: 'agent-architect',
         role: 'subagent',
-        stage: 'ideate',
+        stage: 'plan',
         status: 'done',
         isStandby: false,
       },
       {
-        id: 'standby-deck-auditor',
+        id: 'standby-slice-1-fastapi_state',
         conversationId: null,
-        name: 'deck-auditor',
-        displayName: 'deck-auditor',
-        role: 'subagent',
-        stage: 'deck',
+        name: 'slice-1-fastapi_state',
+        displayName: '@slice-1-backend',
+        role: 'worker',
+        stage: 'build',
         status: 'idle',
         isStandby: true,
       },
@@ -124,7 +124,7 @@ test('attachTokenUsage resolves brainRoots transcripts, attaches per-agent token
     assert.equal(summary.byAgent.length, 2);
     assert.equal(summary.byAgent[0].displayName, '@coordinator');
     assert.equal(summary.byAgent[0].total, 20500);
-    assert.equal(summary.byAgent[1].displayName, 'cuj-researcher');
+    assert.equal(summary.byAgent[1].displayName, 'agent-architect');
     assert.equal(summary.byAgent[1].total, 3250);
     assert.equal(agents[2].tokens, null);
   } finally {

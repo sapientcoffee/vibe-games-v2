@@ -105,7 +105,7 @@ test('stage.js embedded unified Demo Mode models v2.5.0 4-slice polyglot ADK 2.x
   // Phase 3: On-demand docs/FEEDBACK.md Polish + post-polish verification at Desk 4
   const sPolish = buildUnifiedDemoState(33.0, { nowMs: 1_700_000_033_000 });
   const uiPolish = sPolish.agents.find((a) => a.name === 'ui-polish');
-  const verifier = sPolish.agents.find((a) => a.name === 'e2e-verifier');
+  const verifier = sPolish.agents.find((a) => a.name === 'stage-demo-verifier');
   assert.ok(uiPolish && uiPolish.status === 'working' && uiPolish.stage === 'e2e');
   assert.ok(verifier && verifier.status === 'working' && verifier.stage === 'e2e');
 
@@ -129,8 +129,7 @@ test('stage.js embedded unified Demo Mode models v2.5.0 4-slice polyglot ADK 2.x
 test('stage.js actor movement hands off standby seats and walks newly spawned slice workers through doorway', () => {
   const { canonicalActorKey, resolveNewActorSpawn } = loadActorMovementHelpers();
   assert.equal(canonicalActorKey({ name: 'architect-spec-writer' }), 'agent-architect');
-  assert.equal(canonicalActorKey({ name: 'stage-demo-verifier' }), 'e2e-verifier');
-  assert.equal(canonicalActorKey({ name: 'ui-polish' }), 'ui-auditor');
+  assert.equal(canonicalActorKey({ name: '@demo-verifier' }), 'stage-demo-verifier');
 
   const layout = {
     isVertical: false,

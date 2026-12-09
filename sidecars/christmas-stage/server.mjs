@@ -15,9 +15,9 @@ const __dirname = path.dirname(__filename);
 
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4321;
-const IDLE_TIMEOUT_MS = 120000;
-const IN_FLIGHT_TOOL_TIMEOUT_MS = 900000;
-const WORKFLOW_STAGE_FRESH_MS = 900000;
+const IDLE_TIMEOUT_MS = 600000;
+const IN_FLIGHT_TOOL_TIMEOUT_MS = 1200000;
+const WORKFLOW_STAGE_FRESH_MS = 1800000;
 const GRILL_IDLE_TIMEOUT_MS = 600000;
 const STALE_TTL_MS = 7200000;
 const MAX_POST_BODY_BYTES = 8192;
@@ -44,13 +44,6 @@ const STANDBY_ROSTER = [
     activity: 'Sipping peppermint mocha',
   },
   {
-    name: 'cuj-researcher',
-    displayName: 'cuj-researcher',
-    role: 'subagent',
-    stage: 'ideate',
-    activity: 'Checking alberta.ca citations',
-  },
-  {
     name: 'agent-architect',
     displayName: 'agent-architect',
     role: 'subagent',
@@ -58,25 +51,32 @@ const STANDBY_ROSTER = [
     activity: 'Drafting SPEC.md & STATE_CONTRACT',
   },
   {
-    name: 'rubric-judge',
-    displayName: 'rubric-judge',
-    role: 'subagent',
-    stage: 'e2e',
-    activity: 'Ready for optional 5-lens review',
+    name: 'slice-1-fastapi_state',
+    displayName: '@slice-1-backend',
+    role: 'worker',
+    stage: 'build',
+    activity: 'Ready to spin up FastAPI :8000',
   },
   {
-    name: 'ui-auditor',
-    displayName: 'ui-auditor',
-    role: 'subagent',
-    stage: 'e2e',
-    activity: 'Checking GoA contrast & 3s DOM',
+    name: 'slice-2-adk_agent',
+    displayName: '@slice-2-adk',
+    role: 'worker',
+    stage: 'build',
+    activity: 'Ready to build ADK 2.x :8080',
   },
   {
-    name: 'e2e-verifier',
-    displayName: 'e2e-verifier',
-    role: 'subagent',
-    stage: 'deck',
-    activity: 'Verifying :3000, :8000, :8080 & MCP',
+    name: 'slice-3-citizen_portal',
+    displayName: '@slice-3-portal',
+    role: 'worker',
+    stage: 'build',
+    activity: 'Ready to craft GoA Portal :3000',
+  },
+  {
+    name: 'slice-4-mcp_app_plugin',
+    displayName: '@slice-4-mcp',
+    role: 'worker',
+    stage: 'build',
+    activity: 'Ready to bundle MCP App ui://',
   },
 ];
 
@@ -212,6 +212,22 @@ function normalizeNameKey(name) {
   return name.trim().replace(/^@+/, '').toLowerCase();
 }
 
+function canonicalSliceKind(name) {
+  const key = normalizeNameKey(name);
+  if (!key) return '';
+  if (key.includes('fastapi_state')) return 'fastapi_state';
+  if (key.includes('adk_agent')) return 'adk_agent';
+  if (key.includes('citizen_portal')) return 'citizen_portal';
+  if (key.includes('mcp_app_plugin')) return 'mcp_app_plugin';
+  return '';
+}
+
+function isPlaceholderIdleActivity(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return true;
+  return /^(grabbing hot cocoa|warming up|sipping)/i.test(trimmed);
+}
+
 function formatDisplayName(name, role) {
   const clean = typeof name === 'string' ? name.trim() : '';
   if (!clean) return 'agent';
@@ -227,15 +243,10 @@ function normalizeRole(role, name) {
   const key = normalizeNameKey(name);
   if (key === 'coordinator') return 'coordinator';
   if (
-    key === 'cuj-researcher' ||
+    key === 'research' ||
     key === 'agent-architect' ||
     key === 'architect-spec-writer' ||
-    key === 'rubric-judge' ||
-    key.startsWith('rubric-judge-') ||
-    key === 'ui-auditor' ||
-    key === 'e2e-verifier' ||
-    key === 'stage-demo-verifier' ||
-    key === 'deck-auditor'
+    key === 'stage-demo-verifier'
   ) {
     return 'subagent';
   }
@@ -255,7 +266,6 @@ function inferStageFromText(text) {
   const lower = text.toLowerCase();
   if (
     lower.includes('vibe-deck-html') ||
-    lower.includes('deck-auditor') ||
     lower.includes('docs/deck') ||
     lower.includes('deck-template') ||
     lower.includes('capture_deck') ||
@@ -273,8 +283,6 @@ function inferStageFromText(text) {
   if (
     lower.includes('vibe-e2e') ||
     lower.includes('vibe_browser') ||
-    lower.includes('e2e-verifier') ||
-    lower.includes('ui-auditor') ||
     lower.includes('ui-polish') ||
     lower.includes('targeted polish') ||
     lower.includes('docs/feedback.md') ||
@@ -316,7 +324,6 @@ function inferStageFromText(text) {
   if (
     lower.includes('grill-me') ||
     lower.includes('vibe-brief') ||
-    lower.includes('cuj-researcher') ||
     lower.includes('01_brief') ||
     lower.includes('02_cuj')
   ) {
@@ -360,11 +367,8 @@ function inferStageFromName(name) {
   if (key.includes('stage-demo') || key.includes('demo-verif') || key.includes('demo-coach')) {
     return 'deck';
   }
-  if (key.includes('ui-audit') || key.includes('ui-polish') || key.includes('polish')) {
+  if (key.includes('ui-polish') || key.includes('polish')) {
     return 'e2e';
-  }
-  if (key.includes('rubric-judge')) {
-    return key.endsWith('-plan') ? 'plan' : 'e2e';
   }
   if (key.includes('e2e') || key.includes('verif') || key.includes('test') || key.includes('qa')) {
     return 'e2e';
@@ -2256,38 +2260,59 @@ function buildStateResponse({
       const transcriptPath = typeof raw.transcriptPath === 'string' ? raw.transcriptPath.trim() : '';
 
       // Zero-hook-latency transcript tail enrichment: keep working agents fresh while
-      // thinking or executing unhooked tools and surface live tool/stage updates from transcript.jsonl
-      if (status === 'working' && (transcriptPath || conversationId)) {
+      // thinking or executing unhooked tools, revive agents whose transcript advanced after Stop,
+      // and surface live tool/stage updates from transcript.jsonl
+      if ((status === 'working' || status === 'idle') && (transcriptPath || conversationId)) {
         const resolvedTranscript = resolveTranscriptPathForAgent(
           { transcriptPath, conversationId, isStandby: false },
           brainRoots,
         );
         const transcriptTel = resolvedTranscript ? readTranscriptTelemetry(resolvedTranscript) : null;
         if (transcriptTel) {
-          if (transcriptTel.mtimeMs > lastSeenMs) {
-            lastSeenMs = transcriptTel.mtimeMs;
+          const hookLastSeenMs = parseTimestampMs(raw.lastSeenMs) || 0;
+          const transcriptNewerThanHook = transcriptTel.mtimeMs > hookLastSeenMs + 2000;
+          const lastToolIsFinish = transcriptTel.lastTool?.toolName === 'finish';
+          if (
+            status === 'idle' &&
+            transcriptNewerThanHook &&
+            !lastToolIsFinish &&
+            nowMs - transcriptTel.mtimeMs <= IDLE_TIMEOUT_MS
+          ) {
+            status = 'working';
           }
-          if (transcriptTel.lastTool && transcriptTel.lastToolMs >= (parseTimestampMs(raw.lastSeenMs) || 0) - 5000) {
-            const lt = transcriptTel.lastTool;
-            const hookLastSeenMs = parseTimestampMs(raw.lastSeenMs) || 0;
-            const hadHookToolName = Boolean(toolName);
-            if (!hadHookToolName || transcriptTel.lastToolMs > hookLastSeenMs) {
-              toolName = sanitizeText(lt.toolName || toolName, 48);
+          if (status === 'working') {
+            if (transcriptTel.mtimeMs > lastSeenMs) {
+              lastSeenMs = transcriptTel.mtimeMs;
             }
-            if (lt.toolName === 'run_workflow' && !inFlightTool) {
-              inFlightTool = 'run_workflow';
-            }
-            if (lt.toolName === 'ask_question' && nowMs - transcriptTel.lastToolMs <= GRILL_IDLE_TIMEOUT_MS) {
-              status = 'grilling';
-              activity = 'Grilling scope (your turn!)';
-            } else if (!raw.focus && lt.activity && (!hadHookToolName || transcriptTel.lastToolMs >= hookLastSeenMs)) {
-              activity = sanitizeText(lt.activity, 52);
-            }
-            if (!rawPinnedStage) {
-              const inferredStage = inferStageFromText(`${lt.toolName || ''} ${lt.targetPath || ''} ${lt.activity || ''}`);
-              if (inferredStage) {
-                stage = inferredStage;
+            if (transcriptTel.lastTool && transcriptTel.lastToolMs >= hookLastSeenMs - 5000) {
+              const lt = transcriptTel.lastTool;
+              const hadHookToolName = Boolean(toolName);
+              if (!hadHookToolName || transcriptTel.lastToolMs > hookLastSeenMs) {
+                toolName = sanitizeText(lt.toolName || toolName, 48);
               }
+              if (lt.toolName === 'run_workflow' && !inFlightTool) {
+                inFlightTool = 'run_workflow';
+              }
+              if (lt.toolName === 'ask_question' && nowMs - transcriptTel.lastToolMs <= GRILL_IDLE_TIMEOUT_MS) {
+                status = 'grilling';
+                activity = 'Grilling scope (your turn!)';
+              } else if (
+                lt.activity &&
+                (!raw.focus || isPlaceholderIdleActivity(activity)) &&
+                (!hadHookToolName || transcriptTel.lastToolMs >= hookLastSeenMs)
+              ) {
+                activity = sanitizeText(lt.activity, 52);
+              } else if (isPlaceholderIdleActivity(activity) && raw.focus) {
+                activity = sanitizeText(raw.focus, 52);
+              }
+              if (!rawPinnedStage) {
+                const inferredStage = inferStageFromText(`${lt.toolName || ''} ${lt.targetPath || ''} ${lt.activity || ''}`);
+                if (inferredStage) {
+                  stage = inferredStage;
+                }
+              }
+            } else if (isPlaceholderIdleActivity(activity) && raw.focus) {
+              activity = sanitizeText(raw.focus, 52);
             }
           }
         }
@@ -2416,6 +2441,7 @@ function buildStateResponse({
   const unifiedAgents = [];
   const consumedTelemetryIds = new Set();
   const presentNameKeys = new Set();
+  const presentSliceKinds = new Set();
 
   for (const swarm of swarms) {
     if (!swarm.members || typeof swarm.members !== 'object') continue;
@@ -2523,6 +2549,8 @@ function buildStateResponse({
         lastSeenMs,
       });
       presentNameKeys.add(memberKey);
+      const memberSliceKind = canonicalSliceKind(memberKey);
+      if (memberSliceKind) presentSliceKinds.add(memberSliceKind);
     }
   }
 
@@ -2580,12 +2608,13 @@ function buildStateResponse({
     if (nameKey) {
       presentNameKeys.add(nameKey);
       if (nameKey === 'architect-spec-writer') presentNameKeys.add('agent-architect');
-      if (nameKey === 'stage-demo-verifier') presentNameKeys.add('e2e-verifier');
+      const telSliceKind = canonicalSliceKind(nameKey);
+      if (telSliceKind) presentSliceKinds.add(telSliceKind);
     }
   }
 
   // 3b. Reconcile active run_workflow workers from .vibe-stage.json so parallel slice & phase elves
-  // ALWAYS walk onto stage even when child conversations don't fire per-tool hooks
+  // ALWAYS stay on stage across long XHigh turns, unhooked tools, and background-command Stop pauses
   const stageFileCandidateRoots = [];
   if (effectiveProject) {
     stageFileCandidateRoots.push(effectiveProject);
@@ -2593,7 +2622,7 @@ function buildStateResponse({
     for (const proj of taggedProjects) {
       if (proj && proj.selected && proj.exists && typeof proj.path === 'string' && path.isAbsolute(proj.path)) {
         stageFileCandidateRoots.push(proj.path);
-        if (stageFileCandidateRoots.length >= 3) break;
+        if (stageFileCandidateRoots.length >= 8) break;
       }
     }
   }
@@ -2605,11 +2634,6 @@ function buildStateResponse({
     const stageData = loadedStage.data;
     const stageUpdatedMs =
       parseTimestampMs(stageData.updatedAt) || loadedStage.mtimeMs || 0;
-    const isFreshStageFile = stageUpdatedMs > 0 && nowMs - stageUpdatedMs <= WORKFLOW_STAGE_FRESH_MS;
-    if (!effectiveStageProject && isFreshStageFile) {
-      effectiveStageProject = rootCandidate;
-    }
-    if (!isFreshStageFile) continue;
 
     const stageProjName = path.basename(rootCandidate) || rootCandidate;
     const rawWorkers = Array.isArray(stageData.workers) ? stageData.workers : [];
@@ -2642,30 +2666,84 @@ function buildStateResponse({
       }
     }
 
+    const workingWorkerKeys = new Set();
+    const workingWorkerKinds = new Set();
+    for (const w of workerSources) {
+      const st = typeof w.status === 'string' ? w.status.toLowerCase() : 'working';
+      if (st !== 'working' && st !== 'grilling') continue;
+      const k = normalizeNameKey(w.name || w.id || '');
+      if (k) workingWorkerKeys.add(k);
+      const kind = canonicalSliceKind(k);
+      if (kind) workingWorkerKinds.add(kind);
+    }
+
+    let latestMatchingWorkerMs = 0;
+    for (const a of unifiedAgents) {
+      if (a.isStandby || (a.projectRoot && a.projectRoot !== rootCandidate)) continue;
+      const aKey = normalizeNameKey(a.name);
+      const aKind = canonicalSliceKind(aKey);
+      if (
+        workingWorkerKeys.has(aKey) ||
+        (aKind && workingWorkerKinds.has(aKind)) ||
+        (workingWorkerKeys.has('architect-spec-writer') && aKey === 'agent-architect')
+      ) {
+        if (a.lastSeenMs > latestMatchingWorkerMs) {
+          latestMatchingWorkerMs = a.lastSeenMs;
+        }
+      }
+    }
+
+    const stageEffectiveMs = Math.max(stageUpdatedMs, latestMatchingWorkerMs);
+    const isFreshStageFile =
+      stageUpdatedMs > 0 &&
+      nowMs - stageUpdatedMs <= STALE_TTL_MS &&
+      nowMs - stageEffectiveMs <= WORKFLOW_STAGE_FRESH_MS;
+    if (!effectiveStageProject && isFreshStageFile) {
+      effectiveStageProject = rootCandidate;
+    }
+    if (!isFreshStageFile) continue;
+
+    let activeWorkflowWorkerCount = 0;
+
     for (const w of workerSources) {
       const wNameKey = normalizeNameKey(w.name || w.id || '');
       if (!wNameKey) continue;
       const wStatusRaw = typeof w.status === 'string' ? w.status.toLowerCase() : 'working';
       const wStatus = VALID_STATUSES.has(wStatusRaw) ? wStatusRaw : 'working';
       const wUpdatedMs = parseTimestampMs(w.updatedAt) || stageUpdatedMs;
+      const wEffectiveMs = Math.max(wUpdatedMs, stageEffectiveMs);
       if (wStatus !== 'working' && wStatus !== 'grilling') continue;
-      if (nowMs - wUpdatedMs > WORKFLOW_STAGE_FRESH_MS) continue;
+      if (nowMs - wEffectiveMs > WORKFLOW_STAGE_FRESH_MS) continue;
 
+      const wSliceKind = canonicalSliceKind(wNameKey);
       const existingMatch = unifiedAgents.find((a) => {
         if (a.isStandby) return false;
+        if (a.projectRoot && a.projectRoot !== rootCandidate) return false;
         const aKey = normalizeNameKey(a.name);
         return (
           aKey === wNameKey ||
           (wNameKey === 'architect-spec-writer' && aKey === 'agent-architect') ||
-          (wNameKey === 'stage-demo-verifier' && aKey === 'e2e-verifier')
+          (wSliceKind && canonicalSliceKind(aKey) === wSliceKind)
         );
       });
       if (existingMatch) {
-        if (existingMatch.status !== 'working' && existingMatch.status !== 'grilling' && wUpdatedMs >= existingMatch.lastSeenMs) {
+        if (
+          existingMatch.status !== 'working' &&
+          existingMatch.status !== 'grilling' &&
+          (existingMatch.status !== 'done' || wUpdatedMs > existingMatch.lastSeenMs)
+        ) {
           existingMatch.status = wStatus;
           existingMatch.stage = normalizeStage(w.stage) || existingMatch.stage;
-          if (w.activity) existingMatch.activity = sanitizeText(w.activity, 52);
-          existingMatch.lastSeenMs = wUpdatedMs;
+          const revivedActivity =
+            existingMatch.focus ||
+            (!isPlaceholderIdleActivity(existingMatch.activity) ? existingMatch.activity : '') ||
+            w.activity ||
+            `Working on ${existingMatch.stage}`;
+          existingMatch.activity = sanitizeText(revivedActivity, 52);
+          existingMatch.lastSeenMs = Math.max(existingMatch.lastSeenMs || 0, wEffectiveMs);
+        }
+        if (existingMatch.status === 'working' || existingMatch.status === 'grilling') {
+          activeWorkflowWorkerCount += 1;
         }
         continue;
       }
@@ -2694,11 +2772,42 @@ function buildStateResponse({
         steps: [],
         toolName: typeof w.toolName === 'string' ? sanitizeText(w.toolName, 48) : '',
         isStandby: false,
-        lastSeenMs: wUpdatedMs,
+        lastSeenMs: wEffectiveMs,
       });
       presentNameKeys.add(wNameKey);
       if (wNameKey === 'architect-spec-writer') presentNameKeys.add('agent-architect');
-      if (wNameKey === 'stage-demo-verifier') presentNameKeys.add('e2e-verifier');
+      if (wSliceKind) presentSliceKinds.add(wSliceKind);
+      activeWorkflowWorkerCount += 1;
+    }
+
+    // While run_workflow has active workers (not paused at a human gate), keep the supervising
+    // coordinator on stage even though run_workflow runs asynchronously after the turn Stop hook.
+    const isPausedAtGate = Boolean(stageData?.competition?.gate);
+    if (activeWorkflowWorkerCount > 0 && !isPausedAtGate) {
+      const projectCoordinator = unifiedAgents.find(
+        (a) =>
+          !a.isStandby &&
+          a.role === 'coordinator' &&
+          (!a.projectRoot || a.projectRoot === rootCandidate),
+      );
+      if (
+        projectCoordinator &&
+        projectCoordinator.status !== 'working' &&
+        projectCoordinator.status !== 'grilling' &&
+        projectCoordinator.status !== 'done'
+      ) {
+        projectCoordinator.status = 'working';
+        projectCoordinator.stage = normalizeStage(stageData.currentStage) || projectCoordinator.stage || 'build';
+        const coordActivity =
+          projectCoordinator.focus ||
+          (!isPlaceholderIdleActivity(projectCoordinator.activity) ? projectCoordinator.activity : '') ||
+          `Coordinating ${activeWorkflowWorkerCount} active workflow worker${activeWorkflowWorkerCount === 1 ? '' : 's'}`;
+        projectCoordinator.activity = sanitizeText(coordActivity, 52);
+        if (!projectCoordinator.toolName) {
+          projectCoordinator.toolName = 'run_workflow';
+        }
+        projectCoordinator.lastSeenMs = Math.max(projectCoordinator.lastSeenMs || 0, stageEffectiveMs);
+      }
     }
   }
 
@@ -2788,7 +2897,8 @@ function buildStateResponse({
   // 6. Append cozy coffee-shop standby crew for any missing default roster slots
   for (const standby of STANDBY_ROSTER) {
     const key = normalizeNameKey(standby.name);
-    if (presentNameKeys.has(key)) continue;
+    const sliceKind = canonicalSliceKind(key);
+    if (presentNameKeys.has(key) || (sliceKind && presentSliceKinds.has(sliceKind))) continue;
     unifiedAgents.push({
       id: `standby-${key}`,
       conversationId: null,
@@ -2808,6 +2918,21 @@ function buildStateResponse({
       lastSeenMs: 0,
     });
     presentNameKeys.add(key);
+    if (sliceKind) presentSliceKinds.add(sliceKind);
+  }
+
+  // Keep per-project activeCount in sync with reconciled live working agents
+  const reconciledActiveByProject = new Map();
+  for (const agent of liveAgents) {
+    if (agent.status !== 'working' && agent.status !== 'grilling') continue;
+    const pRoot = agent.projectRoot || '';
+    if (!pRoot) continue;
+    reconciledActiveByProject.set(pRoot, (reconciledActiveByProject.get(pRoot) || 0) + 1);
+  }
+  for (const proj of taggedProjects) {
+    if (proj && typeof proj.path === 'string' && reconciledActiveByProject.has(proj.path)) {
+      proj.activeCount = Math.max(proj.activeCount || 0, reconciledActiveByProject.get(proj.path));
+    }
   }
 
   const completedStages = activeStagesMeta.filter((s) => stageStatus[s.id]?.isDone).map((s) => s.id);

@@ -105,7 +105,7 @@ test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> P
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
-  // 1. Default standby uses unified 5-stage pipeline with Polish & QA and no deck-auditor
+  // 1. Default standby uses unified 5-stage pipeline with agent-architect and the 4 parallel build slices
   const standby = await fetchJson(`http://127.0.0.1:${port}/api/state`);
   assert.equal(standby.stageVariant, 'unified');
   assert.equal(standby.stages[0].label, 'Ideate');
@@ -115,7 +115,9 @@ test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> P
   assert.equal(standby.stages[3].deskLabel, '4. Polish & QA');
   assert.equal(standby.stages[4].label, 'Demo Ready');
   assert.equal(standby.stages[4].deskLabel, '5. Demo Ready');
-  assert.equal(standby.agents.some((a) => a.name === 'rubric-judge'), true);
+  assert.equal(standby.agents.some((a) => a.name === 'agent-architect'), true);
+  assert.equal(standby.agents.some((a) => a.name === 'slice-1-fastapi_state'), true);
+  assert.equal(standby.agents.some((a) => a.name === 'rubric-judge'), false);
   assert.equal(standby.agents.some((a) => a.name === 'deck-auditor'), false);
 
   // 2. Pinned project tracks SPEC.md + STATE_CONTRACT.json + all 4 polyglot folders and marks all 5 done
@@ -133,7 +135,7 @@ test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> P
   assert.equal(state.completedStages.length, 5);
 });
 
-test('log_stage_event.mjs routes rubric-judge, ui-auditor, and demo verifier to their unified desks', async (t) => {
+test('log_stage_event.mjs routes architect, ui-polish, and demo verifier to their unified desks', async (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-hook-'));
   const stateDir = path.join(tmpRoot, 'state');
   fs.mkdirSync(stateDir, { recursive: true });
@@ -142,12 +144,12 @@ test('log_stage_event.mjs routes rubric-judge, ui-auditor, and demo verifier to 
   await runHook(
     {
       hookEventName: 'PreToolUse',
-      conversationId: 'conv-rubric-plan-1',
+      conversationId: 'conv-arch-plan-1',
       rootConversationId: 'conv-root-1',
       workspacePaths: [tmpRoot],
-      toolName: 'read_file',
+      toolName: 'write_file',
       toolArgs: { Path: path.join(tmpRoot, 'docs', 'SPEC.md') },
-      lastUserInput: '[vibe-role: rubric-judge-plan] Review locked plan',
+      lastUserInput: '[vibe-role: architect-spec-writer] Lock docs/SPEC.md and docs/STATE_CONTRACT.json',
     },
     stateDir,
     tmpRoot,
@@ -156,12 +158,12 @@ test('log_stage_event.mjs routes rubric-judge, ui-auditor, and demo verifier to 
   await runHook(
     {
       hookEventName: 'PreToolUse',
-      conversationId: 'conv-ui-audit-1',
+      conversationId: 'conv-ui-polish-1',
       rootConversationId: 'conv-root-1',
       workspacePaths: [tmpRoot],
-      toolName: 'read_file',
-      toolArgs: { Path: path.join(tmpRoot, 'docs', 'DESIGN.md') },
-      lastUserInput: '[vibe-role: ui-auditor] Audit projector readability',
+      toolName: 'edit_file',
+      toolArgs: { Path: path.join(tmpRoot, 'docs', 'FEEDBACK.md') },
+      lastUserInput: '[vibe-role: ui-polish] Apply open docs/FEEDBACK.md notes',
     },
     stateDir,
     tmpRoot,
@@ -431,4 +433,198 @@ test('server.mjs reconciles active .vibe-stage.json workflow workers and transcr
   assert.match(w4.activity, /Writing mcp_server\.py/, 'Transcript tail should surface live file activity');
   assert.equal(state.stageStatus.build.workingCount, 3);
   assert.equal(state.competition.adkUrl, 'http://127.0.0.1:8080');
+});
+
+test('server.mjs keeps active workflow subagents & coordinator on stage across long turns, Stop pauses, and legacy slice numbering', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-subagents-'));
+  const stateDir = path.join(tmpRoot, 'state');
+  const agentsDir = path.join(stateDir, 'agents');
+  const proj = path.join(tmpRoot, 'vibe-testing-social');
+  fs.mkdirSync(agentsDir, { recursive: true });
+  fs.mkdirSync(path.join(proj, 'docs'), { recursive: true });
+
+  const nowMs = Date.now();
+  const launchIso = new Date(nowMs - 8 * 60 * 1000).toISOString();
+  const stageUpdatedIso = new Date(nowMs - 1 * 60 * 1000).toISOString();
+
+  fs.writeFileSync(
+    path.join(proj, '.vibe-stage.json'),
+    JSON.stringify({
+      updatedAt: stageUpdatedIso,
+      currentStage: 'build',
+      competition: {
+        architecture: 'polyglot_adk_mcp',
+        modelId: 'gemini-4-neon',
+        totalSlices: 4,
+        completedSlices: 1,
+        currentWave: 1,
+        totalWaves: 1,
+        parallelActive: 3,
+        gate: '',
+      },
+      workers: [
+        {
+          id: 'workflow:slice-1-fastapi_state',
+          name: 'slice-1-fastapi_state',
+          role: 'worker',
+          stage: 'build',
+          status: 'working',
+          activity: 'Building Shared FastAPI Backend',
+          updatedAt: launchIso,
+        },
+        {
+          id: 'workflow:slice-2-citizen_portal',
+          name: 'slice-2-citizen_portal',
+          role: 'worker',
+          stage: 'build',
+          status: 'working',
+          activity: 'Building Citizen Web Portal',
+          updatedAt: launchIso,
+        },
+        {
+          id: 'workflow:slice-3-adk_agent',
+          name: 'slice-3-adk_agent',
+          role: 'worker',
+          stage: 'build',
+          status: 'working',
+          activity: 'Building ADK 2.x Workflow Agent',
+          updatedAt: launchIso,
+        },
+        {
+          id: 'workflow:slice-4-mcp_app_plugin',
+          name: 'slice-4-mcp_app_plugin',
+          role: 'worker',
+          stage: 'build',
+          status: 'done',
+          activity: 'Completed AGY MCP App Plugin',
+          updatedAt: stageUpdatedIso,
+        },
+      ],
+    }),
+  );
+
+  const writeAgent = (id, obj) => {
+    fs.writeFileSync(path.join(agentsDir, `${id}.json`), JSON.stringify({ id, rootId: id, projectRoot: proj, projectName: 'vibe-testing-social', workspacePath: proj, ...obj }) + '\n');
+  };
+
+  // 1. Slice 1: working, last hook 3 min ago (previously timed out at 120s)
+  writeAgent('conv-s1', {
+    name: 'slice-1-fastapi_state',
+    role: 'worker',
+    stage: 'build',
+    pinnedStage: 'build',
+    status: 'working',
+    activity: 'Implementing backend/server.py',
+    focus: 'Implementing backend/server.py',
+    toolName: 'update_focus',
+    inFlightTool: '',
+    lastSeenMs: nowMs - 3 * 60 * 1000,
+  });
+  // 2. Slice 2: last hook 11 min ago (even older than IDLE_TIMEOUT_MS, and newer than launchIso) -> revived by .vibe-stage.json
+  writeAgent('conv-s2', {
+    name: 'slice-2-citizen_portal',
+    role: 'worker',
+    stage: 'build',
+    pinnedStage: 'build',
+    status: 'working',
+    activity: 'Building GoA Citizen Portal',
+    focus: 'Building GoA Citizen Portal',
+    toolName: 'update_focus',
+    inFlightTool: '',
+    lastSeenMs: nowMs - 11 * 60 * 1000,
+  });
+  // 3. Slice 3: Stop fired 30s ago while waiting on background command -> kept on stage by .vibe-stage.json with focus intact
+  writeAgent('conv-s3', {
+    name: 'slice-3-adk_agent',
+    role: 'worker',
+    stage: 'build',
+    pinnedStage: 'build',
+    status: 'idle',
+    activity: 'Grabbing hot cocoa',
+    focus: 'Profiling ADK Workflow latency',
+    toolName: '',
+    inFlightTool: '',
+    lastSeenMs: nowMs - 30 * 1000,
+  });
+  // 4. Slice 4: genuinely done in .vibe-stage.json and idle in telemetry -> stays idle in coffee shop
+  writeAgent('conv-s4', {
+    name: 'slice-4-mcp_app_plugin',
+    role: 'worker',
+    stage: 'build',
+    pinnedStage: 'build',
+    status: 'idle',
+    activity: 'Grabbing hot cocoa',
+    focus: 'Completed Slice 4',
+    toolName: '',
+    inFlightTool: '',
+    lastSeenMs: nowMs - 60 * 1000,
+  });
+  // 5. Coordinator: Stop fired 8 min ago after launching background run_workflow -> kept on stage while workers run
+  writeAgent('conv-coord', {
+    name: 'coordinator',
+    role: 'coordinator',
+    stage: 'build',
+    status: 'idle',
+    activity: 'Grabbing hot cocoa',
+    focus: 'Running 4-way parallel build and live boot',
+    toolName: '',
+    inFlightTool: '',
+    lastSeenMs: nowMs - 8 * 60 * 1000,
+  });
+  // 6. Standalone subagent whose transcript advanced > 2s after Stop -> revived via transcript tail
+  const standaloneTranscript = path.join(tmpRoot, 'standalone-transcript.jsonl');
+  fs.writeFileSync(
+    standaloneTranscript,
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      created_at: new Date(nowMs - 5000).toISOString(),
+      input_tokens: 500,
+      cache_read_tokens: 100,
+      output_tokens: 80,
+      tool_calls: [{ name: 'run_command', args: { toolSummary: '"Verify API routes"' } }],
+    }) + '\n',
+  );
+  writeAgent('conv-standalone', {
+    name: 'api-tester',
+    role: 'subagent',
+    stage: 'e2e',
+    status: 'idle',
+    activity: 'Grabbing hot cocoa',
+    focus: 'Verifying API routes',
+    transcriptPath: standaloneTranscript,
+    toolName: '',
+    inFlightTool: '',
+    lastSeenMs: nowMs - 60 * 1000,
+  });
+
+  const port = 14394;
+  const serverProc = await startTempStageServer(port, stateDir, tmpRoot);
+  t.after(() => {
+    serverProc.kill('SIGTERM');
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  const state = await fetchJson(
+    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(proj)}`,
+  );
+
+  const byId = Object.fromEntries(state.agents.map((a) => [a.id, a]));
+  assert.equal(byId['conv-s1']?.status, 'working', 'Slice 1 must stay working after 3 min turn');
+  assert.equal(byId['conv-s2']?.status, 'working', 'Slice 2 must stay working via .vibe-stage.json even after 11 min');
+  assert.equal(byId['conv-s2']?.activity, 'Building GoA Citizen Portal', 'Slice 2 focus should be preserved');
+  assert.equal(byId['conv-s3']?.status, 'working', 'Slice 3 must stay working across background-command Stop pause');
+  assert.equal(byId['conv-s3']?.activity, 'Profiling ADK Workflow latency', 'Slice 3 focus should be preserved instead of Grabbing hot cocoa');
+  assert.equal(byId['conv-s4']?.status, 'idle', 'Completed Slice 4 must rest in coffee shop');
+  assert.equal(byId['conv-coord']?.status, 'working', 'Coordinator must stay working while workflow workers are active');
+  assert.equal(byId['conv-standalone']?.status, 'working', 'Standalone subagent with newer transcript must revive to working');
+  assert.equal(state.stageStatus.build.workingCount, 4, 'Build desk should show 3 active slices + supervising coordinator');
+
+  // Verify zero duplicate standby elves for adk_agent or citizen_portal despite legacy swapped slice numbers
+  const standbyAdk = state.agents.filter((a) => a.isStandby && a.name.includes('adk_agent'));
+  const standbyPortal = state.agents.filter((a) => a.isStandby && a.name.includes('citizen_portal'));
+  assert.equal(standbyAdk.length, 0, 'Must not add duplicate standby adk_agent elf');
+  assert.equal(standbyPortal.length, 0, 'Must not add duplicate standby citizen_portal elf');
+
+  const projSummary = state.projects.find((p) => p.path === proj);
+  assert.ok(projSummary && projSummary.activeCount >= 5, 'Project activeCount should reflect reconciled active agents');
 });
