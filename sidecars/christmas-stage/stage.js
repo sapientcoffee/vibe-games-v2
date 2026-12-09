@@ -6,7 +6,7 @@
     { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
     { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
     { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
-    { id: 'e2e', label: 'Audit & Polish', deskLabel: '4. Audit & Polish', index: 4 },
+    { id: 'e2e', label: 'Polish & QA', deskLabel: '4. Polish & QA', index: 4 },
     { id: 'deck', label: 'Demo Ready', deskLabel: '5. Demo Ready', index: 5 },
   ];
 
@@ -65,7 +65,7 @@
       model: 'antigravity',
       stage: 'plan',
       status: 'idle',
-      activity: 'Sketching Zod schemas over hot cocoa',
+      activity: 'Drafting SPEC.md & STATE_CONTRACT',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -79,7 +79,7 @@
       model: 'antigravity',
       stage: 'e2e',
       status: 'idle',
-      activity: 'Reviewing 5 judge lenses by the hearth',
+      activity: 'Ready for optional 5-lens review',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -93,7 +93,7 @@
       model: 'antigravity',
       stage: 'e2e',
       status: 'idle',
-      activity: 'Calibrating Alberta blue contrast',
+      activity: 'Checking GoA contrast & 3s DOM',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -107,7 +107,7 @@
       model: 'antigravity',
       stage: 'deck',
       status: 'idle',
-      activity: 'Rehearsing 6-min stage demo by the fire',
+      activity: 'Verifying :3000, :8000, :8080 & MCP',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -189,6 +189,37 @@
   const btnCloseConv = document.getElementById('btn-close-conv');
   const btnOpenServer = document.getElementById('btn-open-server');
   const btnCopyServer = document.getElementById('btn-copy-server');
+
+  const whiteboardModalEl = document.getElementById('whiteboard-modal');
+  const whiteboardModalCloseEl = document.getElementById('whiteboard-modal-close');
+  const whiteboardModalStageEl = document.getElementById('whiteboard-modal-stage');
+  const whiteboardModalImgEl = document.getElementById('whiteboard-modal-img');
+  const btnWbZoomOut = document.getElementById('btn-wb-zoom-out');
+  const btnWbZoomReset = document.getElementById('btn-wb-zoom-reset');
+  const btnWbZoomIn = document.getElementById('btn-wb-zoom-in');
+
+  // Preload dry-erase marker sketch for the workshop whiteboard & large lightbox
+  const WHITEBOARD_SKETCH_ASSET = {
+    src: './whiteboard-sketch.png',
+    img: null,
+    loaded: false,
+    failed: false,
+  };
+
+  if (typeof Image === 'function') {
+    const img = new Image();
+    img.decoding = 'async';
+    img.addEventListener('load', () => {
+      WHITEBOARD_SKETCH_ASSET.loaded = true;
+      WHITEBOARD_SKETCH_ASSET.failed = false;
+    });
+    img.addEventListener('error', () => {
+      WHITEBOARD_SKETCH_ASSET.loaded = false;
+      WHITEBOARD_SKETCH_ASSET.failed = true;
+    });
+    img.src = WHITEBOARD_SKETCH_ASSET.src;
+    WHITEBOARD_SKETCH_ASSET.img = img;
+  }
 
   // ---------- URL Params & App State ----------
   const conversationBridge = window.VibeStageConversationBridge || null;
@@ -396,6 +427,9 @@
     hoveredServerId: null,
     selectedTokenPoster: false,
     hoveredTokenPoster: false,
+    hoveredWhiteboard: false,
+    whiteboardOpen: false,
+    whiteboardZoom: 1,
     selectedSlicePlan: false,
     openConversationId: null,
     openConversationAgentId: null,
@@ -455,9 +489,68 @@
       scarf = '#f59e0b';
       hat = 'white-hat';
     } else if (
+      key.includes('fastapi') ||
+      key.includes('slice-1') ||
+      key.includes('backend')
+    ) {
+      // Slice 1: Shared FastAPI Backend Elf
+      sweater = '#1d4ed8';
+      sweaterTrim = '#e0f2fe';
+      scarf = '#f59e0b';
+      hat = 'elf-cap';
+      hatColor = '#1e40af';
+      hatTrim = '#e0f2fe';
+      tightsA = '#f8fafc';
+      tightsB = '#1d4ed8';
+      shoeColor = '#1e3a8a';
+    } else if (
+      key.includes('adk') ||
+      key.includes('slice-2')
+    ) {
+      // Slice 2: ADK 2.x Workflow Agent Elf
+      sweater = '#be123c';
+      sweaterTrim = '#fde68a';
+      scarf = '#15803d';
+      hat = 'elf-holly';
+      hatColor = '#be123c';
+      hatTrim = '#fde68a';
+      tightsA = '#fffbeb';
+      tightsB = '#15803d';
+      shoeColor = '#9f1239';
+    } else if (
+      key.includes('portal') ||
+      key.includes('slice-3') ||
+      key.includes('frontend')
+    ) {
+      // Slice 3: GoA Citizen Web Portal Elf
+      sweater = '#047857';
+      sweaterTrim = '#fef3c7';
+      scarf = '#dc2626';
+      hat = 'elf-striped';
+      hatColor = '#047857';
+      hatTrim = '#fef3c7';
+      tightsA = '#f8fafc';
+      tightsB = '#dc2626';
+      shoeColor = '#065f46';
+    } else if (
+      key.includes('mcp') ||
+      key.includes('slice-4')
+    ) {
+      // Slice 4: SEP-1865 AGY MCP App Elf
+      sweater = '#6d28d9';
+      sweaterTrim = '#fde68a';
+      scarf = '#38bdf8';
+      hat = 'elf-cap';
+      hatColor = '#5b21b6';
+      hatTrim = '#fde68a';
+      tightsA = '#f8fafc';
+      tightsB = '#7c3aed';
+      shoeColor = '#4c1d95';
+    } else if (
       key.includes('cuj') ||
       key.includes('research') ||
       key.includes('arch') ||
+      key.includes('spec') ||
       key.includes('plan')
     ) {
       // Research & Architecture Elves
@@ -472,13 +565,15 @@
       tightsB = cyanVariant ? '#0f766e' : '#0284c7';
       shoeColor = cyanVariant ? '#115e59' : '#075985';
     } else if (
+      key.includes('polish') ||
       key.includes('verif') ||
       key.includes('e2e') ||
       key.includes('audit') ||
       key.includes('deck') ||
-      key.includes('test')
+      key.includes('test') ||
+      key.includes('judge')
     ) {
-      // QA, E2E & Deck Audit Elves
+      // Polish, QA, E2E & Judge Elves
       const violetVariant = h % 2 === 0;
       sweater = violetVariant ? '#7c3aed' : '#b45309';
       sweaterTrim = '#fde68a';
@@ -645,8 +740,8 @@
         ideate: { x: stageW * 0.24, y: h * 0.555, w: Math.min(124, stageW * 0.16) },
         plan: { x: stageW * 0.515, y: h * 0.555, w: Math.min(124, stageW * 0.16) },
         build: { x: stageW * 0.785, y: h * 0.555, w: Math.min(132, stageW * 0.17) },
-        e2e: { x: stageW * 0.34, y: h * 0.785, w: Math.min(130, stageW * 0.165) },
-        deck: { x: stageW * 0.67, y: h * 0.785, w: Math.min(130, stageW * 0.165) },
+        e2e: { x: stageW * 0.46, y: h * 0.785, w: Math.min(130, stageW * 0.165) },
+        deck: { x: stageW * 0.76, y: h * 0.785, w: Math.min(130, stageW * 0.165) },
       };
 
       const fireplace = {
@@ -707,8 +802,9 @@
         { id: 'bistro-2a', kind: 'bistro', x: bistro2.x - bistro2.r - 28, y: bistro2.y + 2, facing: 1, nearFire: true },
         { id: 'bistro-1b', kind: 'bistro', x: bistro1.x + bistro1.r + 28, y: bistro1.y + 12, facing: -1, nearFire: false },
         { id: 'bistro-2b', kind: 'bistro', x: bistro2.x + bistro2.r + 28, y: bistro2.y + 12, facing: -1, nearFire: false },
-        // Priority 7: Cozy middle-right hearth standing spot
+        // Priority 7-8: Cozy hearth standing spots (enough distinct spots for all 9 crew members!)
         { id: 'hearth-stand', kind: 'stand', x: coffeeX + coffeeW * 0.54, y: wallY + coffeeFloorH * 0.62, facing: -1, nearFire: true },
+        { id: 'hearth-stand-left', kind: 'stand', x: coffeeX + coffeeW * 0.14, y: wallY + coffeeFloorH * 0.60, facing: 1, nearFire: true },
       ];
 
       const rackW = Math.max(100, Math.min(126, stageW * 0.142));
@@ -727,6 +823,25 @@
         y: Math.max(38, wallY - posterH - 4),
         w: Math.round(posterW),
         h: Math.round(posterH),
+      };
+
+      const stageFloorH = apronY - wallY;
+      const wbMaxW = Math.min(212, Math.max(118, stageW * 0.232));
+      const wbMaxH = Math.min(120, Math.max(66, stageFloorH * 0.36));
+      const wbW = Math.round(Math.min(wbMaxW, wbMaxH * (16 / 9)));
+      const wbH = Math.round(wbW * (9 / 16));
+      const wbLegH = Math.round(Math.max(16, Math.min(24, wbH * 0.23)));
+      const whiteboard = {
+        x: Math.round(Math.max(10, stageW * 0.018)),
+        y: Math.round(
+          Math.min(
+            apronY - wbH - wbLegH - 10,
+            Math.max(wallY + stageFloorH * 0.38, h * 0.69),
+          ),
+        ),
+        w: wbW,
+        h: wbH,
+        legH: wbLegH,
       };
 
       return {
@@ -750,6 +865,7 @@
           { x: stageW * 0.60, y: wallY * 0.14, w: stageW * 0.17, h: wallY * 0.62 },
         ],
         tokenPoster,
+        whiteboard,
         serverRack,
         desks,
         fireplace,
@@ -775,8 +891,8 @@
       ideate: { x: w * 0.21, y: stageH * 0.47, w: Math.min(88, w * 0.21) },
       plan: { x: w * 0.50, y: stageH * 0.47, w: Math.min(88, w * 0.21) },
       build: { x: w * 0.77, y: stageH * 0.47, w: Math.min(92, w * 0.22) },
-      e2e: { x: w * 0.31, y: stageH * 0.79, w: Math.min(100, w * 0.24) },
-      deck: { x: w * 0.69, y: stageH * 0.79, w: Math.min(100, w * 0.24) },
+      e2e: { x: w * 0.46, y: stageH * 0.79, w: Math.min(94, w * 0.22) },
+      deck: { x: w * 0.785, y: stageH * 0.79, w: Math.min(94, w * 0.22) },
     };
 
     const fireplace = {
@@ -855,6 +971,20 @@
       h: Math.round(vPosterH),
     };
 
+    const vStageFloorH = stageApronY - stageWallY;
+    const vWbMaxW = Math.min(124, Math.max(82, w * 0.285));
+    const vWbMaxH = Math.min(70, Math.max(46, vStageFloorH * 0.27));
+    const vWbW = Math.round(Math.min(vWbMaxW, vWbMaxH * (16 / 9)));
+    const vWbH = Math.round(vWbW * (9 / 16));
+    const vWbLegH = Math.round(Math.max(12, Math.min(18, vWbH * 0.24)));
+    const whiteboard = {
+      x: Math.round(Math.max(8, w * 0.025)),
+      y: Math.round(Math.min(stageApronY - vWbH - vWbLegH - 8, stageH * 0.72)),
+      w: vWbW,
+      h: vWbH,
+      legH: vWbLegH,
+    };
+
     return {
       isVertical: true,
       w,
@@ -873,6 +1003,7 @@
       tree: { x: w * 0.08, y: stageWallY + 24, scale: Math.min(0.78, stageH / 430) },
       windows: [{ x: w * 0.17, y: stageWallY * 0.14, w: w * 0.27, h: stageWallY * 0.66 }],
       tokenPoster,
+      whiteboard,
       serverRack,
       desks,
       fireplace,
@@ -885,9 +1016,25 @@
 
   // ---------- Character Actor State Machine ----------
   const actors = new Map();
+  let hasSyncedActors = false;
+  let coffeeStrollCooldown = 8.0;
+  let coffeeStrollCursor = 0;
   let lastRenderedHitboxes = [];
   let lastServerHitboxes = [];
   let lastTokenPosterHitbox = null;
+  let lastWhiteboardHitbox = null;
+
+  // --- BEGIN ACTOR_MOVEMENT ---
+  function canonicalActorKey(agent) {
+    const key = String(agent?.name || agent?.displayName || agent?.id || '')
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase();
+    if (key === 'architect-spec-writer') return 'agent-architect';
+    if (key === 'stage-demo-verifier') return 'e2e-verifier';
+    if (key === 'ui-polish') return 'ui-auditor';
+    return key;
+  }
 
   function isPointInStage(x, y, layout) {
     if (!layout.isVertical) {
@@ -917,6 +1064,74 @@
     ];
   }
 
+  function resolveNewActorSpawn({
+    agent,
+    onStage,
+    targetX,
+    targetY,
+    targetFacing,
+    retiredByKey,
+    hasSyncedOnce,
+    doorSpawnIndex,
+    layout,
+  }) {
+    const aliasKey = canonicalActorKey(agent);
+    const retired = aliasKey && retiredByKey ? retiredByKey.get(aliasKey) : null;
+    if (retired) {
+      const dist = Math.hypot(targetX - retired.x, targetY - retired.y);
+      const waypoints =
+        dist > 4 ? buildWaypoints(retired.x, retired.y, targetX, targetY, onStage, layout) : [];
+      return {
+        x: retired.x,
+        y: retired.y,
+        facing: retired.facing || targetFacing,
+        waypoints,
+        isWalking: waypoints.length > 0,
+      };
+    }
+
+    if (hasSyncedOnce && onStage && layout?.door?.coffeeSide) {
+      // Newly spawned live workers (e.g. parallel slice elves) stride out from Cocoa & Code through the doorway!
+      const stagger = ((doorSpawnIndex % 4) - 1.5) * 14 * (layout.scale || 1);
+      const startX = layout.isVertical
+        ? layout.door.coffeeSide.x + stagger
+        : layout.door.coffeeSide.x + (12 + Math.abs(stagger) * 0.5) * (layout.scale || 1);
+      const startY = layout.isVertical
+        ? layout.door.coffeeSide.y + (12 + Math.abs(stagger) * 0.5) * (layout.scale || 1)
+        : layout.door.coffeeSide.y + stagger;
+      const waypoints = buildWaypoints(startX, startY, targetX, targetY, true, layout);
+      return {
+        x: startX,
+        y: startY,
+        facing: layout.isVertical ? targetFacing : -1,
+        waypoints,
+        isWalking: waypoints.length > 0,
+      };
+    }
+
+    if (hasSyncedOnce && !onStage && layout?.door?.stageSide) {
+      const startX = layout.door.stageSide.x;
+      const startY = layout.door.stageSide.y;
+      const waypoints = buildWaypoints(startX, startY, targetX, targetY, false, layout);
+      return {
+        x: startX,
+        y: startY,
+        facing: layout.isVertical ? targetFacing : 1,
+        waypoints,
+        isWalking: waypoints.length > 0,
+      };
+    }
+
+    return {
+      x: targetX,
+      y: targetY,
+      facing: targetFacing,
+      waypoints: [],
+      isWalking: false,
+    };
+  }
+  // --- END ACTOR_MOVEMENT ---
+
   function syncActorsWithState(state) {
     const layout = appState.layout;
     if (!layout || !state) return;
@@ -930,9 +1145,19 @@
 
     const visibleIds = new Set(visibleAgents.map((a) => a.id));
 
-    // Remove actors that are no longer visible
-    for (const id of actors.keys()) {
+    // Preserve positions of retiring actors (e.g. standby -> live UUID) so replacements walk instead of teleporting
+    const retiredByKey = new Map();
+    for (const [id, actor] of actors.entries()) {
       if (!visibleIds.has(id)) {
+        const aliasKey = canonicalActorKey(actor.agent);
+        if (aliasKey && !retiredByKey.has(aliasKey)) {
+          retiredByKey.set(aliasKey, {
+            x: actor.x,
+            y: actor.y,
+            facing: actor.facing,
+            seatIndex: actor.seatIndex,
+          });
+        }
         actors.delete(id);
       }
     }
@@ -955,8 +1180,20 @@
     idleAgents.sort((a, b) => {
       const aExisting = actors.get(a.id);
       const bExisting = actors.get(b.id);
-      const aSeat = aExisting && aExisting.seatIndex >= 0 ? aExisting.seatIndex : 99;
-      const bSeat = bExisting && bExisting.seatIndex >= 0 ? bExisting.seatIndex : 99;
+      const aRet = retiredByKey.get(canonicalActorKey(a));
+      const bRet = retiredByKey.get(canonicalActorKey(b));
+      const aSeat =
+        aExisting && aExisting.seatIndex >= 0
+          ? aExisting.seatIndex
+          : aRet && aRet.seatIndex >= 0
+            ? aRet.seatIndex
+            : 99;
+      const bSeat =
+        bExisting && bExisting.seatIndex >= 0
+          ? bExisting.seatIndex
+          : bRet && bRet.seatIndex >= 0
+            ? bRet.seatIndex
+            : 99;
       if (aSeat !== bSeat) return aSeat - bSeat;
       return a.id.localeCompare(b.id);
     });
@@ -965,12 +1202,14 @@
     const seatAssignments = new Map();
     const usedSeats = new Set();
 
-    // First preserve existing seats if still idle
+    // First preserve existing seats if still idle (including standby -> live handoffs)
     for (const agent of idleAgents) {
       const existing = actors.get(agent.id);
-      if (existing && existing.seatIndex >= 0 && existing.seatIndex < layout.seats.length && !usedSeats.has(existing.seatIndex)) {
-        seatAssignments.set(agent.id, existing.seatIndex);
-        usedSeats.add(existing.seatIndex);
+      const retired = !existing ? retiredByKey.get(canonicalActorKey(agent)) : null;
+      const prevSeat = existing ? existing.seatIndex : retired ? retired.seatIndex : -1;
+      if (prevSeat >= 0 && prevSeat < layout.seats.length && !usedSeats.has(prevSeat)) {
+        seatAssignments.set(agent.id, prevSeat);
+        usedSeats.add(prevSeat);
       }
     }
     // Assign remaining idle agents to best available seats (0, 1 = fireside armchairs!)
@@ -986,6 +1225,8 @@
       usedSeats.add(chosen);
       seatAssignments.set(agent.id, chosen);
     }
+
+    let doorSpawnIndex = 0;
 
     // Compute targets for every visible agent
     for (const agent of visibleAgents) {
@@ -1008,15 +1249,16 @@
         deskSlotCount = count;
         const desk = layout.desks[stageId];
         const spread = layout.isVertical
-          ? (count >= 3 ? 45 : 44)
-          : (count >= 3 ? 60 : 62) * layout.scale;
+          ? (count >= 4 ? 36 : count >= 3 ? 42 : 44)
+          : (count >= 4 ? 50 : count >= 3 ? 56 : 62) * layout.scale;
         const offsetX = (idx - (count - 1) / 2) * spread;
         const rawX = desk.x + offsetX;
         const minX = layout.stage.x + 34;
         const maxX = layout.stage.x + layout.stage.w - 34;
         targetX = Math.max(minX, Math.min(maxX, rawX));
-        // Stand neatly behind the workstation (elves get a subtle step-stool lift so they peek clearly over monitors)
-        targetY = desk.y - (isElfAgent(agent) ? 6 : 2) * layout.scale;
+        // Stand neatly behind the workstation (4+ parallel slice elves stagger slightly for clear silhouettes)
+        const depthStagger = count >= 4 && idx % 2 === 1 ? 5 * layout.scale : 0;
+        targetY = desk.y - ((isElfAgent(agent) ? 6 : 2) * layout.scale + depthStagger);
         targetFacing = offsetX >= 0 ? -1 : 1;
       } else {
         seatIndex = seatAssignments.get(agent.id) ?? 0;
@@ -1031,20 +1273,34 @@
 
       let actor = actors.get(agent.id);
       if (!actor) {
+        const spawn = resolveNewActorSpawn({
+          agent,
+          onStage,
+          targetX,
+          targetY,
+          targetFacing,
+          retiredByKey,
+          hasSyncedOnce: hasSyncedActors,
+          doorSpawnIndex,
+          layout,
+        });
+        if (onStage && !retiredByKey.has(canonicalActorKey(agent))) {
+          doorSpawnIndex += 1;
+        }
         actor = {
           id: agent.id,
           agent,
           traits: getCharacterTraits(agent),
-          x: targetX,
-          y: targetY,
+          x: spawn.x,
+          y: spawn.y,
           targetX,
           targetY,
-          waypoints: [],
-          facing: targetFacing,
+          waypoints: spawn.waypoints,
+          facing: spawn.facing,
           targetFacing,
           walkPhase: Math.random() * Math.PI * 2,
           workPhase: Math.random() * Math.PI * 2,
-          isWalking: false,
+          isWalking: spawn.isWalking,
           prevStatus: agent.status,
           prevStage: stageId,
           seatIndex,
@@ -1053,6 +1309,7 @@
           deskSlotIndex,
           deskSlotCount,
           celebrateTimer: 0,
+          strollState: null,
         };
         actors.set(agent.id, actor);
       } else {
@@ -1090,19 +1347,30 @@
         actor.targetFacing = targetFacing;
 
         const distToNewTarget = Math.hypot(targetX - actor.targetX, targetY - actor.targetY);
-        if (distToNewTarget > 4) {
+        if (onStage && actor.strollState) {
+          actor.strollState = null;
+          actor.targetX = targetX;
+          actor.targetY = targetY;
+          actor.waypoints = buildWaypoints(actor.x, actor.y, targetX, targetY, true, layout);
+          actor.isWalking = actor.waypoints.length > 0;
+        } else if (distToNewTarget > 4) {
+          actor.strollState = null;
           actor.targetX = targetX;
           actor.targetY = targetY;
           actor.waypoints = buildWaypoints(actor.x, actor.y, targetX, targetY, onStage, layout);
+          actor.isWalking = actor.waypoints.length > 0;
         }
       }
     }
+
+    hasSyncedActors = true;
   }
 
   function snapActorsToResizedLayout() {
     const layout = appState.layout;
     if (!layout) return;
     for (const actor of actors.values()) {
+      actor.strollState = null;
       actor.targetX = -9999; // Force target recompute on next sync
     }
     if (appState.activeState) {
@@ -1117,10 +1385,61 @@
     }
   }
 
+  function updateCoffeeShopStrolls(dt, layout) {
+    if (!layout?.counter) return;
+    let activeStrollers = 0;
+    const candidates = [];
+    for (const actor of actors.values()) {
+      if (actor.strollState) {
+        activeStrollers += 1;
+        if (actor.strollState.phase === 'at_bar' && actor.waypoints.length === 0) {
+          actor.strollState.waitTimer -= dt;
+          if (actor.strollState.waitTimer <= 0) {
+            actor.strollState.phase = 'returning';
+            actor.waypoints = [{ x: actor.targetX, y: actor.targetY }];
+            actor.isWalking = true;
+          }
+        }
+        continue;
+      }
+      if (
+        !isOnStageStatus(actor.agent.status) &&
+        !actor.isWalking &&
+        actor.waypoints.length === 0 &&
+        actor.id !== appState.selectedAgentId &&
+        actor.id !== appState.hoveredAgentId &&
+        actor.seatKind !== 'stool'
+      ) {
+        candidates.push(actor);
+      }
+    }
+
+    if (activeStrollers > 0 || candidates.length === 0) return;
+
+    coffeeStrollCooldown -= dt;
+    if (coffeeStrollCooldown > 0) return;
+    coffeeStrollCooldown = 11.5;
+
+    const chosen = candidates[coffeeStrollCursor % candidates.length];
+    coffeeStrollCursor += 1;
+    const barX = layout.counter.x + layout.counter.w * 0.28;
+    const barY = layout.counter.y + layout.counter.h + 18 * (layout.scale || 1);
+    if (Math.hypot(barX - chosen.x, barY - chosen.y) < 18) return;
+
+    chosen.strollState = {
+      phase: 'to_bar',
+      waitTimer: 3.0,
+    };
+    chosen.waypoints = [{ x: barX, y: barY }];
+    chosen.isWalking = true;
+  }
+
   function updateActors(dt) {
     const layout = appState.layout;
     if (!layout) return;
     const speed = 150 * layout.scale;
+
+    updateCoffeeShopStrolls(dt, layout);
 
     for (const actor of actors.values()) {
       if (actor.celebrateTimer > 0) {
@@ -1141,7 +1460,15 @@
           actor.waypoints.shift();
           if (actor.waypoints.length === 0) {
             actor.isWalking = false;
-            actor.facing = actor.targetFacing;
+            if (actor.strollState?.phase === 'to_bar') {
+              actor.strollState.phase = 'at_bar';
+              actor.facing = 1;
+            } else if (actor.strollState?.phase === 'returning') {
+              actor.strollState = null;
+              actor.facing = actor.targetFacing;
+            } else {
+              actor.facing = actor.targetFacing;
+            }
           }
         } else {
           actor.isWalking = true;
@@ -1154,7 +1481,9 @@
         }
       } else {
         actor.isWalking = false;
-        actor.facing = actor.targetFacing;
+        if (!actor.strollState) {
+          actor.facing = actor.targetFacing;
+        }
         actor.workPhase += dt * (isElf ? 7.6 : 6.2);
       }
     }
@@ -1283,12 +1612,13 @@
     const t = ((safeElapsed % DEMO_DURATION) + DEMO_DURATION) % DEMO_DURATION;
     const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const projectName = 'alberta-life-hub';
-    const projectRoot = '/workspace/alberta-life-hub';
+    const projectName = 'alberta-direct';
+    const projectRoot = '/workspace/alberta-direct';
 
     let currentStage = 'ideate';
     let phase = 0;
-    let tickerText = 'Roasting chestnuts at Ideate: 2 fast scoping clicks (your turn!)';
+    let activeGate = '';
+    let tickerText = 'Roasting chestnuts at Ideate: 1 fast scope question (your turn!)';
     let tickerAgent = '@coordinator';
 
     const crew = {
@@ -1307,10 +1637,10 @@
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Seed Next.js kit & probe Gemini/Vertex', startAt: 3.5, doneAt: 8 },
-            { title: 'Lock Contract & 5-way Plan Review', startAt: 8, doneAt: 15 },
-            { title: 'Boot :3000 & hot-enable Live toggle', startAt: 15, doneAt: 28 },
-            { title: 'Harden demo path, Alt+R & DEMO_SCRIPT.md', startAt: 37, doneAt: 41.5 },
+            { title: 'Probe Gemini & seed polyglot FE_KIT cache', startAt: 3.5, doneAt: 7.0 },
+            { title: 'Pause at HITL Plan Review Gate (plan_review.md)', startAt: 10.8, doneAt: 14.0 },
+            { title: 'Progressive live boot (:8000, :3000, :8080) & checkpoint', startAt: 18.5, doneAt: 29.0 },
+            { title: 'Verify Demo+Live modes, MCP ui:// & Build Summary', startAt: 37.0, doneAt: 41.5 },
           ],
           t,
         ),
@@ -1334,8 +1664,7 @@
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Fetch alberta.ca & canada.ca program rules', startAt: 0.4, doneAt: 6.5 },
-            { title: 'Ground public citations for 3 personas', startAt: 4.0, doneAt: 8 },
+            { title: 'Fetch real alberta.ca & canada.ca program URLs', startAt: 0.5, doneAt: 6.5 },
           ],
           t,
         ),
@@ -1347,7 +1676,7 @@
       architect: {
         id: 'demo-agent-architect',
         conversationId: null,
-        name: 'agent-architect',
+        name: 'architect-spec-writer',
         displayName: 'agent-architect',
         role: 'subagent',
         model: 'gemini-4-neon',
@@ -1355,12 +1684,12 @@
         projectRoot,
         stage: 'plan',
         status: 'idle',
-        activity: 'By the fire with hot cocoa',
+        activity: 'Drafting SPEC.md & STATE_CONTRACT',
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Write lean docs/SPEC.md & docs/DESIGN.md', startAt: 8, doneAt: 11.5 },
-            { title: 'Lock src/lib/schemas.ts & fixtures.ts', startAt: 10.5, doneAt: 14.8 },
+            { title: 'Write lean docs/SPEC.md (<=90 lines)', startAt: 7.0, doneAt: 9.2 },
+            { title: 'Lock docs/STATE_CONTRACT.json & Demo payload', startAt: 9.0, doneAt: 10.8 },
           ],
           t,
         ),
@@ -1369,36 +1698,11 @@
         isDemo: true,
         lastSeenMs: nowMs,
       },
-      rubricJudge: {
-        id: 'demo-rubric-judge',
+      sliceBackend: {
+        id: 'demo-slice-1-fastapi_state',
         conversationId: null,
-        name: 'rubric-judge',
-        displayName: 'rubric-judge',
-        role: 'subagent',
-        model: 'gemini-4-hydrogen',
-        projectName,
-        projectRoot,
-        stage: 'plan',
-        status: 'idle',
-        activity: 'Reviewing 5 judge lenses by the hearth',
-        focus: '',
-        steps: makeDemoSteps(
-          [
-            { title: '5-way parallel Plan Review (5 lenses)', startAt: 11.5, doneAt: 15 },
-            { title: '5-way parallel Implementation Review', startAt: 28.2, doneAt: 34.5 },
-          ],
-          t,
-        ),
-        toolName: '',
-        isStandby: false,
-        isDemo: true,
-        lastSeenMs: nowMs,
-      },
-      frontend: {
-        id: 'demo-frontend-ui',
-        conversationId: null,
-        name: 'frontend-ui',
-        displayName: '@frontend-ui',
+        name: 'slice-1-fastapi_state',
+        displayName: '@slice-1-backend',
         role: 'worker',
         model: 'gemini-4-neon',
         projectName,
@@ -1409,9 +1713,8 @@
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Track A: Build Mock-First Civic UI', startAt: 15, doneAt: 21.5 },
-            { title: 'Wire 3-Tab Show Your Receipts Drawer', startAt: 18, doneAt: 22.5 },
-            { title: 'Fold FEEDBACK.md + Audit polish pass', startAt: 32, doneAt: 36.5 },
+            { title: 'Build backend/server.py (:8000) & /workflow-state', startAt: 14.0, doneAt: 16.8 },
+            { title: 'Guard /ministries/* with _verify_consent_grant (403)', startAt: 16.5, doneAt: 18.5 },
           ],
           t,
         ),
@@ -1420,24 +1723,23 @@
         isDemo: true,
         lastSeenMs: nowMs,
       },
-      backend: {
-        id: 'demo-agent-backend',
+      sliceAdk: {
+        id: 'demo-slice-2-adk_agent',
         conversationId: null,
-        name: 'agent-backend',
-        displayName: '@agent-backend',
+        name: 'slice-2-adk_agent',
+        displayName: '@slice-2-adk',
         role: 'worker',
         model: 'gemini-4-neon',
         projectName,
         projectRoot,
         stage: 'build',
         status: 'idle',
-        activity: 'Refilling espresso cup',
+        activity: 'Refilling peppermint cocoa',
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Track B: Build src/lib/agent.ts & tools', startAt: 15, doneAt: 22 },
-            { title: 'Wire SSE /api/agent & /api/health', startAt: 20, doneAt: 25.5 },
-            { title: 'Verify live Gemini/Vertex smoke test', startAt: 24, doneAt: 28 },
+            { title: 'Build ADK 2.x Workflow + lazy OpenAPIToolset (:8080)', startAt: 14.0, doneAt: 22.5 },
+            { title: 'Attach HITL callbacks & smoke_test_adk_agent.py', startAt: 22.5, doneAt: 26.5 },
           ],
           t,
         ),
@@ -1446,23 +1748,72 @@
         isDemo: true,
         lastSeenMs: nowMs,
       },
-      uiAuditor: {
-        id: 'demo-ui-auditor',
+      slicePortal: {
+        id: 'demo-slice-3-citizen_portal',
         conversationId: null,
-        name: 'ui-auditor',
-        displayName: 'ui-auditor',
-        role: 'subagent',
+        name: 'slice-3-citizen_portal',
+        displayName: '@slice-3-portal',
+        role: 'worker',
+        model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
+        stage: 'build',
+        status: 'idle',
+        activity: 'Sipping spiced cocoa',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Build GoA Simple Launch -> 40/60 Split Portal (:3000)', startAt: 14.0, doneAt: 20.5 },
+            { title: 'Wire explicit Demo | Live toggle, HITL & Receipts', startAt: 20.5, doneAt: 23.5 },
+          ],
+          t,
+        ),
+        toolName: '',
+        isStandby: false,
+        isDemo: true,
+        lastSeenMs: nowMs,
+      },
+      sliceMcp: {
+        id: 'demo-slice-4-mcp_app_plugin',
+        conversationId: null,
+        name: 'slice-4-mcp_app_plugin',
+        displayName: '@slice-4-mcp',
+        role: 'worker',
+        model: 'gemini-4-neon',
+        projectName,
+        projectRoot,
+        stage: 'build',
+        status: 'idle',
+        activity: 'Warming up by the fire',
+        focus: '',
+        steps: makeDemoSteps(
+          [
+            { title: 'Build alberta-gov-plugin/ stdio MCP + ui:// bundle', startAt: 14.0, doneAt: 19.5 },
+            { title: 'Run verify_mcp_plugin.py (SEP-1865 single-file HTML)', startAt: 19.5, doneAt: 21.5 },
+          ],
+          t,
+        ),
+        toolName: '',
+        isStandby: false,
+        isDemo: true,
+        lastSeenMs: nowMs,
+      },
+      uiPolish: {
+        id: 'demo-ui-polish',
+        conversationId: null,
+        name: 'ui-polish',
+        displayName: '@ui-polish',
+        role: 'worker',
         model: 'gemini-4-neon',
         projectName,
         projectRoot,
         stage: 'e2e',
         status: 'idle',
-        activity: 'Calibrating Alberta blue contrast',
+        activity: 'Checking GoA contrast & 3s DOM',
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Run fast DOM check (--mode quick)', startAt: 22.5, doneAt: 27.5 },
-            { title: 'Audit projector >=15px & Light/Dark', startAt: 28.2, doneAt: 35.5 },
+            { title: 'Apply [frontend]/[backend] notes from docs/FEEDBACK.md', startAt: 29.0, doneAt: 35.0 },
           ],
           t,
         ),
@@ -1482,12 +1833,12 @@
         projectRoot,
         stage: 'deck',
         status: 'idle',
-        activity: 'Rehearsing 6-min demo by the fire',
+        activity: 'Verifying :3000, :8000, :8080 & MCP',
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Verify Tailwind v4 CSS & 0 console errors', startAt: 29, doneAt: 36.5 },
-            { title: 'Lock docs/DEMO_SCRIPT.md & Judge Q&A', startAt: 37, doneAt: 41.5 },
+            { title: 'Run 3s DOM check & verify_mcp_plugin.py post-polish', startAt: 32.0, doneAt: 36.8 },
+            { title: 'Confirm live :3000/:8000/:8080 & MCP plugin symlink', startAt: 37.0, doneAt: 41.5 },
           ],
           t,
         ),
@@ -1498,365 +1849,398 @@
       },
     };
 
-    if (t < 8) {
-      // 0-8s: Ideate (public alberta.ca citations + 2 fast scoping clicks + Gemini probe)
+    if (t < 7) {
+      // 0-7s: Phase 0 Fast Kickoff (1 scope question + optional alberta.ca check + Gemini/polyglot cache probe)
       phase = 0;
       currentStage = 'ideate';
       crew.coordinator.stage = 'ideate';
       crew.cuj.stage = 'ideate';
 
-      if (t < 3.6) {
+      if (t < 0.45) {
+        // Brief beat at hearth so direct ?demo=1 loads also show characters standing up & walking through doorway
+        crew.coordinator.status = 'idle';
+        crew.coordinator.activity = 'Ready to kick off /vibe-sprint';
+        crew.cuj.status = 'idle';
+        crew.cuj.activity = 'Standing by for alberta.ca check';
+        tickerAgent = '@coordinator';
+        tickerText = 'Starting /vibe-sprint fast-demo workflow (4-slice ADK 2.x + MCP App)';
+      } else if (t < 3.5) {
         crew.coordinator.status = 'grilling';
-        crew.coordinator.activity = '2 fast scoping clicks (your turn!)';
-        crew.coordinator.focus = 'Inline blueprint card + combined 2-question ask_question';
+        crew.coordinator.activity = '1 fast scope question (your turn!)';
+        crew.coordinator.focus = 'Confirming personas, GoA theme & Open Data toggle';
         crew.coordinator.toolName = 'ask_question';
 
         crew.cuj.status = 'working';
-        crew.cuj.activity = 'Fetching alberta.ca citations';
-        crew.cuj.focus = 'Grounding public program rules & real URLs';
+        crew.cuj.activity = 'Checking alberta.ca program URLs';
+        crew.cuj.focus = 'Verifying public program eligibility & citations';
         crew.cuj.toolName = 'search_web';
 
         tickerAgent = '@coordinator';
-        tickerText = 'Roasting chestnuts at Ideate: 2 fast scoping clicks (your turn!)';
+        tickerText = 'Phase 0 Kickoff: 1 concise scope question & alberta.ca citation lookup';
       } else {
         crew.coordinator.status = 'working';
-        crew.coordinator.activity = 'Probing Gemini + Next.js cache';
-        crew.coordinator.focus = 'probe_gemini_env.mjs --seed-stage65 --write-env .env.local';
+        crew.coordinator.activity = 'Probing Gemini + polyglot FE_KIT';
+        crew.coordinator.focus = 'probe_gemini_env.mjs --seed-polyglot --write-env .env';
         crew.coordinator.toolName = 'run_command';
 
         crew.cuj.status = 'working';
-        crew.cuj.activity = 'Locking 3 persona citations';
-        crew.cuj.focus = 'Verifying public alberta.ca & canada.ca rules';
+        crew.cuj.activity = 'Attaching verified public URLs';
+        crew.cuj.focus = 'Grounded citations ready for docs/STATE_CONTRACT.json';
         crew.cuj.toolName = 'search_web';
 
         tickerAgent = 'cuj-researcher';
-        tickerText = 'Pre-warmed kit linked & gemini-4-neon ready! Grounding public citations';
+        tickerText = 'Polyglot caches hardlinked (<1s) & gemini-4-neon verified in .env + alberta-direct/.env';
       }
-    } else if (t < 15) {
-      // 8-15s: Plan (Contract Lock + 5-Way Parallel rubric-judge Plan Review)
+    } else if (t < 14) {
+      // 7-14s: Phase 1 Lean Contract Lock -> HITL Plan Review Gate
       phase = 1;
       currentStage = 'plan';
       crew.cuj.status = 'done';
       crew.cuj.activity = 'Hot cocoa break after citations!';
 
-      crew.coordinator.status = 'working';
-      crew.coordinator.stage = 'plan';
-      crew.coordinator.activity = t < 11.5 ? 'Locking SPEC & Zod contract' : 'Merging 5-way Judge Plan Review';
-      crew.coordinator.focus = 'Verifying tsc --noEmit & patching CRITICAL plan gaps';
-      crew.coordinator.toolName = 'run_workflow';
+      if (t < 10.8) {
+        crew.coordinator.status = 'working';
+        crew.coordinator.stage = 'plan';
+        crew.coordinator.activity = 'Locking SPEC.md & STATE_CONTRACT';
+        crew.coordinator.focus = 'Running Phase 1 Lean Contract Lock (run_workflow)';
+        crew.coordinator.toolName = 'run_workflow';
 
-      crew.architect.status = 'working';
-      crew.architect.stage = 'plan';
-      crew.architect.activity = 'Locking schemas.ts + fixtures.ts';
-      crew.architect.focus = 'Writing docs/SPEC.md, docs/DESIGN.md & Zod contract';
-      crew.architect.toolName = 'write_file';
+        crew.architect.status = 'working';
+        crew.architect.stage = 'plan';
+        crew.architect.activity = t < 9.0 ? 'Writing docs/SPEC.md (<=90 lines)' : 'Locking docs/STATE_CONTRACT.json';
+        crew.architect.focus = 'Defining 4-slice ports, 403 consent guard & Demo payload';
+        crew.architect.toolName = 'write_file';
 
-      if (t >= 11.5) {
-        crew.rubricJudge.status = 'working';
-        crew.rubricJudge.stage = 'plan';
-        crew.rubricJudge.activity = '5-way Judge Plan Review (5 lenses)';
-        crew.rubricJudge.focus = 'Adversarial review across all 5 official judge lenses';
-        crew.rubricJudge.toolName = 'read_file';
-        tickerAgent = 'rubric-judge';
-        tickerText = 'Phase 1: 5-way parallel rubric-judge Plan Review auditing SPEC & DESIGN';
-      } else {
         tickerAgent = 'agent-architect';
-        tickerText = 'Phase 1 Contract Lock: docs/SPEC.md, docs/DESIGN.md, schemas.ts & fixtures.ts';
+        tickerText = 'Phase 1 Lean Contract Lock: docs/SPEC.md & docs/STATE_CONTRACT.json';
+      } else {
+        // HITL Plan Review Gate pause before Wave 1 coding starts!
+        activeGate = 'plan_review_gate';
+        crew.architect.status = 'done';
+        crew.architect.activity = 'Contract locked - sipping cocoa!';
+
+        crew.coordinator.status = 'grilling';
+        crew.coordinator.stage = 'plan';
+        crew.coordinator.activity = 'HITL Plan Gate (your turn!)';
+        crew.coordinator.focus = 'Presenting plan_review.md before launching 4 parallel slices';
+        crew.coordinator.toolName = 'ask_question';
+
+        tickerAgent = '@coordinator';
+        tickerText = 'HITL Plan Review Gate: review plan_review.md, then resume_from="build"';
       }
-    } else if (t < 28) {
-      // 15-28s: Build (Parallel Split Track A Mock-First UI || Track B Live Gemini Agent + Desk 4 overlap)
+    } else if (t < 29) {
+      // 14-29s: Phase 2 Fixed 4-Way Parallel Build + Progressive Live Boot + Interactive Checkpoint
       phase = 2;
       currentStage = 'build';
       crew.architect.status = 'done';
       crew.architect.activity = 'Sipping cocoa by the hearth';
-      crew.rubricJudge.status = 'done';
-      crew.rubricJudge.activity = 'Plan Review PASS - cocoa break!';
 
-      crew.backend.status = 'working';
-      crew.backend.stage = 'build';
-      crew.backend.activity = t < 23 ? 'Track B: Wiring @google/genai' : 'Hot-enabling Live SSE /api/agent';
-      crew.backend.focus = 'Building src/lib/agent.ts, /api/agent & live smoke test';
-      crew.backend.toolName = t < 24 ? 'edit_file' : 'run_command';
+      const s1Done = t >= 18.5;
+      const s4Done = t >= 21.5;
+      const s3Done = t >= 23.5;
+      const s2Done = t >= 26.5;
 
-      if (t < 22.5) {
-        crew.frontend.status = 'working';
-        crew.frontend.stage = 'build';
-        crew.frontend.activity = t < 18.5 ? 'Track A: Mock-First Civic UI' : '3-Tab Show Your Receipts Drawer';
-        crew.frontend.focus = 'Wiring fixtures.ts & Alberta Civic theme on :3000';
-        crew.frontend.toolName = 'write_file';
+      crew.sliceBackend.status = s1Done ? 'done' : 'working';
+      crew.sliceBackend.stage = 'build';
+      crew.sliceBackend.activity = s1Done
+        ? 'FastAPI :8000 LIVE - cocoa break!'
+        : t < 16.5
+          ? 'Building backend/server.py (:8000)'
+          : 'Adding HTTP 403 consent guard';
+      crew.sliceBackend.focus = 'Shared CITIZEN_STATE, OpenAPI docstrings & /consent/approve';
+      crew.sliceBackend.toolName = t < 17.5 ? 'write_file' : 'run_command';
 
-        crew.coordinator.status = 'working';
+      crew.sliceAdk.status = s2Done ? 'done' : 'working';
+      crew.sliceAdk.stage = 'build';
+      crew.sliceAdk.activity = s2Done
+        ? 'ADK 2.x :8080 LIVE - cocoa break!'
+        : t < 20.5
+          ? 'Wiring ADK 2.x Workflow + OpenAPI'
+          : t < 24.0
+            ? 'Adding HITL before_tool_callback'
+            : 'Running smoke_test_adk_agent.py';
+      crew.sliceAdk.focus = 'START -> workflow_planner -> ministry_executor on :8080';
+      crew.sliceAdk.toolName = t < 24.0 ? 'write_file' : 'run_command';
+
+      crew.slicePortal.status = s3Done ? 'done' : 'working';
+      crew.slicePortal.stage = 'build';
+      crew.slicePortal.activity = s3Done
+        ? 'Portal :3000 LIVE - cocoa break!'
+        : t < 19.5
+          ? 'Building GoA Simple Launch -> 40/60'
+          : 'Wiring Demo | Live toggle & Receipts';
+      crew.slicePortal.focus = 'Official GoA alberta-direct theme + HITL gate on :3000';
+      crew.slicePortal.toolName = t < 22.0 ? 'write_file' : 'run_command';
+
+      crew.sliceMcp.status = s4Done ? 'done' : 'working';
+      crew.sliceMcp.stage = 'build';
+      crew.sliceMcp.activity = s4Done
+        ? 'MCP ui:// PASS - cocoa break!'
+        : t < 19.2
+          ? 'Bundling SEP-1865 ui:// flowchart'
+          : 'Running verify_mcp_plugin.py';
+      crew.sliceMcp.focus = 'alberta-gov-plugin/ stdio MCP + app.callServerTool()';
+      crew.sliceMcp.toolName = t < 19.2 ? 'write_file' : 'run_command';
+
+      if (t >= 23.5 && t < 26.5) {
+        // Multi-desk overlap: 3s headless DOM check lights up Desk 4 while ADK finishes at Desk 3
+        crew.uiPolish.status = 'working';
+        crew.uiPolish.stage = 'e2e';
+        crew.uiPolish.activity = '3s headless DOM sanity check';
+        crew.uiPolish.focus = 'capture_ui_audit.py --mode quick on http://127.0.0.1:3000';
+        crew.uiPolish.toolName = 'run_command';
+      }
+
+      if (s2Done) {
+        // Interactive Testing Checkpoint pause with all 3 servers live!
+        activeGate = 'interactive_checkpoint';
+        crew.coordinator.status = 'grilling';
         crew.coordinator.stage = 'build';
-        crew.coordinator.activity = t < 18 ? 'Dispatching Track A || Track B' : '2s Tailwind v4 CSS check PASS';
-        crew.coordinator.focus = 'Serving Mock-First UI on localhost:3000';
-        crew.coordinator.toolName = 'run_command';
+        crew.coordinator.activity = 'Interactive Checkpoint (your turn!)';
+        crew.coordinator.focus = 'Test :3000 Demo+Live, :8000/docs & :8080; add FEEDBACK.md';
+        crew.coordinator.toolName = 'ask_question';
       } else {
-        // Multi-desk overlap: ui-auditor starts fast DOM check at Desk 4 while Track B finishes at Desk 3
-        crew.frontend.status = 'done';
-        crew.frontend.activity = 'Track A live on :3000 - cocoa break!';
-
         crew.coordinator.status = 'working';
         crew.coordinator.stage = 'build';
-        crew.coordinator.activity = t < 25.5 ? 'Joining Track B live agent' : 'Live toggle hot-enabled on :3000!';
-        crew.coordinator.focus = 'Reloading Next.js :3000 with Live Gemini ready';
-        crew.coordinator.toolName = 'run_command';
-
-        crew.uiAuditor.status = 'working';
-        crew.uiAuditor.stage = 'e2e';
-        crew.uiAuditor.activity = 'Fast DOM check (--mode quick)';
-        crew.uiAuditor.focus = 'Logging early layout flags to docs/FEEDBACK.md';
-        crew.uiAuditor.toolName = 'run_command';
+        crew.coordinator.activity = !s1Done
+          ? 'Running 4 parallel polyglot slices'
+          : !s3Done
+            ? 'Progressive boot: :8000 API LIVE!'
+            : 'Progressive boot: :3000 Portal LIVE!';
+        crew.coordinator.focus = 'Booting each server live as its Wave 1 slice finishes';
+        crew.coordinator.toolName = 'run_workflow';
       }
 
       if (t < 18.5) {
-        tickerAgent = '@frontend-ui';
-        tickerText = 'Phase 2 Parallel Split: Track A Mock-First UI || Track B Live Gemini Agent';
-      } else if (t < 22.5) {
         tickerAgent = '@coordinator';
-        tickerText = 'Track A live on localhost:3000! 2s Tailwind v4 CSS check passed (Replay ready)';
-      } else if (t < 25.5) {
-        tickerAgent = 'ui-auditor';
-        tickerText = 'Running fast headless DOM check while Track B finishes /api/agent';
+        tickerText = 'Wave 1: 4 parallel slices (backend :8000 || ADK :8080 || portal :3000 || MCP ui://)';
+      } else if (t < 21.5) {
+        tickerAgent = '@slice-1-backend';
+        tickerText = 'PROGRESSIVE BOOT: FastAPI :8000 LIVE (/docs, /openapi.json, 403 guard) while siblings build!';
+      } else if (t < 23.5) {
+        tickerAgent = '@slice-4-mcp';
+        tickerText = 'SEP-1865 MCP App verified (verify_mcp_plugin.py PASS: ui://alberta-workflow/flow)';
+      } else if (t < 26.5) {
+        tickerAgent = '@slice-3-portal';
+        tickerText = 'PROGRESSIVE BOOT: GoA Citizen Portal :3000 LIVE (Demo + Live modes) + 3s DOM check!';
       } else {
-        tickerAgent = '@agent-backend';
-        tickerText = 'Track B merged! Live Gemini toggle hot-enabled on localhost:3000 (0 UI rewrite)';
+        tickerAgent = '@slice-2-adk';
+        tickerText = 'ADK 2.x :8080 LIVE! Pausing at Interactive Testing Checkpoint (add notes to FEEDBACK.md)';
       }
     } else if (t < 37) {
-      // 28-37s: Audit & Polish (6-Way Parallel ui-auditor || 5x rubric-judge + Targeted Polish)
+      // 29-37s: Phase 3 On-Demand FEEDBACK.md Targeted Polish
       phase = 3;
       currentStage = 'e2e';
-      crew.backend.status = 'done';
-      crew.backend.activity = 'Warming up with peppermint cocoa';
+      crew.sliceBackend.status = 'done';
+      crew.sliceBackend.activity = 'Toasting hot cocoa by the hearth';
+      crew.sliceAdk.status = 'done';
+      crew.sliceAdk.activity = 'Sipping espresso by the fire';
+      crew.slicePortal.status = 'done';
+      crew.slicePortal.activity = 'Warming hands by the fire';
+      crew.sliceMcp.status = 'done';
+      crew.sliceMcp.activity = 'MCP ui:// verified - cocoa break!';
       crew.coordinator.status = 'idle';
-      crew.coordinator.activity = 'Reviewing 6-way audit & FEEDBACK.md';
+      crew.coordinator.activity = 'Monitoring on-demand Polish pass';
 
-      crew.uiAuditor.status = 'working';
-      crew.uiAuditor.stage = 'e2e';
-      crew.uiAuditor.activity = 'Auditing projector >=15px & contrast';
-      crew.uiAuditor.focus = 'Checking Alberta Civic #0070c4 Light/Dark & 0 slop';
-      crew.uiAuditor.toolName = 'read_file';
+      crew.uiPolish.status = t < 35.0 ? 'working' : 'done';
+      crew.uiPolish.stage = 'e2e';
+      crew.uiPolish.activity = t < 35.0 ? 'Applying docs/FEEDBACK.md notes' : 'FEEDBACK.md resolved - cocoa!';
+      crew.uiPolish.focus = 'Surgical polish + selective reload of modified services';
+      crew.uiPolish.toolName = 'edit_file';
 
-      crew.rubricJudge.status = t < 34.5 ? 'working' : 'done';
-      crew.rubricJudge.stage = 'e2e';
-      crew.rubricJudge.activity = t < 34.5 ? '5-way Judge Implementation Audit' : '5-lens rubric score PASS!';
-      crew.rubricJudge.focus = 'Scoring live app across 5 judge lenses & provocations';
-      crew.rubricJudge.toolName = 'read_file';
-
-      if (t >= 32) {
-        crew.frontend.status = 'working';
-        crew.frontend.stage = 'e2e';
-        crew.frontend.activity = 'Targeted Polish (FEEDBACK + Audit)';
-        crew.frontend.focus = 'Folding docs/FEEDBACK.md + ui-auditor + judge fixes';
-        crew.frontend.toolName = 'edit_file';
-      } else {
-        crew.frontend.status = 'done';
-        crew.frontend.activity = 'Waiting on 6-way audit findings';
+      if (t >= 32.0) {
+        crew.e2eVerifier.status = 'working';
+        crew.e2eVerifier.stage = 'e2e';
+        crew.e2eVerifier.activity = 'Post-polish 3s DOM & MCP check';
+        crew.e2eVerifier.focus = 'Confirming 0 console/5xx errors & MCP round-trip';
+        crew.e2eVerifier.toolName = 'run_command';
       }
 
-      crew.e2eVerifier.status = 'working';
-      crew.e2eVerifier.stage = 'e2e';
-      crew.e2eVerifier.activity = 'Verifying Tailwind CSS & 0 errors';
-      crew.e2eVerifier.focus = 'Confirming clean Next.js build & zero console errors';
-      crew.e2eVerifier.toolName = 'run_command';
-
-      tickerAgent = t >= 34.5 ? 'e2e-verifier' : t >= 32 ? '@frontend-ui' : 'rubric-judge';
+      tickerAgent = t >= 34.5 ? 'e2e-verifier' : '@ui-polish';
       tickerText =
         t >= 34.5
-          ? '6-way Audit & Targeted Polish PASS! >=15px projector legibility & 0 console errors'
-          : t >= 32
-            ? 'Folding docs/FEEDBACK.md + ui-auditor + 5x rubric-judge fixes in one polish pass'
-            : 'Phase 3: 6-way parallel ui-auditor + 5x rubric-judge Implementation Review';
+          ? 'Phase 3 Polish PASS! Selectively reloaded :3000; 0 DOM/console/5xx errors & MCP green'
+          : 'Phase 3 On-Demand Polish: applying [frontend]/[backend] notes from docs/FEEDBACK.md';
     } else {
-      // 37-45s: Demo Ready (Demo Hardening + docs/DEMO_SCRIPT.md + Judge Panel Q&A)
+      // 37-45s: Phase 4-5 Fast Verification & Build Summary
       phase = 4;
       currentStage = 'deck';
-      crew.uiAuditor.status = 'done';
-      crew.uiAuditor.activity = 'Toasting hot cocoa by the hearth!';
-      crew.rubricJudge.status = 'done';
-      crew.rubricJudge.activity = 'Judge Q&A prep ready by the fire!';
-      crew.frontend.status = 'done';
-      crew.frontend.activity = 'Warming hands by the crackling hearth';
-      crew.backend.status = 'done';
-      crew.backend.activity = 'Celebrating Live Gemini with cocoa';
+      crew.uiPolish.status = 'done';
+      crew.uiPolish.activity = 'Toasting peppermint cocoa!';
+      crew.sliceBackend.status = 'done';
+      crew.sliceAdk.status = 'done';
+      crew.slicePortal.status = 'done';
+      crew.sliceMcp.status = 'done';
 
       crew.e2eVerifier.status = t >= 41.5 ? 'done' : 'working';
       crew.e2eVerifier.stage = 'deck';
-      crew.e2eVerifier.activity = t >= 41.5 ? 'Demo path & cue card locked!' : 'Locking DEMO_SCRIPT.md & Alt+R';
-      crew.e2eVerifier.focus = 'Verifying Replay + Live POST /api/agent & Judge Q&A prep';
-      crew.e2eVerifier.toolName = 'write_file';
+      crew.e2eVerifier.activity = t >= 41.5 ? 'All 3 servers & MCP verified!' : 'Verifying :3000, :8000 & :8080';
+      crew.e2eVerifier.focus = 'Confirming live /api/health, ADK traces & zero-restart MCP link';
+      crew.e2eVerifier.toolName = 'run_command';
 
       crew.coordinator.status = t >= 41.5 ? 'done' : 'working';
       crew.coordinator.stage = 'deck';
-      crew.coordinator.activity = t >= 41.5 ? 'Demo Ready on localhost:3000!' : 'Final :3000 Live + Replay check';
-      crew.coordinator.focus = 'Confirming /api/health agent_status: ready & Alt+R reset';
+      crew.coordinator.activity = t >= 41.5 ? 'Demo Ready (:3000/:8000/:8080)!' : 'Compiling Phase 5 Build Summary';
+      crew.coordinator.focus = 'Demo Mode + Live Mode + ADK 2.x + AGY MCP App ready';
       crew.coordinator.toolName = 'run_command';
 
       tickerAgent = '@coordinator';
       tickerText =
         t >= 41.5
-          ? 'Demo Ready on localhost:3000 + docs/DEMO_SCRIPT.md & Judge Q&A locked!'
-          : 'Phase 4 Demo Hardening: verifying Replay + Live /api/agent, Alt+R & DEMO_SCRIPT.md';
+          ? 'Demo Ready! Portal :3000 (Demo+Live), API :8000, ADK :8080 & MCP ui:// verified!'
+          : 'Phase 4-5 Fast Verification: all 4 slices green, printing live URLs & MCP symlink';
     }
 
     const demoTimeline = [
       {
-        at: 0,
+        at: 0.45,
         agent: '@coordinator',
         stage: 'ideate',
-        text: 'Roasting chestnuts at Ideate: 2 fast scoping clicks (your turn!)',
+        text: 'Phase 0 Kickoff: 1 concise scope question (your turn!)',
         kind: 'grill',
         status: 'grilling',
         toolName: 'ask_question',
       },
       {
-        at: 0.5,
+        at: 0.8,
         agent: 'cuj-researcher',
         stage: 'ideate',
-        text: 'Fetching real alberta.ca & canada.ca program rules and public URLs',
+        text: 'Checking public alberta.ca & canada.ca program rules and URLs',
         kind: 'subagent',
         status: 'working',
         toolName: 'search_web',
       },
       {
-        at: 3.6,
+        at: 3.5,
         agent: '@coordinator',
         stage: 'ideate',
-        text: 'Completed: Pre-warmed Next.js kit linked & gemini-4-neon verified (.env.local)',
+        text: 'Completed: Polyglot caches hardlinked & gemini-4-neon probed into .env + alberta-direct/.env',
         kind: 'done',
         status: 'done',
         toolName: 'run_command',
       },
       {
-        at: 7.8,
-        agent: 'cuj-researcher',
-        stage: 'ideate',
-        text: 'Grounded public alberta.ca citations ready for all 3 fictional personas',
-        kind: 'done',
-        status: 'done',
-        toolName: 'search_web',
-      },
-      {
-        at: 8.2,
+        at: 7.2,
         agent: 'agent-architect',
         stage: 'plan',
-        text: 'Phase 1 Contract Lock: writing SPEC.md, DESIGN.md, schemas.ts & fixtures.ts',
+        text: 'Phase 1 Lean Contract Lock: writing docs/SPEC.md (<=90 lines) & docs/STATE_CONTRACT.json',
         kind: 'subagent',
         status: 'working',
         toolName: 'write_file',
       },
       {
-        at: 11.5,
-        agent: 'rubric-judge',
+        at: 10.8,
+        agent: '@coordinator',
         stage: 'plan',
-        text: '5-way parallel rubric-judge Plan Review auditing 5 official judge lenses',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'read_file',
+        text: 'HITL Plan Review Gate: presenting plan_review.md for human approval before coding',
+        kind: 'grill',
+        status: 'grilling',
+        toolName: 'ask_question',
       },
       {
-        at: 14.8,
-        agent: 'agent-architect',
-        stage: 'plan',
-        text: 'Contract Lock & Plan Review PASS (tsc --noEmit clean, 0 CRITICAL gaps)',
-        kind: 'done',
-        status: 'done',
-        toolName: 'write_file',
-      },
-      {
-        at: 15.2,
-        agent: '@frontend-ui',
+        at: 14.1,
+        agent: '@slice-1-backend',
         stage: 'build',
-        text: 'Track A: Building Mock-First Alberta Civic UI + 3-Tab Show Your Receipts Drawer',
+        text: 'Wave 1 Slice 1: Building backend/server.py (:8000) + HTTP 403 consent-guarded ministries',
         kind: 'swarm',
         status: 'working',
         toolName: 'write_file',
       },
       {
-        at: 15.4,
-        agent: '@agent-backend',
+        at: 14.2,
+        agent: '@slice-2-adk',
         stage: 'build',
-        text: 'Track B: Wiring src/lib/agent.ts (@google/genai) & SSE /api/agent',
+        text: 'Wave 1 Slice 2: Building ADK 2.x Workflow (:8080) + lazy OpenAPIToolset + HITL callbacks',
         kind: 'swarm',
         status: 'working',
-        toolName: 'edit_file',
+        toolName: 'write_file',
+      },
+      {
+        at: 14.3,
+        agent: '@slice-3-portal',
+        stage: 'build',
+        text: 'Wave 1 Slice 3: Building GoA Citizen Portal (:3000) with explicit Demo | Live switch',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'write_file',
+      },
+      {
+        at: 14.4,
+        agent: '@slice-4-mcp',
+        stage: 'build',
+        text: 'Wave 1 Slice 4: Building alberta-gov-plugin/ SEP-1865 MCP App (ui://alberta-workflow/flow)',
+        kind: 'swarm',
+        status: 'working',
+        toolName: 'write_file',
       },
       {
         at: 18.5,
-        agent: '@coordinator',
+        agent: '@slice-1-backend',
         stage: 'build',
-        text: 'Track A live on localhost:3000! 2s Tailwind v4 CSS assertion passed',
-        kind: 'board',
-        status: 'working',
-        toolName: 'run_command',
-      },
-      {
-        at: 22.5,
-        agent: 'ui-auditor',
-        stage: 'e2e',
-        text: 'Running fast headless DOM check (capture_ui_audit.py --mode quick)',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'run_command',
-      },
-      {
-        at: 25.5,
-        agent: '@agent-backend',
-        stage: 'build',
-        text: 'Track B merged! Live Gemini toggle hot-enabled on :3000 (0 UI rewrite)',
+        text: 'PROGRESSIVE BOOT: Shared FastAPI Backend LIVE at http://127.0.0.1:8000',
         kind: 'done',
         status: 'done',
         toolName: 'run_command',
       },
       {
-        at: 28.2,
-        agent: 'rubric-judge',
-        stage: 'e2e',
-        text: 'Phase 3: 6-way parallel ui-auditor + 5x rubric-judge Implementation Review',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'read_file',
+        at: 21.5,
+        agent: '@slice-4-mcp',
+        stage: 'build',
+        text: 'SEP-1865 MCP App Plugin verified (verify_mcp_plugin.py PASS)',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
       },
       {
-        at: 28.6,
-        agent: 'ui-auditor',
-        stage: 'e2e',
-        text: 'Auditing projector legibility (>=15px), Light/Dark contrast & 0 slop',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'read_file',
+        at: 23.5,
+        agent: '@slice-3-portal',
+        stage: 'build',
+        text: 'PROGRESSIVE BOOT: GoA Citizen Portal LIVE at http://127.0.0.1:3000 (Demo + Live)',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
       },
       {
-        at: 32.0,
-        agent: '@frontend-ui',
+        at: 26.5,
+        agent: '@slice-2-adk',
+        stage: 'build',
+        text: 'PROGRESSIVE BOOT: ADK 2.x Web Server LIVE at http://127.0.0.1:8080',
+        kind: 'done',
+        status: 'done',
+        toolName: 'run_command',
+      },
+      {
+        at: 26.8,
+        agent: '@coordinator',
+        stage: 'build',
+        text: 'Interactive Testing Checkpoint: all 3 servers live - add notes to docs/FEEDBACK.md',
+        kind: 'grill',
+        status: 'grilling',
+        toolName: 'ask_question',
+      },
+      {
+        at: 29.2,
+        agent: '@ui-polish',
         stage: 'e2e',
-        text: 'Targeted Polish: folding docs/FEEDBACK.md + ui-auditor + judge fixes',
+        text: 'Phase 3 On-Demand Polish: applying [frontend] & [backend] items from docs/FEEDBACK.md',
         kind: 'swarm',
         status: 'working',
         toolName: 'edit_file',
       },
       {
-        at: 36.2,
+        at: 35.0,
         agent: 'e2e-verifier',
         stage: 'e2e',
-        text: 'Audit & Polish PASS! Tailwind v4 CSS verified & 0 console errors',
+        text: 'Post-polish 3s DOM check & verify_mcp_plugin.py PASS (0 console/5xx errors)',
         kind: 'done',
         status: 'done',
         toolName: 'run_command',
-      },
-      {
-        at: 37.2,
-        agent: 'e2e-verifier',
-        stage: 'deck',
-        text: 'Hardening Live + Replay demo path, Alt+R reset & docs/DEMO_SCRIPT.md',
-        kind: 'subagent',
-        status: 'working',
-        toolName: 'write_file',
       },
       {
         at: 41.5,
         agent: '@coordinator',
         stage: 'deck',
-        text: 'Demo Ready on localhost:3000 + docs/DEMO_SCRIPT.md & Judge Q&A locked!',
+        text: 'Demo Ready! :3000 Portal, :8000 API, :8080 ADK & alberta-gov-plugin/ verified!',
         kind: 'done',
         status: 'done',
         toolName: 'run_command',
@@ -1864,21 +2248,21 @@
     ];
 
     const stageArtifacts = {
-      ideate: t >= 3.6 ? ['alberta.ca citations', '.env.local'] : ['alberta.ca citations'],
+      ideate: t >= 3.5 ? ['alberta.ca URLs', '.env + alberta-direct/.env'] : ['alberta.ca URLs'],
       plan:
-        t >= 12
-          ? ['docs/SPEC.md', 'docs/DESIGN.md', 'src/lib/schemas.ts', '5x Judge Plan PASS']
-          : t >= 8
+        t >= 10.8
+          ? ['docs/SPEC.md', 'docs/STATE_CONTRACT.json', 'plan_review.md']
+          : t >= 7
             ? ['docs/SPEC.md']
             : [],
       build:
-        t >= 25.5
-          ? ['src/app/', 'src/lib/agent.ts', 'Tailwind v4 CSS']
+        t >= 26.5
+          ? ['backend/', 'alberta-direct/', 'frontend/', 'alberta-gov-plugin/']
           : t >= 18.5
-            ? ['src/app/', 'src/lib/fixtures.ts']
+            ? ['backend/', 'frontend/']
             : [],
-      e2e: t >= 34.5 ? ['6-way Audit PASS', 'docs/FEEDBACK.md'] : t >= 22.5 ? ['Quick DOM check'] : [],
-      deck: t >= 41.5 ? ['docs/DEMO_SCRIPT.md', 'Alt+R Reset'] : t >= 37 ? ['docs/DEMO_SCRIPT.md'] : [],
+      e2e: t >= 35 ? ['docs/FEEDBACK.md (resolved)', '3s DOM PASS'] : t >= 23.5 ? ['3s DOM check'] : [],
+      deck: t >= 41.5 ? ['3 live servers', 'MCP ui:// PASS'] : t >= 37 ? ['Live checks'] : [],
     };
 
     const doneSet = new Set();
@@ -1894,8 +2278,7 @@
     const activeStages = STAGES.filter((s) => stageStatus[s.id].isWorking).map((s) => s.id);
 
     const demoLocalServers = [];
-    if (t >= 18) {
-      const liveAgentReady = t >= 25.5;
+    if (t >= 23.5) {
       demoLocalServers.push({
         id: 'demo-srv-3000',
         port: 3000,
@@ -1904,56 +2287,93 @@
         pid: 41204,
         kind: 'web',
         shortKind: 'WEB',
-        label: liveAgentReady ? 'Next.js Live + Replay' : 'Next.js Mock-First',
-        framework: 'Next.js App Router',
+        label: 'Citizen Portal (Demo + Live)',
+        framework: 'Vite + GoA',
         status: 'healthy',
         projectRoot,
         projectName,
-        command: 'next start -H 127.0.0.1 -p 3000',
+        command: 'vite preview --outDir .vibe-preview-dist --port 3000',
         source: 'live_preview',
         isPreview: true,
         isTest: false,
         health: {
           ok: true,
           status: 'ok',
-          liveReady: liveAgentReady,
-          modelId: liveAgentReady ? 'gemini-4-neon' : 'fixture-replay',
-          provider: liveAgentReady ? 'vertex' : 'fixtures',
+          liveReady: t >= 26.5,
+          modelId: 'gemini-4-neon',
+          provider: 'vertex',
         },
       });
     }
-    if (t >= 22.5 && t < 36.5) {
+    if (t >= 26.5) {
       demoLocalServers.push({
-        id: 'demo-srv-13000',
-        port: 13000,
-        url: 'http://127.0.0.1:13000',
+        id: 'demo-srv-8080',
+        port: 8080,
+        url: 'http://127.0.0.1:8080',
         host: '127.0.0.1',
-        pid: 41902,
-        kind: 'qa',
-        shortKind: 'QA',
-        label: 'DOM & Contrast Audit',
-        framework: 'Playwright Quick QA',
+        pid: 41808,
+        kind: 'adk',
+        shortKind: 'ADK',
+        label: 'ADK Web',
+        framework: 'ADK 2.x Dev UI',
         status: 'healthy',
         projectRoot,
         projectName,
-        command: 'python3 scripts/capture_ui_audit.py --mode quick --stage',
-        source: 'proc',
-        isPreview: false,
-        isTest: true,
-        health: { ok: true, status: 'ok' },
+        command: 'adk web --host 127.0.0.1 --port 8080 .',
+        source: 'live_preview',
+        isPreview: true,
+        isTest: false,
+        health: {
+          ok: true,
+          status: 'ok',
+          liveReady: true,
+          modelId: 'gemini-4-neon',
+          provider: 'vertex',
+          adkApps: ['alberta_direct'],
+        },
+      });
+    }
+    if (t >= 18.5) {
+      demoLocalServers.push({
+        id: 'demo-srv-8000',
+        port: 8000,
+        url: 'http://127.0.0.1:8000',
+        host: '127.0.0.1',
+        pid: 41800,
+        kind: 'api',
+        shortKind: 'API',
+        label: 'FastAPI Server',
+        framework: 'FastAPI / Uvicorn',
+        status: 'healthy',
+        projectRoot,
+        projectName,
+        command: 'uvicorn server:app --host 127.0.0.1 --port 8000',
+        source: 'live_preview',
+        isPreview: true,
+        isTest: false,
+        health: {
+          ok: true,
+          status: 'ok',
+          liveReady: true,
+          adkReachable: t >= 26.5,
+          agentStatus: t >= 26.5 ? 'ready' : 'adk_starting',
+          modelId: 'gemini-4-neon',
+          provider: 'vertex',
+        },
       });
     }
 
     const demoTokenUsage = computeDemoTokenUsage(
       [
-        { agent: crew.coordinator, start: 0, end: 44, target: 64200 },
-        { agent: crew.cuj, start: 0.4, end: 8, target: 26800 },
-        { agent: crew.architect, start: 8, end: 15, target: 32400 },
-        { agent: crew.rubricJudge, start: 11.5, end: 35, target: 38600 },
-        { agent: crew.frontend, start: 15, end: 36.5, target: 88600 },
-        { agent: crew.backend, start: 15, end: 28, target: 73400 },
-        { agent: crew.uiAuditor, start: 22.5, end: 36, target: 28900 },
-        { agent: crew.e2eVerifier, start: 29, end: 42, target: 21500 },
+        { agent: crew.coordinator, start: 0.4, end: 44, target: 42400 },
+        { agent: crew.cuj, start: 0.5, end: 7, target: 18600 },
+        { agent: crew.architect, start: 7, end: 10.8, target: 28900 },
+        { agent: crew.sliceBackend, start: 14, end: 18.5, target: 52400 },
+        { agent: crew.sliceAdk, start: 14, end: 26.5, target: 68200 },
+        { agent: crew.slicePortal, start: 14, end: 23.5, target: 86400 },
+        { agent: crew.sliceMcp, start: 14, end: 21.5, target: 44800 },
+        { agent: crew.uiPolish, start: 29, end: 35, target: 26500 },
+        { agent: crew.e2eVerifier, start: 32, end: 41.5, target: 19400 },
       ],
       t,
     );
@@ -1997,39 +2417,39 @@
     const demoSlices = [
       {
         id: 'slice-1',
-        title: 'App Shell & Hero Flow',
-        kind: 'ui_shell',
+        title: 'Shared FastAPI Backend',
+        kind: 'fastapi_state',
         wave: 1,
         execution: 'parallel',
-        status: t < 15 ? 'pending' : t < 18.5 ? 'working' : 'done',
+        status: t < 14 ? 'pending' : t < 18.5 ? 'working' : 'done',
         dependsOn: [],
       },
       {
         id: 'slice-2',
-        title: 'Live Gemini Agent & SSE API',
-        kind: 'backend_api',
+        title: 'ADK 2.x Workflow Agent',
+        kind: 'adk_agent',
         wave: 1,
         execution: 'parallel',
-        status: t < 15 ? 'pending' : t < 22.5 ? 'working' : 'done',
+        status: t < 14 ? 'pending' : t < 26.5 ? 'working' : 'done',
         dependsOn: [],
       },
       {
         id: 'slice-3',
-        title: 'Receipts & Path-to-Real Drawer',
-        kind: 'ui_module',
+        title: 'Citizen Web Portal',
+        kind: 'citizen_portal',
         wave: 1,
         execution: 'parallel',
-        status: t < 15 ? 'pending' : t < 22.5 ? 'working' : 'done',
+        status: t < 14 ? 'pending' : t < 23.5 ? 'working' : 'done',
         dependsOn: [],
       },
       {
         id: 'slice-4',
-        title: 'Handshake, Personas & Wiring',
-        kind: 'integration',
-        wave: 2,
-        execution: 'serial',
-        status: t < 22.5 ? 'pending' : t < 28 ? 'working' : 'done',
-        dependsOn: ['slice-1', 'slice-2', 'slice-3'],
+        title: 'AGY MCP App Plugin',
+        kind: 'mcp_app_plugin',
+        wave: 1,
+        execution: 'parallel',
+        status: t < 14 ? 'pending' : t < 21.5 ? 'working' : 'done',
+        dependsOn: [],
       },
     ];
     const demoCompletedSlices = demoSlices.filter((s) => s.status === 'done').length;
@@ -2038,7 +2458,7 @@
       demoWorkingSlices.length > 0
         ? demoSlices.findIndex((s) => s.id === demoWorkingSlices[0].id) + 1
         : demoCompletedSlices;
-    const demoCurrentWave = t < 15 ? 0 : t < 22.5 ? 1 : 2;
+    const demoCurrentWave = t < 14 ? 0 : 1;
 
     return {
       mode: 'demo',
@@ -2059,25 +2479,30 @@
           selected: true,
         },
       ],
-      swarmTitle: 'Vibe Games Unified Workflow (45s Demo)',
+      swarmTitle: 'Alberta Direct 4-Slice Fast-Demo (45s)',
       currentStage,
       completedStages,
       activeStages,
       stageStatus,
       competition: {
         mode: 'unified',
-        architecture: 'nextjs_genai',
+        architecture: 'polyglot_adk_mcp',
         modelId: 'gemini-4-neon',
-        stageGroup: 'Agentic Gov',
+        stageGroup: 'Alberta Direct',
+        includeAdk: true,
         currentSlice: demoCurrentSlice,
         completedSlices: demoCompletedSlices,
         totalSlices: demoSlices.length,
         currentWave: demoCurrentWave,
-        totalWaves: 2,
+        totalWaves: 1,
         parallelActive: demoWorkingSlices.length,
         slices: demoSlices,
         previewUrl: 'http://127.0.0.1:3000',
-        previewStatus: t >= 18 ? 'running' : 'starting',
+        previewStatus: t >= 23.5 ? 'running' : t >= 18.5 ? 'starting' : 'stopped',
+        backendUrl: t >= 18.5 ? 'http://127.0.0.1:8000' : '',
+        adkUrl: t >= 26.5 ? 'http://127.0.0.1:8080' : '',
+        mcpStatus: t >= 21.5 ? 'pass' : 'pending',
+        gate: activeGate,
       },
       localServers: demoLocalServers,
       stages: STAGES,
@@ -3424,10 +3849,19 @@
         if (typeof srv.health.liveReady === 'boolean') {
           rows.push({
             status: srv.health.liveReady ? 'done' : 'in_progress',
-            text: srv.health.liveReady ? 'Live AI mode ready (/api/health)' : 'Fixture / fallback mode (/api/health)',
+            text: srv.health.liveReady ? 'Live AI mode ready (/api/health)' : 'Demo / fallback mode (/api/health)',
           });
         } else {
           rows.push({ status: 'done', text: 'HTTP /api/health returned 200 OK' });
+        }
+        if (typeof srv.health.adkReachable === 'boolean') {
+          rows.push({
+            status: srv.health.adkReachable ? 'done' : 'in_progress',
+            text: srv.health.adkReachable ? 'ADK :8080 agent reachable' : 'ADK :8080 unreachable (check :8080)',
+          });
+        }
+        if (srv.health.agentStatus) {
+          rows.push({ status: 'done', text: `Agent status: ${srv.health.agentStatus}` });
         }
         if (srv.health.provider) {
           rows.push({ status: 'done', text: `Provider: ${srv.health.provider}` });
@@ -3654,16 +4088,28 @@
     drawerModelEl.textContent = comp.modelId ? `| ${comp.modelId}` : '';
 
     const allDone = doneSlices >= totalSlices;
-    drawerStatusEl.textContent = allDone
-      ? `✓ ${totalSlices}/${totalSlices} Done`
-      : parallelActive > 1
-        ? `${parallelActive} Running in Parallel`
-        : parallelActive === 1
-          ? '1 Slice Active'
-          : `${totalSlices} Planned`;
-    drawerStatusEl.className = `status-pill ${allDone ? 'status-done' : parallelActive > 0 ? 'status-working' : 'status-idle'}`;
+    const gateLabel =
+      comp.gate === 'plan_review_gate'
+        ? 'HITL Plan Review Gate'
+        : comp.gate === 'interactive_checkpoint'
+          ? 'Interactive Testing Checkpoint'
+          : '';
+    drawerStatusEl.textContent = gateLabel
+      ? gateLabel
+      : allDone
+        ? `✓ ${totalSlices}/${totalSlices} Done`
+        : parallelActive > 1
+          ? `${parallelActive} Running in Parallel`
+          : parallelActive === 1
+            ? '1 Slice Active'
+            : `${totalSlices} Planned`;
+    drawerStatusEl.className = `status-pill ${gateLabel ? 'status-grilling' : allDone ? 'status-done' : parallelActive > 0 ? 'status-working' : 'status-idle'}`;
     drawerStageEl.textContent =
-      totalWaves > 0 && currentWave > 0 ? `Wave ${currentWave}/${totalWaves}` : `Slices: ${doneSlices}/${totalSlices}`;
+      comp.architecture === 'polyglot_adk_mcp'
+        ? '4-Slice Polyglot ADK + MCP'
+        : totalWaves > 0 && currentWave > 0
+          ? `Wave ${currentWave}/${totalWaves}`
+          : `Slices: ${doneSlices}/${totalSlices}`;
 
     if (drawerProjectEl) {
       if (src?.projectName) {
@@ -3676,8 +4122,20 @@
     if (drawerConvEl) drawerConvEl.hidden = true;
 
     if (drawerActivityLabelEl) drawerActivityLabelEl.textContent = 'Execution Strategy';
-    const previewNote =
-      comp.previewStatus === 'running' && comp.previewUrl ? ` | Live Preview: ${comp.previewUrl}` : '';
+    const liveParts = [];
+    if (comp.previewStatus === 'running' && comp.previewUrl) {
+      liveParts.push(`Portal: ${comp.previewUrl}`);
+    }
+    if (comp.backendUrl) {
+      liveParts.push(`API: ${comp.backendUrl}`);
+    }
+    if (comp.adkUrl) {
+      liveParts.push(`ADK: ${comp.adkUrl}`);
+    }
+    if (comp.mcpStatus && comp.mcpStatus !== 'pending') {
+      liveParts.push(`MCP ui://: ${String(comp.mcpStatus).toUpperCase()}`);
+    }
+    const previewNote = liveParts.length > 0 ? ` | ${liveParts.join(' · ')}` : '';
     drawerActivityEl.textContent =
       `${doneSlices}/${totalSlices} slices complete` +
       (totalWaves > 0 ? ` across ${totalWaves} wave${totalWaves === 1 ? '' : 's'}` : '') +
@@ -4493,6 +4951,434 @@
     c.restore();
 
     return { x, y, w, h };
+  }
+
+  function drawFallbackWhiteboardSketch(c, bx, by, bw, bh) {
+    c.save();
+    // Title line in blue & charcoal marker
+    c.fillStyle = '#1d4ed8';
+    c.fillRect(bx + bw * 0.04, by + bh * 0.06, bw * 0.22, Math.max(2, bh * 0.045));
+    c.fillStyle = '#1e293b';
+    c.fillRect(bx + bw * 0.28, by + bh * 0.06, bw * 0.44, Math.max(2, bh * 0.045));
+
+    // Panel 1 (Blue marker)
+    const topY = by + bh * 0.16;
+    const bodyH = bh * 0.78;
+    const p1x = bx + bw * 0.03;
+    const p1w = bw * 0.21;
+    c.strokeStyle = '#2563eb';
+    c.lineWidth = 1.25;
+    roundRectPath(c, p1x, topY, p1w, bodyH, 3);
+    c.stroke();
+    c.fillStyle = 'rgba(37, 99, 235, 0.78)';
+    roundRectPath(c, p1x, topY, p1w, bh * 0.08, 2);
+    c.fill();
+    for (let i = 0; i < 3; i += 1) {
+      c.strokeStyle = 'rgba(37, 99, 235, 0.72)';
+      roundRectPath(c, p1x + 3, topY + bh * (0.12 + i * 0.21), p1w - 6, bh * 0.17, 2);
+      c.stroke();
+    }
+
+    // Panel 2 (Center ADK Graph Workflow - Indigo, Teal, Green, Amber)
+    const p2x = bx + bw * 0.265;
+    const p2w = bw * 0.46;
+    c.strokeStyle = '#3730a3';
+    roundRectPath(c, p2x, topY, p2w, bodyH, 3);
+    c.stroke();
+    c.fillStyle = 'rgba(55, 48, 163, 0.8)';
+    roundRectPath(c, p2x, topY, p2w, bh * 0.08, 2);
+    c.fill();
+
+    // Inner workflow nodes
+    const nodes = [
+      { x: 0.03, y: 0.12, w: 0.22, h: 0.14, col: '#4338ca' },
+      { x: 0.30, y: 0.11, w: 0.67, h: 0.16, col: '#3730a3' },
+      { x: 0.04, y: 0.31, w: 0.92, h: 0.16, col: '#0d9488' },
+      { x: 0.04, y: 0.51, w: 0.92, h: 0.16, col: '#16a34a' },
+      { x: 0.04, y: 0.71, w: 0.43, h: 0.12, col: '#d97706' },
+      { x: 0.51, y: 0.71, w: 0.45, h: 0.12, col: '#15803d' },
+      { x: 0.28, y: 0.86, w: 0.66, h: 0.09, col: '#4338ca' },
+    ];
+    for (const nd of nodes) {
+      c.strokeStyle = nd.col;
+      c.fillStyle = `${nd.col}22`;
+      roundRectPath(c, p2x + p2w * nd.x, topY + bodyH * nd.y, p2w * nd.w, bodyH * nd.h, 2);
+      c.fill();
+      c.stroke();
+    }
+
+    // Panel 3 (Purple MCP) & Panel 4 (Charcoal Catalog)
+    const p3x = bx + bw * 0.75;
+    const p3w = bw * 0.22;
+    c.strokeStyle = '#7c3aed';
+    roundRectPath(c, p3x, topY, p3w, bodyH * 0.46, 3);
+    c.stroke();
+    c.fillStyle = 'rgba(124, 58, 237, 0.8)';
+    roundRectPath(c, p3x, topY, p3w, bh * 0.075, 2);
+    c.fill();
+
+    const p4y = topY + bodyH * 0.50;
+    c.strokeStyle = '#334155';
+    roundRectPath(c, p3x, p4y, p3w, bodyH * 0.50, 3);
+    c.stroke();
+    c.fillStyle = 'rgba(51, 65, 85, 0.86)';
+    roundRectPath(c, p3x, p4y, p3w, bh * 0.075, 2);
+    c.fill();
+    c.restore();
+  }
+
+  function drawArchitectureWhiteboard(c, layout, time, isHovered, isOpen) {
+    const wb = layout?.whiteboard;
+    if (!wb || wb.w < 72 || wb.h < 42) return null;
+
+    const { x, y, w, h, legH } = wb;
+    const isSketch = appState.sketchMode;
+    const compact = w < 145;
+    const framePad = compact ? 3.5 : 4.5;
+    const footY = y + h + legH;
+
+    c.save();
+    setSketchOutlines(c, false);
+
+    // 1. Soft floor shadow beneath the rolling studio whiteboard stand
+    c.fillStyle = isSketch ? 'rgba(51, 65, 85, 0.14)' : 'rgba(10, 6, 4, 0.42)';
+    c.beginPath();
+    c.ellipse(x + w * 0.5, footY + 2.5, w * 0.47, compact ? 4.5 : 6.5, 0, 0, Math.PI * 2);
+    c.fill();
+
+    // 2. Rolling brushed-steel studio stand legs, crossbar & lockable caster wheels
+    const leftLegX = x + w * 0.14;
+    const rightLegX = x + w * 0.86;
+    const legStroke = isSketch ? '#334155' : '#94a3b8';
+    const legHighlight = isSketch ? '#64748b' : '#cbd5e1';
+    const footSpan = compact ? 8 : 11;
+
+    // Horizontal stabilizing crossbar
+    const barY = y + h + legH * 0.56;
+    c.strokeStyle = legStroke;
+    c.lineWidth = compact ? 2 : 2.6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(leftLegX, barY);
+    c.lineTo(rightLegX, barY);
+    c.stroke();
+
+    // Vertical support uprights + rolling foot bases + caster wheels
+    for (const lx of [leftLegX, rightLegX]) {
+      c.strokeStyle = legStroke;
+      c.lineWidth = compact ? 2.4 : 3.2;
+      c.beginPath();
+      c.moveTo(lx, y + h - 1);
+      c.lineTo(lx, footY - 2);
+      c.stroke();
+
+      c.strokeStyle = legHighlight;
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(lx - 0.8, y + h);
+      c.lineTo(lx - 0.8, footY - 3);
+      c.stroke();
+
+      // Horizontal wheeled skid foot
+      c.strokeStyle = isSketch ? '#1e293b' : '#64748b';
+      c.lineWidth = compact ? 2.4 : 3;
+      c.beginPath();
+      c.moveTo(lx - footSpan, footY - 1.5);
+      c.lineTo(lx + footSpan, footY - 1.5);
+      c.stroke();
+
+      // Caster wheels
+      c.fillStyle = '#0f172a';
+      c.beginPath();
+      c.arc(lx - footSpan + 2, footY + 1.2, compact ? 2 : 2.5, 0, Math.PI * 2);
+      c.arc(lx + footSpan - 2, footY + 1.2, compact ? 2 : 2.5, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // 3. Board drop shadow + hover/open glow
+    if (isHovered || isOpen) {
+      const pulse = 0.72 + 0.28 * Math.sin(time * 4.2);
+      c.save();
+      c.strokeStyle = isOpen
+        ? 'rgba(56, 189, 248, 0.92)'
+        : `rgba(251, 191, 36, ${0.72 + 0.24 * pulse})`;
+      c.lineWidth = compact ? 3 : 4;
+      roundRectPath(c, x - 2, y - 2, w + 4, h + 4, 6);
+      c.stroke();
+      c.restore();
+    }
+
+    c.fillStyle = isSketch ? 'rgba(51, 65, 85, 0.16)' : 'rgba(2, 6, 23, 0.45)';
+    roundRectPath(c, x + 2.5, y + 3.5, w, h, 4.5);
+    c.fill();
+
+    // 4. Brushed-aluminum outer whiteboard frame
+    const frameGrad = c.createLinearGradient(x, y, x, y + h);
+    if (isSketch) {
+      frameGrad.addColorStop(0, '#f1f5f9');
+      frameGrad.addColorStop(1, '#cbd5e1');
+    } else {
+      frameGrad.addColorStop(0, '#e2e8f0');
+      frameGrad.addColorStop(0.5, '#cbd5e1');
+      frameGrad.addColorStop(1, '#94a3b8');
+    }
+    c.fillStyle = frameGrad;
+    roundRectPath(c, x, y, w, h, 4.5);
+    c.fill();
+
+    c.strokeStyle = isHovered
+      ? '#fbbf24'
+      : isOpen
+        ? '#38bdf8'
+        : isSketch
+          ? '#1e293b'
+          : '#475569';
+    c.lineWidth = isHovered || isOpen ? 1.8 : isSketch ? 1.5 : 1.1;
+    roundRectPath(c, x, y, w, h, 4.5);
+    c.stroke();
+
+    // Dark-slate plastic corner guards on all 4 corners
+    const cornerSize = compact ? 5 : 6.5;
+    c.fillStyle = '#334155';
+    c.fillRect(x, y, cornerSize, 2.6);
+    c.fillRect(x, y, 2.6, cornerSize);
+    c.fillRect(x + w - cornerSize, y, cornerSize, 2.6);
+    c.fillRect(x + w - 2.6, y, 2.6, cornerSize);
+    c.fillRect(x, y + h - 2.6, cornerSize, 2.6);
+    c.fillRect(x, y + h - cornerSize, 2.6, cornerSize);
+    c.fillRect(x + w - cornerSize, y + h - 2.6, cornerSize, 2.6);
+    c.fillRect(x + w - 2.6, y + h - cornerSize, 2.6, cornerSize);
+
+    // 5. Glossy white dry-erase enamel surface + marker-pen architecture sketch
+    const bx = x + framePad;
+    const by = y + framePad;
+    const bw = w - framePad * 2;
+    const bh = h - framePad * 2;
+
+    c.save();
+    roundRectPath(c, bx, by, bw, bh, 2);
+    c.clip();
+
+    c.fillStyle = '#fcfdfe';
+    c.fillRect(bx, by, bw, bh);
+
+    const imgToDraw = WHITEBOARD_SKETCH_ASSET.loaded && WHITEBOARD_SKETCH_ASSET.img
+      ? WHITEBOARD_SKETCH_ASSET.img
+      : null;
+
+    if (imgToDraw && imgToDraw.naturalWidth > 0 && imgToDraw.naturalHeight > 0) {
+      const imgAspect = imgToDraw.naturalWidth / imgToDraw.naturalHeight;
+      const boxAspect = bw / bh;
+      let drawW = bw;
+      let drawH = bh;
+      let drawX = bx;
+      let drawY = by;
+      if (imgAspect > boxAspect) {
+        drawH = bw / imgAspect;
+        drawY = by + (bh - drawH) / 2;
+      } else {
+        drawW = bh * imgAspect;
+        drawX = bx + (bw - drawW) / 2;
+      }
+      c.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in c) {
+        c.imageSmoothingQuality = 'high';
+      }
+      c.drawImage(imgToDraw, drawX, drawY, drawW, drawH);
+    } else {
+      drawFallbackWhiteboardSketch(c, bx, by, bw, bh);
+    }
+
+    // Subtle glossy whiteboard reflection
+    const sheenGrad = c.createLinearGradient(bx, by, bx + bw * 0.72, by + bh * 0.65);
+    sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+    sheenGrad.addColorStop(0.32, 'rgba(255, 255, 255, 0.05)');
+    sheenGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
+    c.fillStyle = sheenGrad;
+    c.fillRect(bx, by, bw, bh);
+
+    // Subtle inner frame bevel shadow
+    c.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+    c.lineWidth = 1;
+    c.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    c.restore();
+
+    // 6. Extruded aluminum marker tray along bottom edge + colorful dry-erase marker pens + felt eraser
+    const trayX = x + w * 0.06;
+    const trayW = w * 0.88;
+    const trayH = compact ? 4.8 : 6;
+    const trayY = y + h - 0.5;
+
+    const trayGrad = c.createLinearGradient(trayX, trayY, trayX, trayY + trayH);
+    trayGrad.addColorStop(0, '#f1f5f9');
+    trayGrad.addColorStop(0.55, '#cbd5e1');
+    trayGrad.addColorStop(1, '#64748b');
+    c.fillStyle = trayGrad;
+    roundRectPath(c, trayX, trayY, trayW, trayH, 1.5);
+    c.fill();
+    c.strokeStyle = isSketch ? '#1e293b' : '#475569';
+    c.lineWidth = 0.85;
+    roundRectPath(c, trayX, trayY, trayW, trayH, 1.5);
+    c.stroke();
+
+    // 4 colorful dry-erase marker pens sitting cleanly in the marker tray
+    const penSpecs = [
+      { cap: '#2563eb', offset: 0.06 },
+      { cap: '#0d9488', offset: 0.24 },
+      { cap: '#16a34a', offset: 0.42 },
+      { cap: '#7c3aed', offset: 0.60 },
+    ];
+    const penLen = Math.max(11, Math.min(24, trayW * 0.15));
+    const penH = compact ? 3 : 3.8;
+    for (const pen of penSpecs) {
+      const px = trayX + trayW * pen.offset;
+      const py = trayY - penH + 1.4;
+      // White marker barrel
+      c.fillStyle = '#ffffff';
+      roundRectPath(c, px, py, penLen, penH, 1.2);
+      c.fill();
+      // Colored marker cap
+      c.fillStyle = pen.cap;
+      roundRectPath(c, px + penLen * 0.62, py, penLen * 0.38, penH, 1);
+      c.fill();
+      // Crisp dark outline so pens pop cleanly against tray
+      c.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      c.lineWidth = 0.6;
+      roundRectPath(c, px, py, penLen, penH, 1.2);
+      c.stroke();
+    }
+
+    // Felt whiteboard eraser resting on the right end of the tray
+    const eraserW = Math.max(12, Math.min(22, trayW * 0.15));
+    const eraserH = compact ? 4.4 : 5.6;
+    const eraserX = trayX + trayW - eraserW - 5;
+    const eraserY = trayY - eraserH + 1.5;
+    c.fillStyle = '#1e293b';
+    roundRectPath(c, eraserX, eraserY, eraserW, eraserH * 0.64, 1.2);
+    c.fill();
+    c.fillStyle = '#94a3b8';
+    c.fillRect(eraserX + 0.5, eraserY + eraserH * 0.62, eraserW - 1, eraserH * 0.38);
+    c.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    c.lineWidth = 0.6;
+    roundRectPath(c, eraserX, eraserY, eraserW, eraserH, 1.2);
+    c.stroke();
+
+    // 7. Tiny magnifying-glass badge in upper-right frame corner (always subtle, bright on hover)
+    const badgeR = compact ? 6.5 : 8;
+    const badgeCx = x + w - badgeR - 4;
+    const badgeCy = y + badgeR + 4;
+    c.save();
+    c.globalAlpha = isHovered || isOpen ? 0.98 : 0.68;
+    c.fillStyle = isHovered ? '#f59e0b' : '#0f172a';
+    c.beginPath();
+    c.arc(badgeCx, badgeCy, badgeR, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = isHovered ? '#fef3c7' : 'rgba(226, 232, 240, 0.75)';
+    c.lineWidth = 1;
+    c.stroke();
+    // Magnifying glass glyph
+    const glassR = compact ? 2.4 : 3;
+    c.strokeStyle = isHovered ? '#0f172a' : '#f8fafc';
+    c.lineWidth = 1.25;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(badgeCx - 0.9, badgeCy - 0.9, glassR, 0, Math.PI * 2);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(badgeCx + glassR * 0.45, badgeCy + glassR * 0.45);
+    c.lineTo(badgeCx + glassR + 1.3, badgeCy + glassR + 1.3);
+    c.stroke();
+    c.restore();
+
+    // 8. Hover callout pill above the whiteboard
+    if (isHovered) {
+      const pillText = compact ? 'Zoom sketch' : 'Click to enlarge sketch';
+      c.font = `700 ${compact ? 9.5 : 10.5}px system-ui, -apple-system, sans-serif`;
+      const tw = c.measureText(pillText).width;
+      const pillW = tw + 14;
+      const pillH = compact ? 16 : 18;
+      const pillX = Math.max(layout.stage.x + 4, Math.min(layout.stage.x + layout.stage.w - pillW - 4, x + w / 2 - pillW / 2));
+      const pillY = Math.max(layout.stage.y + 4, y - pillH - 6);
+
+      c.fillStyle = isSketch ? '#fef08a' : 'rgba(15, 23, 42, 0.92)';
+      roundRectPath(c, pillX, pillY, pillW, pillH, pillH / 2);
+      c.fill();
+      c.strokeStyle = isSketch ? '#1e293b' : '#fbbf24';
+      c.lineWidth = 1.2;
+      roundRectPath(c, pillX, pillY, pillW, pillH, pillH / 2);
+      c.stroke();
+
+      c.fillStyle = isSketch ? '#1e293b' : '#fef3c7';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(pillText, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+    }
+
+    c.restore();
+
+    return {
+      x: x - 4,
+      y: y - 4,
+      w: w + 8,
+      h: h + Math.min(12, legH) + 6,
+    };
+  }
+
+  // ---------- Architecture Whiteboard Large-Image Lightbox ----------
+  const WHITEBOARD_ZOOM_STEPS = [1, 1.4, 1.85, 2.4];
+
+  function applyWhiteboardZoom() {
+    if (!whiteboardModalImgEl || !whiteboardModalStageEl) return;
+    const zoom = appState.whiteboardZoom;
+    const isZoomed = zoom > 1.01;
+    whiteboardModalStageEl.classList.toggle('is-zoomed', isZoomed);
+
+    if (isZoomed) {
+      const baseW = whiteboardModalImgEl.naturalWidth || 1376;
+      whiteboardModalImgEl.style.width = `${Math.round(baseW * zoom * 0.82)}px`;
+    } else {
+      whiteboardModalImgEl.style.width = '';
+    }
+
+    if (btnWbZoomReset) {
+      btnWbZoomReset.textContent = isZoomed ? `${Math.round(zoom * 100)}%` : 'Fit';
+    }
+  }
+
+  function stepWhiteboardZoom(delta) {
+    let idx = WHITEBOARD_ZOOM_STEPS.findIndex((z) => Math.abs(z - appState.whiteboardZoom) < 0.05);
+    if (idx === -1) idx = 0;
+    const nextIdx = Math.max(0, Math.min(WHITEBOARD_ZOOM_STEPS.length - 1, idx + delta));
+    appState.whiteboardZoom = WHITEBOARD_ZOOM_STEPS[nextIdx];
+    applyWhiteboardZoom();
+  }
+
+  function openWhiteboardModal() {
+    if (!whiteboardModalEl) return;
+    closeInspectDrawer();
+    appState.whiteboardOpen = true;
+    appState.whiteboardZoom = 1;
+    applyWhiteboardZoom();
+
+    if (!whiteboardModalEl.open) {
+      if (typeof whiteboardModalEl.showModal === 'function') {
+        whiteboardModalEl.showModal();
+      } else {
+        whiteboardModalEl.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeWhiteboardModal() {
+    appState.whiteboardOpen = false;
+    if (!whiteboardModalEl) return;
+    if (whiteboardModalEl.open) {
+      if (typeof whiteboardModalEl.close === 'function') {
+        whiteboardModalEl.close();
+      } else {
+        whiteboardModalEl.removeAttribute('open');
+      }
+    }
   }
 
   function drawLocalServerRack(c, layout, servers, time, selectedServerId, hoveredServerId) {
@@ -7392,6 +8278,9 @@
 
   // ---------- Anti-Overlap Floating Speech Bubbles ----------
   function formatCompactIdleText(actor) {
+    if (actor?.strollState?.phase === 'at_bar') {
+      return 'Refilling cocoa';
+    }
     const raw = String(actor.agent.activity || '').trim().toLowerCase();
     if (raw.includes('mocha')) return 'Peppermint mocha';
     if (raw.includes('espresso')) return 'Hot espresso';
@@ -7700,6 +8589,15 @@
         }
       }
 
+      // Draw clickable rolling architecture studio whiteboard in the workshop work area
+      lastWhiteboardHitbox = drawArchitectureWhiteboard(
+        activeCtx,
+        layout,
+        appState.time,
+        appState.hoveredWhiteboard,
+        appState.whiteboardOpen
+      );
+
       // Render stage desks row by row: workers behind desk -> desk & desk label in front -> staggered worker name pills
       const deskRows = [
         [STAGES[0], STAGES[1], STAGES[2]],
@@ -7850,19 +8748,28 @@
     return x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h;
   }
 
+  function isHitWhiteboard(x, y) {
+    const hb = lastWhiteboardHitbox;
+    if (!hb) return false;
+    return x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h;
+  }
+
   canvas.addEventListener('pointermove', (ev) => {
     const pt = getCanvasCoords(ev);
     const hitId = findHitActor(pt.x, pt.y);
-    const hitServerId = hitId ? null : findHitServer(pt.x, pt.y);
-    const hitPoster = !hitId && !hitServerId && isHitTokenPoster(pt.x, pt.y);
+    const hitWb = !hitId && isHitWhiteboard(pt.x, pt.y);
+    const hitServerId = hitId || hitWb ? null : findHitServer(pt.x, pt.y);
+    const hitPoster = !hitId && !hitWb && !hitServerId && isHitTokenPoster(pt.x, pt.y);
     appState.hoveredAgentId = hitId;
+    appState.hoveredWhiteboard = hitWb;
     appState.hoveredServerId = hitServerId;
     appState.hoveredTokenPoster = hitPoster;
-    canvas.style.cursor = hitId || hitServerId || hitPoster ? 'pointer' : 'default';
+    canvas.style.cursor = hitId || hitWb || hitServerId || hitPoster ? 'pointer' : 'default';
   });
 
   canvas.addEventListener('pointerleave', () => {
     appState.hoveredAgentId = null;
+    appState.hoveredWhiteboard = false;
     appState.hoveredServerId = null;
     appState.hoveredTokenPoster = false;
     canvas.style.cursor = 'default';
@@ -7877,6 +8784,10 @@
       } else {
         openAgentConversation(hitId);
       }
+      return;
+    }
+    if (isHitWhiteboard(pt.x, pt.y)) {
+      openWhiteboardModal();
       return;
     }
     const hitServerId = findHitServer(pt.x, pt.y);
@@ -7906,6 +8817,11 @@
       openInspectDrawer(hitId);
       return;
     }
+    if (isHitWhiteboard(pt.x, pt.y)) {
+      ev.preventDefault();
+      openWhiteboardModal();
+      return;
+    }
     const hitServerId = findHitServer(pt.x, pt.y);
     if (hitServerId) {
       ev.preventDefault();
@@ -7917,6 +8833,41 @@
       openTokenPosterDrawer();
     }
   });
+
+  if (whiteboardModalEl) {
+    whiteboardModalEl.addEventListener('click', (ev) => {
+      if (ev.target === whiteboardModalEl) {
+        closeWhiteboardModal();
+      }
+    });
+    whiteboardModalEl.addEventListener('close', () => {
+      appState.whiteboardOpen = false;
+    });
+  }
+  if (whiteboardModalCloseEl) {
+    whiteboardModalCloseEl.addEventListener('click', closeWhiteboardModal);
+  }
+  if (btnWbZoomIn) {
+    btnWbZoomIn.addEventListener('click', () => stepWhiteboardZoom(1));
+  }
+  if (btnWbZoomOut) {
+    btnWbZoomOut.addEventListener('click', () => stepWhiteboardZoom(-1));
+  }
+  if (btnWbZoomReset) {
+    btnWbZoomReset.addEventListener('click', () => {
+      appState.whiteboardZoom = 1;
+      applyWhiteboardZoom();
+    });
+  }
+  if (whiteboardModalImgEl) {
+    whiteboardModalImgEl.addEventListener('click', () => {
+      appState.whiteboardZoom = appState.whiteboardZoom > 1.01 ? 1 : 1.65;
+      applyWhiteboardZoom();
+    });
+    whiteboardModalImgEl.addEventListener('load', () => {
+      applyWhiteboardZoom();
+    });
+  }
 
   drawerCloseEl.addEventListener('click', closeInspectDrawer);
   if (sliceProgressPillEl) {
@@ -7931,6 +8882,9 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      if (appState.whiteboardOpen) {
+        closeWhiteboardModal();
+      }
       closeInspectDrawer();
       if (projectFilterPopoverEl && !projectFilterPopoverEl.hidden) {
         setFilterPopoverOpen(false);

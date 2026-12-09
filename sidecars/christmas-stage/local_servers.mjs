@@ -307,6 +307,7 @@ export function classifyLocalServer({
   adkApps = null,
   previewRole = '',
   frontendMode = '',
+  adkMode = '',
 }) {
   const lowerCmd = String(cmdline || '').toLowerCase();
   const lowerCwd = String(cwd || '').toLowerCase();
@@ -315,32 +316,42 @@ export function classifyLocalServer({
     /\brun_local_tests\b|\bplaywright\b|\bpytest\b|\bvitest\b|\bjest\b/i.test(lowerCmd);
 
   const hasAdkApps = Array.isArray(adkApps) && adkApps.length > 0;
-  const hasAdkHealth =
+  const isSharedStateBackend =
+    previewRole === 'backend' ||
+    (health && typeof health === 'object' && health.adk_reachable !== undefined) ||
+    /\bserver:app\b/.test(lowerCmd);
+  const hasExplicitAdkHealth =
     health &&
     typeof health === 'object' &&
-    (String(health.framework || health.engine || health.service || '').toLowerCase().includes('adk') ||
-      (Boolean(health.live_ready !== undefined || health.liveReady !== undefined) &&
-        /\buvicorn\b|\bfastapi\b|\bpython\b|\bapp\.fast_api_app\b/.test(lowerCmd)));
+    String(health.framework || health.engine || health.service || '').toLowerCase().includes('adk');
+  const hasLegacyAdkHealth =
+    !isSharedStateBackend &&
+    health &&
+    typeof health === 'object' &&
+    Boolean(health.live_ready !== undefined || health.liveReady !== undefined) &&
+    /\buvicorn\b|\bfastapi\b|\bpython\b|\bapp\.fast_api_app\b/.test(lowerCmd);
 
   // 1. ADK Agent Server
   if (
+    previewRole === 'adk' ||
     /\badk\s+web\b/.test(lowerCmd) ||
     /\badk\s+api_server\b/.test(lowerCmd) ||
     /\bgoogle[._]adk\b/.test(lowerCmd) ||
     /\bagents[-_]cli\b/.test(lowerCmd) ||
     /\bfast_api_app\b/.test(lowerCmd) ||
     hasAdkApps ||
-    hasAdkHealth
+    hasExplicitAdkHealth ||
+    hasLegacyAdkHealth
   ) {
     let label = 'ADK Server';
     let framework = 'Google ADK';
-    if (/\badk\s+web\b/.test(lowerCmd)) {
+    if (/\badk\s+web\b/.test(lowerCmd) || adkMode === 'adk_web') {
       label = 'ADK Web';
-      framework = 'ADK Dev UI';
+      framework = 'ADK 2.x Dev UI';
     } else if (/\badk\s+api_server\b/.test(lowerCmd)) {
       label = 'ADK API';
       framework = 'ADK API Server';
-    } else if (/\bfast_api_app\b|\buvicorn\b|\bfastapi\b/.test(lowerCmd)) {
+    } else if (/\bfast_api_app\b|\buvicorn\b|\bfastapi\b/.test(lowerCmd) || adkMode === 'adk_fastapi') {
       label = 'ADK Server';
       framework = 'ADK + FastAPI';
     }
@@ -361,8 +372,12 @@ export function classifyLocalServer({
   }
 
   // 3. Frontend / Web Servers
-  if (/\bnext(?:-server)?\b/.test(lowerCmd) || frontendMode === 'next_dev' || frontendMode === 'next_start') {
-    const isProd = /\bnext\s+start\b/.test(lowerCmd) || frontendMode === 'next_start';
+  const isFrontendPreview = previewRole === 'frontend' || !previewRole;
+  if (
+    /\bnext(?:-server)?\b/.test(lowerCmd) ||
+    (isFrontendPreview && (frontendMode === 'next_dev' || frontendMode === 'next_start'))
+  ) {
+    const isProd = /\bnext\s+start\b/.test(lowerCmd) || (isFrontendPreview && frontendMode === 'next_start');
     return {
       kind: 'web',
       shortKind: 'WEB',
@@ -372,8 +387,11 @@ export function classifyLocalServer({
     };
   }
 
-  if (/\bvite\b/.test(lowerCmd) || frontendMode === 'static_preview' || frontendMode === 'dev_hmr') {
-    const isPreview = /\bvite\s+preview\b/.test(lowerCmd) || frontendMode === 'static_preview';
+  if (
+    /\bvite\b/.test(lowerCmd) ||
+    (isFrontendPreview && (frontendMode === 'static_preview' || frontendMode === 'dev_hmr'))
+  ) {
+    const isPreview = /\bvite\s+preview\b/.test(lowerCmd) || (isFrontendPreview && frontendMode === 'static_preview');
     return {
       kind: 'web',
       shortKind: 'WEB',
@@ -773,6 +791,7 @@ function readStagePreviewHints(projectRoot) {
       for (const [key, role] of [
         ['previewUrl', 'frontend'],
         ['backendUrl', 'backend'],
+        ['adkUrl', 'adk'],
       ]) {
         const rawUrl = typeof comp[key] === 'string' ? comp[key].trim() : '';
         if (!rawUrl) continue;
@@ -813,6 +832,13 @@ function normalizeHealthSummary(rawHealth, adkApps) {
       : typeof h.liveReady === 'boolean'
         ? h.liveReady
         : null;
+  const adkReachable =
+    typeof h.adk_reachable === 'boolean'
+      ? h.adk_reachable
+      : typeof h.adkReachable === 'boolean'
+        ? h.adkReachable
+        : null;
+  const agentStatus = sanitizeText(String(h.agent_status || h.agentStatus || ''), 32);
   const modelId = sanitizeText(String(h.model_id || h.modelId || h.model || ''), 48);
   const provider = sanitizeText(String(h.provider || ''), 32);
   const mode = sanitizeText(String(h.mode || h.app_mode || ''), 24);
@@ -821,6 +847,8 @@ function normalizeHealthSummary(rawHealth, adkApps) {
     ok: true,
     status: rawStatus || 'ok',
     liveReady,
+    adkReachable,
+    agentStatus,
     modelId,
     provider,
     mode,
@@ -862,6 +890,7 @@ export async function discoverLocalServers({
         isPreview: false,
         previewRole: '',
         frontendMode: '',
+        adkMode: '',
         previewHealth: null,
       });
     } else {
@@ -916,6 +945,7 @@ export async function discoverLocalServers({
       for (const [portKey, pidKey, role] of [
         ['frontend_port', 'frontend_pid', 'frontend'],
         ['backend_port', 'backend_pid', 'backend'],
+        ['adk_port', 'adk_pid', 'adk'],
       ]) {
         const p = Number(previewData[portKey]);
         if (!Number.isInteger(p) || p <= 0 || p > 65535 || p === excludePort) continue;
@@ -934,7 +964,10 @@ export async function discoverLocalServers({
           }
           existing.isPreview = true;
           existing.previewRole = role;
-          existing.frontendMode = typeof previewData.frontend_mode === 'string' ? previewData.frontend_mode : '';
+          existing.frontendMode =
+            role === 'frontend' && typeof previewData.frontend_mode === 'string' ? previewData.frontend_mode : '';
+          existing.adkMode =
+            role === 'adk' && typeof previewData.adk_mode === 'string' ? previewData.adk_mode : '';
           if (previewData.health && typeof previewData.health === 'object') {
             existing.previewHealth = previewData.health;
           }
@@ -950,7 +983,10 @@ export async function discoverLocalServers({
             port: p,
             pid: previewPid,
             role,
-            frontendMode: typeof previewData.frontend_mode === 'string' ? previewData.frontend_mode : '',
+            frontendMode:
+              role === 'frontend' && typeof previewData.frontend_mode === 'string' ? previewData.frontend_mode : '',
+            adkMode:
+              role === 'adk' && typeof previewData.adk_mode === 'string' ? previewData.adk_mode : '',
             healthPath: typeof previewData.health_path === 'string' ? previewData.health_path : '/api/health',
             previewHealth: previewData.health && typeof previewData.health === 'object' ? previewData.health : null,
             projectRoot,
@@ -1006,15 +1042,19 @@ export async function discoverLocalServers({
           family: ipv4Up ? 4 : 6,
           cwd: job.projectRoot,
           cmdline:
-            job.role === 'backend'
-              ? 'backend preview server'
-              : job.frontendMode === 'static_preview'
-                ? 'vite preview'
-                : job.frontendMode === 'next_start'
-                  ? 'next start'
-                  : job.frontendMode === 'next_dev'
-                    ? 'next dev'
-                    : 'frontend preview server',
+            job.role === 'adk'
+              ? job.adkMode === 'adk_fastapi'
+                ? 'uvicorn app.fast_api_app:app'
+                : 'adk web'
+              : job.role === 'backend'
+                ? 'uvicorn server:app'
+                : job.frontendMode === 'static_preview'
+                  ? 'vite preview'
+                  : job.frontendMode === 'next_start'
+                    ? 'next start'
+                    : job.frontendMode === 'next_dev'
+                      ? 'next dev'
+                      : 'frontend preview server',
           env: {},
           source: job.source,
           projectRoot: job.projectRoot,
@@ -1023,6 +1063,7 @@ export async function discoverLocalServers({
           isPreview: true,
           previewRole: job.role,
           frontendMode: job.frontendMode,
+          adkMode: job.adkMode || '',
           previewHealth: job.previewHealth,
         });
       }),
@@ -1044,6 +1085,7 @@ export async function discoverLocalServers({
         }
 
         const looksPythonOrApi =
+          entry.previewRole === 'adk' ||
           entry.previewRole === 'backend' ||
           /\bpython|\buvicorn|\bfastapi|\badk\b|\bagents[-_]cli\b|\bhypercorn|\bgunicorn/i.test(entry.cmdline || '');
         if (looksPythonOrApi) {
@@ -1063,6 +1105,7 @@ export async function discoverLocalServers({
         adkApps,
         previewRole: entry.previewRole,
         frontendMode: entry.frontendMode,
+        adkMode: entry.adkMode,
       });
 
       const healthSummary = normalizeHealthSummary(effectiveHealth, adkApps);

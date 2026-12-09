@@ -4,15 +4,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLocalServerMonitor } from './local_servers.mjs';
-import { attachTokenUsage } from './token_usage.mjs';
+import {
+  attachTokenUsage,
+  readTranscriptTelemetry,
+  resolveTranscriptPathForAgent,
+} from './token_usage.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4321;
-const IDLE_TIMEOUT_MS = 45000;
-const IN_FLIGHT_TOOL_TIMEOUT_MS = 300000;
+const IDLE_TIMEOUT_MS = 120000;
+const IN_FLIGHT_TOOL_TIMEOUT_MS = 900000;
+const WORKFLOW_STAGE_FRESH_MS = 900000;
 const GRILL_IDLE_TIMEOUT_MS = 600000;
 const STALE_TTL_MS = 7200000;
 const MAX_POST_BODY_BYTES = 8192;
@@ -21,7 +26,7 @@ const STAGES = [
   { id: 'ideate', label: 'Ideate', deskLabel: '1. Ideate', index: 1 },
   { id: 'plan', label: 'Plan', deskLabel: '2. Plan', index: 2 },
   { id: 'build', label: 'Build', deskLabel: '3. Build', index: 3 },
-  { id: 'e2e', label: 'Audit & Polish', deskLabel: '4. Audit & Polish', index: 4 },
+  { id: 'e2e', label: 'Polish & QA', deskLabel: '4. Polish & QA', index: 4 },
   { id: 'deck', label: 'Demo Ready', deskLabel: '5. Demo Ready', index: 5 },
 ];
 
@@ -50,28 +55,28 @@ const STANDBY_ROSTER = [
     displayName: 'agent-architect',
     role: 'subagent',
     stage: 'plan',
-    activity: 'Sketching Zod schemas over cocoa',
+    activity: 'Drafting SPEC.md & STATE_CONTRACT',
   },
   {
     name: 'rubric-judge',
     displayName: 'rubric-judge',
     role: 'subagent',
     stage: 'e2e',
-    activity: 'Reviewing 5 judge lenses by the hearth',
+    activity: 'Ready for optional 5-lens review',
   },
   {
     name: 'ui-auditor',
     displayName: 'ui-auditor',
     role: 'subagent',
     stage: 'e2e',
-    activity: 'Calibrating Alberta blue contrast',
+    activity: 'Checking GoA contrast & 3s DOM',
   },
   {
     name: 'e2e-verifier',
     displayName: 'e2e-verifier',
     role: 'subagent',
     stage: 'deck',
-    activity: 'Rehearsing live demo flow',
+    activity: 'Verifying :3000, :8000, :8080 & MCP',
   },
 ];
 
@@ -224,11 +229,18 @@ function normalizeRole(role, name) {
   if (
     key === 'cuj-researcher' ||
     key === 'agent-architect' ||
+    key === 'architect-spec-writer' ||
+    key === 'rubric-judge' ||
+    key.startsWith('rubric-judge-') ||
     key === 'ui-auditor' ||
     key === 'e2e-verifier' ||
+    key === 'stage-demo-verifier' ||
     key === 'deck-auditor'
   ) {
     return 'subagent';
+  }
+  if (/^slice-[1-5](?:-|_|$)/.test(key) || key === 'ui-polish') {
+    return 'worker';
   }
   return 'agent';
 }
@@ -264,6 +276,10 @@ function inferStageFromText(text) {
     lower.includes('e2e-verifier') ||
     lower.includes('ui-auditor') ||
     lower.includes('ui-polish') ||
+    lower.includes('targeted polish') ||
+    lower.includes('docs/feedback.md') ||
+    lower.includes('feedback.md') ||
+    lower.includes('dom-audit') ||
     lower.includes('capture_ui_audit') ||
     lower.includes('playwright') ||
     lower.includes('agents-cli eval') ||
@@ -280,6 +296,12 @@ function inferStageFromText(text) {
   if (
     lower.includes('/plan') ||
     lower.includes('agent-architect') ||
+    lower.includes('architect-spec-writer') ||
+    lower.includes('lean contract lock') ||
+    lower.includes('plan_review') ||
+    lower.includes('plan review gate') ||
+    lower.includes('.vibe-plan-checkpoint') ||
+    lower.includes('state_contract.json') ||
     lower.includes('03_spec') ||
     lower.includes('03b_design') ||
     lower.includes('docs/spec.md') ||
@@ -304,11 +326,23 @@ function inferStageFromText(text) {
     lower.includes('frontend') ||
     lower.includes('backend') ||
     lower.includes('sidecar') ||
+    lower.includes('alberta-direct') ||
+    lower.includes('alberta-gov-plugin') ||
     lower.includes('alberta-civic') ||
-    lower.includes('vibe-ui-m3') ||
+    lower.includes('vibe-ui-goa') ||
+    lower.includes('vibe-mcp-app') ||
     lower.includes('vibe-adk-agent') ||
     lower.includes('vibe-voice-live') ||
     lower.includes('vibe-deploy-cloud-run') ||
+    lower.includes('polyglot_adk_mcp') ||
+    lower.includes('verify_mcp_plugin') ||
+    lower.includes('smoke_test_adk_agent') ||
+    lower.includes('mcp_server') ||
+    lower.includes('adk web') ||
+    lower.includes('fastapi_state') ||
+    lower.includes('adk_agent') ||
+    lower.includes('citizen_portal') ||
+    lower.includes('mcp_app_plugin') ||
     lower.includes('npm run build') ||
     /\bslice[\s-]*[1-5]\b/.test(lower)
   ) {
@@ -320,6 +354,7 @@ function inferStageFromText(text) {
 function inferStageFromName(name) {
   const key = normalizeNameKey(name);
   if (!key) return null;
+  if (/^slice-[1-5](?:-|_|$)/.test(key)) return 'build';
   if (key.includes('cuj') || key.includes('brief') || key.includes('research')) return 'ideate';
   if (key.includes('arch') || key.includes('spec') || key.includes('plan')) return 'plan';
   if (key.includes('stage-demo') || key.includes('demo-verif') || key.includes('demo-coach')) {
@@ -327,6 +362,9 @@ function inferStageFromName(name) {
   }
   if (key.includes('ui-audit') || key.includes('ui-polish') || key.includes('polish')) {
     return 'e2e';
+  }
+  if (key.includes('rubric-judge')) {
+    return key.endsWith('-plan') ? 'plan' : 'e2e';
   }
   if (key.includes('e2e') || key.includes('verif') || key.includes('test') || key.includes('qa')) {
     return 'e2e';
@@ -368,6 +406,7 @@ function isSyntheticId(id) {
     id === 'session-default' ||
     id.startsWith('subagent:') ||
     id.startsWith('swarm:') ||
+    id.startsWith('workflow:') ||
     id.startsWith('standby-')
   );
 }
@@ -1428,7 +1467,7 @@ function listMatchingFiles(dirPath, predicate, maxEntries = 20) {
   return found;
 }
 
-function readExplicitStageFile(projectRoot) {
+function readExplicitStageFileWithMtime(projectRoot) {
   const candidates = [
     path.join(projectRoot, '.vibe-stage.json'),
     path.join(projectRoot, 'docs', '.vibe-stage.json'),
@@ -1439,13 +1478,45 @@ function readExplicitStageFile(projectRoot) {
       if (!stat.isFile()) continue;
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed;
+        return { data: parsed, mtimeMs: stat.mtimeMs };
       }
     } catch {
       // Optional file
     }
   }
   return null;
+}
+
+function readExplicitStageFile(projectRoot) {
+  const loaded = readExplicitStageFileWithMtime(projectRoot);
+  return loaded ? loaded.data : null;
+}
+
+function feedbackHasResolvedItems(feedbackPath) {
+  try {
+    const stat = fs.statSync(feedbackPath);
+    if (!stat.isFile() || stat.size < 20) return { hasResolved: false, hasOpen: false };
+    const text = fs.readFileSync(feedbackPath, 'utf8');
+    const openIdx = text.indexOf('## Open Feedback');
+    const resIdx = text.indexOf('## Resolved Feedback');
+    let hasOpen = false;
+    let hasResolved = false;
+    if (openIdx >= 0) {
+      const openBlock = resIdx > openIdx ? text.slice(openIdx, resIdx) : text.slice(openIdx);
+      hasOpen = openBlock
+        .split(/\r?\n/)
+        .some((ln) => ln.trim().startsWith('- ') && ln.trim() !== '- None yet');
+    }
+    if (resIdx >= 0) {
+      const resBlock = text.slice(resIdx);
+      hasResolved = resBlock
+        .split(/\r?\n/)
+        .some((ln) => ln.trim().startsWith('- ') && ln.trim() !== '- None yet');
+    }
+    return { hasResolved, hasOpen };
+  } catch {
+    return { hasResolved: false, hasOpen: false };
+  }
 }
 
 function inspectProjectStages(projectRoot, liveAgents) {
@@ -1493,8 +1564,9 @@ function inspectProjectStages(projectRoot, liveAgents) {
     if (hasBrief) artifacts.ideate.push('docs/01_BRIEF.md');
     if (hasCuj) artifacts.ideate.push('docs/02_CUJ.md');
 
-    // 2. Plan artifacts (supports both stage65 lean SPEC/DESIGN and 2h/sprint OKF docs)
+    // 2. Plan artifacts (supports v2.5.0 SPEC + STATE_CONTRACT.json, legacy SPEC/DESIGN, and OKF docs)
     const hasStageSpec = fileHasContent(path.join(projectRoot, 'docs', 'SPEC.md'));
+    const hasStateContract = fileHasContent(path.join(projectRoot, 'docs', 'STATE_CONTRACT.json'));
     const hasStageDesign = fileHasContent(path.join(projectRoot, 'docs', 'DESIGN.md'));
     const hasSpec =
       fileHasContent(path.join(projectRoot, 'docs', '03_SPEC.md')) ||
@@ -1510,6 +1582,9 @@ function inspectProjectStages(projectRoot, liveAgents) {
     } else if (fileHasContent(path.join(projectRoot, 'docs', '03_PRD.md'))) {
       artifacts.plan.push('docs/03_PRD.md');
     }
+    if (hasStateContract) {
+      artifacts.plan.push('docs/STATE_CONTRACT.json');
+    }
     if (hasStageDesign) {
       artifacts.plan.push('docs/DESIGN.md');
     } else if (fileHasContent(path.join(projectRoot, 'docs', '03B_DESIGN.md'))) {
@@ -1523,32 +1598,42 @@ function inspectProjectStages(projectRoot, liveAgents) {
       artifacts.plan.push('docs/05_PLAN.md');
     }
 
-    // 3. Build artifacts
+    // 3. Build artifacts (4-slice polyglot ADK+MCP + Next.js fallback)
     const hasFrontend = listMatchingFiles(path.join(projectRoot, 'frontend')).length > 0;
     const hasBackend = listMatchingFiles(path.join(projectRoot, 'backend')).length > 0;
+    const hasAdkDir = listMatchingFiles(path.join(projectRoot, 'alberta-direct')).length > 0;
+    const hasMcpPluginDir = listMatchingFiles(path.join(projectRoot, 'alberta-gov-plugin')).length > 0;
+    const hasMcpUiDist = fileHasContent(path.join(projectRoot, 'alberta-gov-plugin', 'ui', 'dist', 'index.html'));
     const hasSrc = listMatchingFiles(path.join(projectRoot, 'src')).length > 0;
     const hasAppDir = listMatchingFiles(path.join(projectRoot, 'app')).length > 0;
     const hasFrontendDist = listMatchingFiles(path.join(projectRoot, 'frontend', 'dist')).length > 0;
     const hasNextBuild = fileHasContent(path.join(projectRoot, '.next', 'BUILD_ID'), 1);
-    if (hasFrontend) artifacts.build.push('frontend/');
     if (hasBackend) artifacts.build.push('backend/');
+    if (hasAdkDir) artifacts.build.push('alberta-direct/');
+    if (hasFrontend) artifacts.build.push('frontend/');
+    if (hasMcpPluginDir) artifacts.build.push('alberta-gov-plugin/');
     if (!hasFrontend && !hasBackend && hasSrc) artifacts.build.push('src/');
     if (!hasFrontend && !hasBackend && !hasSrc && hasAppDir) artifacts.build.push('app/');
     if (hasFrontendDist) artifacts.build.push('frontend/dist/');
+    if (hasMcpUiDist) artifacts.build.push('alberta-gov-plugin/ui/dist/');
     if (hasNextBuild) artifacts.build.push('.next/');
 
-    // 4. Polish / E2E QA artifacts
+    // 4. Polish & QA artifacts
     const hasWalkthrough = fileHasContent(path.join(projectRoot, 'docs', '05_WALKTHROUGH.md'));
+    const feedbackState = feedbackHasResolvedItems(path.join(projectRoot, 'docs', 'FEEDBACK.md'));
     const evidenceFiles = listMatchingFiles(
       path.join(projectRoot, 'docs', 'evidence'),
       (d) => d.isFile() && /\.(png|jpe?g|webp|mp4|webm|gif)$/i.test(d.name),
     );
+    if (feedbackState.hasResolved || feedbackState.hasOpen) {
+      artifacts.e2e.push('docs/FEEDBACK.md');
+    }
     if (hasWalkthrough) artifacts.e2e.push('docs/05_WALKTHROUGH.md');
     if (evidenceFiles.length > 0) {
       artifacts.e2e.push(`docs/evidence/ (${evidenceFiles.length} media)`);
     }
 
-    // 5. Demo & Ship (stage65) OR Deck & Ship (2h / sprint / post-show) artifacts
+    // 5. Demo Ready artifacts
     const hasDemoScript = fileHasContent(path.join(projectRoot, 'docs', 'DEMO_SCRIPT.md'));
     const hasDeckHtml = fileHasContent(path.join(projectRoot, 'docs', 'deck', 'index.html'));
     const deckPngs = listMatchingFiles(
@@ -1571,6 +1656,7 @@ function inspectProjectStages(projectRoot, liveAgents) {
     e2eDone =
       (hasWalkthrough && evidenceFiles.length > 0) ||
       (hasWalkthrough && hasDeckHtml) ||
+      (feedbackState.hasResolved && !feedbackState.hasOpen) ||
       hasDemoScript;
     buildDone =
       hasAnyBuild &&
@@ -1581,12 +1667,12 @@ function inspectProjectStages(projectRoot, liveAgents) {
           (hasAnyE2E || hasAnyDeck)));
     planDone =
       (hasSpec && hasSlices) ||
-      (hasStageSpec && hasStageDesign) ||
+      (hasStageSpec && (hasStateContract || hasStageDesign)) ||
       (hasAnyPlan && (e2eDone || deckDone));
     ideateDone =
       (hasBrief && hasCuj) ||
       (hasBrief && (hasAnyPlan || hasAnyBuild)) ||
-      (hasStageSpec && (hasStageDesign || hasAnyBuild));
+      (hasStageSpec && (hasStateContract || hasStageDesign || hasAnyBuild));
   }
 
   const doneByStage = {
@@ -1751,6 +1837,7 @@ function inspectProjectStages(projectRoot, liveAgents) {
       architecture: typeof rawComp.architecture === 'string' ? sanitizeText(rawComp.architecture, 24) : '',
       modelId: typeof rawComp.modelId === 'string' ? sanitizeText(rawComp.modelId, 40) : '',
       stageGroup: typeof rawComp.stageGroup === 'string' ? sanitizeText(rawComp.stageGroup, 32) : '',
+      includeAdk: typeof rawComp.includeAdk === 'boolean' ? rawComp.includeAdk : true,
       currentSlice: Number.isFinite(Number(rawComp.currentSlice)) ? Number(rawComp.currentSlice) : 0,
       completedSlices: Number.isFinite(Number(rawComp.completedSlices)) ? Number(rawComp.completedSlices) : 0,
       totalSlices,
@@ -1760,6 +1847,10 @@ function inspectProjectStages(projectRoot, liveAgents) {
       slices: finalSlices,
       previewUrl: typeof rawComp.previewUrl === 'string' ? sanitizeText(rawComp.previewUrl, 80) : '',
       previewStatus: typeof rawComp.previewStatus === 'string' ? sanitizeText(rawComp.previewStatus, 24) : '',
+      backendUrl: typeof rawComp.backendUrl === 'string' ? sanitizeText(rawComp.backendUrl, 80) : '',
+      adkUrl: typeof rawComp.adkUrl === 'string' ? sanitizeText(rawComp.adkUrl, 80) : '',
+      mcpStatus: typeof rawComp.mcpStatus === 'string' ? sanitizeText(rawComp.mcpStatus, 24) : '',
+      gate: typeof rawComp.gate === 'string' ? sanitizeText(rawComp.gate, 32) : '',
     };
   } else if (hasProjectDir) {
     const inferred = inferSlicesFromDocs();
@@ -2110,6 +2201,7 @@ function buildStateResponse({
   });
 
   // 1. Parse telemetry agents (filtered strictly to selectedProjects when filterMode === 'selected')
+  const brainRoots = collectBrainRoots();
   const telemetryByConvId = new Map();
   const telemetryByName = new Map();
   const telemetryAgents = [];
@@ -2122,7 +2214,7 @@ function buildStateResponse({
 
     for (const raw of rawEntries) {
       if (!raw || typeof raw !== 'object') continue;
-      const lastSeenMs = parseTimestampMs(raw.lastSeenMs) || 0;
+      let lastSeenMs = parseTimestampMs(raw.lastSeenMs) || 0;
       if (lastSeenMs > 0 && nowMs - lastSeenMs > STALE_TTL_MS) continue;
 
       const rawId = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : 'session-default';
@@ -2150,7 +2242,57 @@ function buildStateResponse({
       const role = normalizeRole(raw.role, rawName);
       let status = typeof raw.status === 'string' && VALID_STATUSES.has(raw.status) ? raw.status : 'idle';
       let activity = sanitizeText(raw.activity || '', 52);
-      const inFlightTool = typeof raw.inFlightTool === 'string' ? raw.inFlightTool.trim() : '';
+      let toolName = typeof raw.toolName === 'string' ? sanitizeText(raw.toolName, 48) : '';
+      let inFlightTool = typeof raw.inFlightTool === 'string' ? raw.inFlightTool.trim() : '';
+      const rawPinnedStage = normalizeStage(raw.pinnedStage);
+      let stage =
+        rawPinnedStage ||
+        normalizeStage(raw.stage) ||
+        inferStageFromName(rawName) ||
+        normalizeStage(telemetry.currentStage) ||
+        'build';
+
+      const conversationId = isSyntheticId(rawId) ? null : rawId;
+      const transcriptPath = typeof raw.transcriptPath === 'string' ? raw.transcriptPath.trim() : '';
+
+      // Zero-hook-latency transcript tail enrichment: keep working agents fresh while
+      // thinking or executing unhooked tools and surface live tool/stage updates from transcript.jsonl
+      if (status === 'working' && (transcriptPath || conversationId)) {
+        const resolvedTranscript = resolveTranscriptPathForAgent(
+          { transcriptPath, conversationId, isStandby: false },
+          brainRoots,
+        );
+        const transcriptTel = resolvedTranscript ? readTranscriptTelemetry(resolvedTranscript) : null;
+        if (transcriptTel) {
+          if (transcriptTel.mtimeMs > lastSeenMs) {
+            lastSeenMs = transcriptTel.mtimeMs;
+          }
+          if (transcriptTel.lastTool && transcriptTel.lastToolMs >= (parseTimestampMs(raw.lastSeenMs) || 0) - 5000) {
+            const lt = transcriptTel.lastTool;
+            const hookLastSeenMs = parseTimestampMs(raw.lastSeenMs) || 0;
+            const hadHookToolName = Boolean(toolName);
+            if (!hadHookToolName || transcriptTel.lastToolMs > hookLastSeenMs) {
+              toolName = sanitizeText(lt.toolName || toolName, 48);
+            }
+            if (lt.toolName === 'run_workflow' && !inFlightTool) {
+              inFlightTool = 'run_workflow';
+            }
+            if (lt.toolName === 'ask_question' && nowMs - transcriptTel.lastToolMs <= GRILL_IDLE_TIMEOUT_MS) {
+              status = 'grilling';
+              activity = 'Grilling scope (your turn!)';
+            } else if (!raw.focus && lt.activity && (!hadHookToolName || transcriptTel.lastToolMs >= hookLastSeenMs)) {
+              activity = sanitizeText(lt.activity, 52);
+            }
+            if (!rawPinnedStage) {
+              const inferredStage = inferStageFromText(`${lt.toolName || ''} ${lt.targetPath || ''} ${lt.activity || ''}`);
+              if (inferredStage) {
+                stage = inferredStage;
+              }
+            }
+          }
+        }
+      }
+
       const timeoutMs =
         status === 'grilling'
           ? GRILL_IDLE_TIMEOUT_MS
@@ -2177,14 +2319,6 @@ function buildStateResponse({
               : 'Warming up by the fire';
       }
 
-      const stage =
-        normalizeStage(raw.stage) ||
-        inferStageFromName(rawName) ||
-        normalizeStage(telemetry.currentStage) ||
-        'build';
-
-      const conversationId = isSyntheticId(rawId) ? null : rawId;
-
       const normalized = {
         id: rawId,
         rootId: rawRootId,
@@ -2195,13 +2329,13 @@ function buildStateResponse({
         model: typeof raw.model === 'string' ? sanitizeText(raw.model, 64) : '',
         projectRoot: agentProject,
         projectName: agentProject ? path.basename(agentProject) : '',
-        transcriptPath: typeof raw.transcriptPath === 'string' ? raw.transcriptPath.trim() : '',
+        transcriptPath,
         stage,
         status,
         activity,
         focus: typeof raw.focus === 'string' ? sanitizeText(raw.focus, 80) : '',
         steps: Array.isArray(raw.steps) ? raw.steps.slice(0, 12) : [],
-        toolName: typeof raw.toolName === 'string' ? sanitizeText(raw.toolName, 48) : '',
+        toolName,
         inFlightTool,
         inFlightSinceMs: Number(raw.inFlightSinceMs) || 0,
         isStandby: false,
@@ -2443,7 +2577,129 @@ function buildStateResponse({
       isStandby: false,
       lastSeenMs: tel.lastSeenMs,
     });
-    if (nameKey) presentNameKeys.add(nameKey);
+    if (nameKey) {
+      presentNameKeys.add(nameKey);
+      if (nameKey === 'architect-spec-writer') presentNameKeys.add('agent-architect');
+      if (nameKey === 'stage-demo-verifier') presentNameKeys.add('e2e-verifier');
+    }
+  }
+
+  // 3b. Reconcile active run_workflow workers from .vibe-stage.json so parallel slice & phase elves
+  // ALWAYS walk onto stage even when child conversations don't fire per-tool hooks
+  const stageFileCandidateRoots = [];
+  if (effectiveProject) {
+    stageFileCandidateRoots.push(effectiveProject);
+  } else {
+    for (const proj of taggedProjects) {
+      if (proj && proj.selected && proj.exists && typeof proj.path === 'string' && path.isAbsolute(proj.path)) {
+        stageFileCandidateRoots.push(proj.path);
+        if (stageFileCandidateRoots.length >= 3) break;
+      }
+    }
+  }
+
+  let effectiveStageProject = effectiveProject;
+  for (const rootCandidate of stageFileCandidateRoots) {
+    const loadedStage = readExplicitStageFileWithMtime(rootCandidate);
+    if (!loadedStage || !loadedStage.data) continue;
+    const stageData = loadedStage.data;
+    const stageUpdatedMs =
+      parseTimestampMs(stageData.updatedAt) || loadedStage.mtimeMs || 0;
+    const isFreshStageFile = stageUpdatedMs > 0 && nowMs - stageUpdatedMs <= WORKFLOW_STAGE_FRESH_MS;
+    if (!effectiveStageProject && isFreshStageFile) {
+      effectiveStageProject = rootCandidate;
+    }
+    if (!isFreshStageFile) continue;
+
+    const stageProjName = path.basename(rootCandidate) || rootCandidate;
+    const rawWorkers = Array.isArray(stageData.workers) ? stageData.workers : [];
+    const workerSources = [];
+
+    if (rawWorkers.length > 0) {
+      for (const w of rawWorkers) {
+        if (!w || typeof w !== 'object') continue;
+        workerSources.push(w);
+      }
+    } else if (stageData.competition && Array.isArray(stageData.competition.slices)) {
+      for (const sl of stageData.competition.slices) {
+        if (!sl || typeof sl !== 'object' || sl.status !== 'working') continue;
+        const slId = sanitizeText(sl.id || '', 24);
+        const slKind = sanitizeText(sl.kind || '', 24);
+        const wName = slKind ? `${slId}-${slKind}` : slId;
+        if (!wName) continue;
+        workerSources.push({
+          id: `workflow:${wName}`,
+          name: wName,
+          displayName: `@${wName}`,
+          role: 'worker',
+          model: stageData.competition.modelId || '',
+          stage: 'build',
+          status: 'working',
+          activity: sanitizeText(`Building ${sl.title || slId}`, 52),
+          toolName: 'write_file',
+          updatedAt: stageData.updatedAt || new Date(stageUpdatedMs).toISOString(),
+        });
+      }
+    }
+
+    for (const w of workerSources) {
+      const wNameKey = normalizeNameKey(w.name || w.id || '');
+      if (!wNameKey) continue;
+      const wStatusRaw = typeof w.status === 'string' ? w.status.toLowerCase() : 'working';
+      const wStatus = VALID_STATUSES.has(wStatusRaw) ? wStatusRaw : 'working';
+      const wUpdatedMs = parseTimestampMs(w.updatedAt) || stageUpdatedMs;
+      if (wStatus !== 'working' && wStatus !== 'grilling') continue;
+      if (nowMs - wUpdatedMs > WORKFLOW_STAGE_FRESH_MS) continue;
+
+      const existingMatch = unifiedAgents.find((a) => {
+        if (a.isStandby) return false;
+        const aKey = normalizeNameKey(a.name);
+        return (
+          aKey === wNameKey ||
+          (wNameKey === 'architect-spec-writer' && aKey === 'agent-architect') ||
+          (wNameKey === 'stage-demo-verifier' && aKey === 'e2e-verifier')
+        );
+      });
+      if (existingMatch) {
+        if (existingMatch.status !== 'working' && existingMatch.status !== 'grilling' && wUpdatedMs >= existingMatch.lastSeenMs) {
+          existingMatch.status = wStatus;
+          existingMatch.stage = normalizeStage(w.stage) || existingMatch.stage;
+          if (w.activity) existingMatch.activity = sanitizeText(w.activity, 52);
+          existingMatch.lastSeenMs = wUpdatedMs;
+        }
+        continue;
+      }
+
+      const wRole = normalizeRole(w.role, wNameKey);
+      const wStage = normalizeStage(w.stage) || inferStageFromName(wNameKey) || 'build';
+      const wDisplay =
+        typeof w.displayName === 'string' && w.displayName.trim()
+          ? sanitizeText(w.displayName, 36)
+          : formatDisplayName(wNameKey, wRole);
+
+      unifiedAgents.push({
+        id: typeof w.id === 'string' && w.id.trim() ? w.id.trim() : `workflow:${wNameKey}`,
+        conversationId: null,
+        name: wNameKey,
+        displayName: wDisplay,
+        role: wRole,
+        model: typeof w.model === 'string' ? sanitizeText(w.model, 64) : '',
+        projectRoot: rootCandidate,
+        projectName: stageProjName,
+        transcriptPath: '',
+        stage: wStage,
+        status: wStatus,
+        activity: sanitizeText(w.activity || `Working on ${wStage}`, 52),
+        focus: '',
+        steps: [],
+        toolName: typeof w.toolName === 'string' ? sanitizeText(w.toolName, 48) : '',
+        isStandby: false,
+        lastSeenMs: wUpdatedMs,
+      });
+      presentNameKeys.add(wNameKey);
+      if (wNameKey === 'architect-spec-writer') presentNameKeys.add('agent-architect');
+      if (wNameKey === 'stage-demo-verifier') presentNameKeys.add('e2e-verifier');
+    }
   }
 
   // 4. Merge project-filtered telemetry recentEvents and swarm board posts into ticker (NEWEST FIRST!)
@@ -2519,7 +2775,7 @@ function buildStateResponse({
 
   // 5. Inspect real project artifacts using the single unified 5-stage pipeline
   const liveAgents = unifiedAgents.filter((a) => !a.isStandby);
-  const projectInspection = inspectProjectStages(effectiveProject, liveAgents);
+  const projectInspection = inspectProjectStages(effectiveStageProject, liveAgents);
   const stageStatus = projectInspection.stageStatus;
   const activeStagesMeta = STAGES;
   for (const st of activeStagesMeta) {
@@ -2673,7 +2929,7 @@ function buildStateResponse({
     inProgressSteps,
   };
 
-  const tokenUsage = attachTokenUsage(unifiedAgents, collectBrainRoots());
+  const tokenUsage = attachTokenUsage(unifiedAgents, brainRoots);
   for (const agent of unifiedAgents) {
     if (agent && Object.prototype.hasOwnProperty.call(agent, 'transcriptPath')) {
       delete agent.transcriptPath;
@@ -2941,6 +3197,11 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/stage.js') {
     serveStaticFile(res, 'stage.js', 'application/javascript; charset=utf-8');
+    return;
+  }
+
+  if (pathname === '/whiteboard-sketch.png') {
+    serveStaticFile(res, 'whiteboard-sketch.png', 'image/png');
     return;
   }
 

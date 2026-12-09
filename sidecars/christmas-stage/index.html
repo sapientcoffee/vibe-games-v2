@@ -57,7 +57,7 @@
             <button type="button" class="toggle-btn stopwatch-reset-btn" id="btn-stopwatch-reset" data-testid="stage-stopwatch-reset" title="Reset stopwatch to 00:00" aria-label="Reset stopwatch">↺</button>
           </div>
           <div class="toggle-group" role="group" aria-label="Stage toggles">
-            <button type="button" class="toggle-btn" id="btn-demo" aria-pressed="false" title="Run 45-second choreographed workflow showcase">
+            <button type="button" class="toggle-btn" id="btn-demo" aria-pressed="false" title="Run 45-second 4-slice polyglot ADK 2.x + MCP App workflow showcase">
               <span class="toggle-dot" aria-hidden="true"></span>
               <span class="btn-label">Demo Mode</span>
             </button>
@@ -99,7 +99,7 @@
           </div>
           <div class="stage-pill is-pending" data-stage="e2e" data-status="pending" data-testid="stage-pill-e2e">
             <span class="pill-idx" aria-hidden="true">4</span>
-            <span class="pill-name">Audit &amp; Polish</span>
+            <span class="pill-name">Polish &amp; QA</span>
             <span class="pill-status" aria-hidden="true"></span>
           </div>
           <div class="stage-pill is-pending" data-stage="deck" data-status="pending" data-testid="stage-pill-deck">
@@ -221,6 +221,58 @@
       </section>
     </footer>
   </div>
+
+  <dialog class="whiteboard-modal" id="whiteboard-modal" data-testid="whiteboard-modal" aria-labelledby="whiteboard-modal-title">
+    <div class="whiteboard-modal-frame">
+      <div class="whiteboard-modal-header">
+        <div class="whiteboard-modal-heading">
+          <span class="whiteboard-modal-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+              <path d="M8 20l2-4"></path>
+              <path d="M16 20l-2-4"></path>
+              <path d="M7 9h4"></path>
+              <path d="M13 9h4"></path>
+              <path d="M7 12h10"></path>
+            </svg>
+          </span>
+          <h2 class="whiteboard-modal-title" id="whiteboard-modal-title">Alberta Direct Architecture Whiteboard</h2>
+          <span class="whiteboard-modal-badge" id="whiteboard-modal-badge">Marker Sketch</span>
+        </div>
+        <div class="whiteboard-modal-controls">
+          <div class="whiteboard-zoom-group" role="group" aria-label="Zoom controls">
+            <button type="button" class="wb-ctrl-btn wb-zoom-btn" id="btn-wb-zoom-out" data-testid="btn-wb-zoom-out" aria-label="Zoom out" title="Zoom out">-</button>
+            <button type="button" class="wb-ctrl-btn wb-zoom-label" id="btn-wb-zoom-reset" data-testid="btn-wb-zoom-reset" aria-label="Reset zoom to fit" title="Click to fit">Fit</button>
+            <button type="button" class="wb-ctrl-btn wb-zoom-btn" id="btn-wb-zoom-in" data-testid="btn-wb-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+          </div>
+          <button type="button" class="wb-close-btn" id="whiteboard-modal-close" data-testid="whiteboard-modal-close" aria-label="Close whiteboard" title="Close (Esc)">&times;</button>
+        </div>
+      </div>
+
+      <div class="whiteboard-modal-stage" id="whiteboard-modal-stage" data-testid="whiteboard-modal-stage">
+        <img
+          class="whiteboard-modal-img"
+          id="whiteboard-modal-img"
+          data-testid="whiteboard-modal-img"
+          src="./whiteboard-sketch.png"
+          alt="Alberta Direct ADK 2.x Graph Workflow and MCP Architecture drawn with dry-erase marker pens on a studio whiteboard"
+          draggable="false"
+        >
+      </div>
+
+      <div class="whiteboard-modal-tray" aria-hidden="true">
+        <div class="wb-tray-markers">
+          <span class="wb-marker-pen wb-pen-blue"></span>
+          <span class="wb-marker-pen wb-pen-teal"></span>
+          <span class="wb-marker-pen wb-pen-green"></span>
+          <span class="wb-marker-pen wb-pen-purple"></span>
+          <span class="wb-marker-pen wb-pen-amber"></span>
+          <span class="wb-tray-eraser"></span>
+        </div>
+        <span class="wb-tray-hint">Click sketch to toggle zoom &middot; Esc or click outside to close</span>
+      </div>
+    </div>
+  </dialog>
 
   <svg width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;">
     <defs>

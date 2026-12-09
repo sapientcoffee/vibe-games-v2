@@ -31,66 +31,89 @@ function loadUnifiedDemoStateBuilder() {
   return sandbox.__demoExport;
 }
 
-test('stage.js embedded unified Demo Mode models all 5 stages, 5-way rubric-judge, and live-parity telemetry', () => {
+function loadActorMovementHelpers() {
+  const src = fs.readFileSync(path.join(__dirname, 'stage.js'), 'utf8');
+  const startMarker = '// --- BEGIN ACTOR_MOVEMENT ---';
+  const endMarker = '// --- END ACTOR_MOVEMENT ---';
+  const startIdx = src.indexOf(startMarker);
+  const endIdx = src.indexOf(endMarker);
+  assert.ok(startIdx !== -1 && endIdx > startIdx, 'stage.js must contain ACTOR_MOVEMENT block');
+
+  const block = src.slice(startIdx, endIdx);
+  const script = `
+    ${block}
+    globalThis.__moveExport = { canonicalActorKey, buildWaypoints, resolveNewActorSpawn };
+  `;
+  const sandbox = { globalThis: {} };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(script, sandbox, { filename: 'stage.js#ACTOR_MOVEMENT' });
+  return sandbox.__moveExport;
+}
+
+test('stage.js embedded unified Demo Mode models v2.5.0 4-slice polyglot ADK 2.x + MCP App workflow', () => {
   const { DEMO_DURATION, buildUnifiedDemoState } = loadUnifiedDemoStateBuilder();
   assert.equal(DEMO_DURATION, 45);
 
-  // Phase 0: Ideate grilling + citations
+  // Phase 0: Ideate scope question + alberta.ca URL check
   const s0 = buildUnifiedDemoState(1.2, { nowMs: 1_700_000_000_000 });
   assert.equal(s0.mode, 'demo');
   assert.equal(s0.stageVariant, 'unified');
-  assert.equal(s0.competition.architecture, 'nextjs_genai');
+  assert.equal(s0.competition.architecture, 'polyglot_adk_mcp');
   assert.equal(s0.stageStatus.ideate.isWorking, true);
   assert.ok(s0.stageStatus.ideate.workingCount >= 2);
-  assert.ok(s0.agents.every((a) => a.isDemo === true && a.projectName === 'alberta-life-hub'));
+  assert.ok(s0.agents.every((a) => a.isDemo === true && a.projectName === 'alberta-direct'));
   assert.ok(s0.agents.some((a) => Array.isArray(a.steps) && a.steps.length > 0));
 
-  // Phase 1b: 5-way parallel rubric-judge Plan Review at Desk 2
-  const sPlanReview = buildUnifiedDemoState(12.5, { nowMs: 1_700_000_012_500 });
-  const judgePlan = sPlanReview.agents.find((a) => a.name === 'rubric-judge');
-  assert.ok(judgePlan && judgePlan.status === 'working' && judgePlan.stage === 'plan');
+  // Phase 1b: HITL Plan Review Gate at Desk 2
+  const sPlanGate = buildUnifiedDemoState(12.0, { nowMs: 1_700_000_012_000 });
+  const coordPlanGate = sPlanGate.agents.find((a) => a.name === 'coordinator');
+  assert.ok(coordPlanGate && coordPlanGate.status === 'grilling' && coordPlanGate.stage === 'plan');
+  assert.equal(sPlanGate.competition.gate, 'plan_review_gate');
+  assert.ok(sPlanGate.stageStatus.plan.artifacts.includes('docs/STATE_CONTRACT.json'));
 
-  // Phase 2a: Wave 1 parallel slices (slice-1 live on :3000 while slice-2 & slice-3 still running in parallel)
-  const s2a = buildUnifiedDemoState(19.0, { nowMs: 1_700_000_019_000 });
-  const srv3000Mock = s2a.localServers.find((s) => s.port === 3000);
-  assert.ok(srv3000Mock, 'Next.js :3000 should be live during Wave 1');
-  assert.equal(srv3000Mock.health.liveReady, false);
-  assert.equal(s2a.competition.totalSlices, 4);
-  assert.equal(s2a.competition.totalWaves, 2);
-  assert.equal(s2a.competition.currentWave, 1);
-  assert.equal(s2a.competition.completedSlices, 1);
-  assert.equal(s2a.competition.parallelActive, 2);
-  assert.equal(s2a.competition.slices.length, 4);
+  // Phase 2a: All 4 parallel slices working concurrently in Wave 1
+  const sWave1All = buildUnifiedDemoState(16.0, { nowMs: 1_700_000_016_000 });
+  assert.equal(sWave1All.competition.totalSlices, 4);
+  assert.equal(sWave1All.competition.totalWaves, 1);
+  assert.equal(sWave1All.competition.currentWave, 1);
+  assert.equal(sWave1All.competition.parallelActive, 4);
+  assert.equal(sWave1All.competition.completedSlices, 0);
 
-  // Phase 2b: Wave 2 serial integration + multi-desk overlap (Desk 3 build + Desk 4 e2e active simultaneously)
-  const sOverlap = buildUnifiedDemoState(23.5, { nowMs: 1_700_000_023_500 });
+  // Phase 2b: Progressive boot - FastAPI :8000 is LIVE while sibling slices continue working
+  const sProgApi = buildUnifiedDemoState(19.5, { nowMs: 1_700_000_019_500 });
+  const srv8000 = sProgApi.localServers.find((s) => s.port === 8000);
+  assert.ok(srv8000 && srv8000.kind === 'api', 'FastAPI :8000 should boot progressively during Wave 1');
+  assert.equal(sProgApi.competition.completedSlices, 1);
+  assert.equal(sProgApi.competition.parallelActive, 3);
+
+  // Phase 2c: Portal :3000 live + 3s DOM check overlap at Desk 4 while ADK :8080 finishes at Desk 3
+  const sOverlap = buildUnifiedDemoState(24.5, { nowMs: 1_700_000_024_500 });
   assert.ok(sOverlap.activeStages.includes('build'));
   assert.ok(sOverlap.activeStages.includes('e2e'));
-  assert.equal(sOverlap.competition.currentWave, 2);
+  assert.ok(sOverlap.localServers.some((s) => s.port === 3000 && s.kind === 'web'));
+  assert.equal(sOverlap.competition.mcpStatus, 'pass');
   assert.equal(sOverlap.competition.completedSlices, 3);
   assert.equal(sOverlap.competition.parallelActive, 1);
-  assert.ok(sOverlap.logSummary.doneSteps.length > 0);
-  assert.ok(sOverlap.logSummary.inProgressSteps.length > 0);
 
-  // Phase 2c: Track B joins and hot-enables Live Gemini toggle on :3000
-  const s2c = buildUnifiedDemoState(26.5, { nowMs: 1_700_000_026_500 });
-  const srv3000Live = s2c.localServers.find((s) => s.port === 3000);
-  assert.ok(srv3000Live && srv3000Live.health.liveReady === true);
-  assert.equal(srv3000Live.health.modelId, 'gemini-4-neon');
+  // Phase 2d: ADK :8080 live -> Interactive Testing Checkpoint with all 3 servers up
+  const sCkpt = buildUnifiedDemoState(27.5, { nowMs: 1_700_000_027_500 });
+  assert.equal(sCkpt.competition.gate, 'interactive_checkpoint');
+  assert.ok(sCkpt.localServers.some((s) => s.port === 3000 && s.kind === 'web'));
+  assert.ok(sCkpt.localServers.some((s) => s.port === 8000 && s.kind === 'api' && s.health.adkReachable === true));
+  assert.ok(sCkpt.localServers.some((s) => s.port === 8080 && s.kind === 'adk'));
 
-  // Phase 3: 6-way parallel ui-auditor + 5x rubric-judge Implementation Review
-  const sAudit = buildUnifiedDemoState(30.0, { nowMs: 1_700_000_030_000 });
-  const judgeAudit = sAudit.agents.find((a) => a.name === 'rubric-judge');
-  const uiAudit = sAudit.agents.find((a) => a.name === 'ui-auditor');
-  assert.ok(judgeAudit && judgeAudit.status === 'working' && judgeAudit.stage === 'e2e');
-  assert.ok(uiAudit && uiAudit.status === 'working' && uiAudit.stage === 'e2e');
+  // Phase 3: On-demand docs/FEEDBACK.md Polish + post-polish verification at Desk 4
+  const sPolish = buildUnifiedDemoState(33.0, { nowMs: 1_700_000_033_000 });
+  const uiPolish = sPolish.agents.find((a) => a.name === 'ui-polish');
+  const verifier = sPolish.agents.find((a) => a.name === 'e2e-verifier');
+  assert.ok(uiPolish && uiPolish.status === 'working' && uiPolish.stage === 'e2e');
+  assert.ok(verifier && verifier.status === 'working' && verifier.stage === 'e2e');
 
-  // Phase 4 finale: all 5 stages done, tokens climbed, and every ticker agent matches a crew member
+  // Phase 4-5 finale: all 5 stages done, tokens climbed, and every ticker agent matches a crew member
   const sEnd = buildUnifiedDemoState(43.0, { nowMs: 1_700_000_043_000 });
   assert.equal(sEnd.completedStages.length, 5);
   assert.equal(sEnd.stageStatus.deck.isDone, true);
-  assert.ok(sEnd.stageStatus.deck.artifacts.includes('docs/DEMO_SCRIPT.md'));
-  assert.ok(sEnd.tokenUsage.total > s2a.tokenUsage.total);
+  assert.ok(sEnd.tokenUsage.total > sProgApi.tokenUsage.total);
 
   const agentKeys = new Set();
   for (const a of sEnd.agents) {
@@ -103,7 +126,71 @@ test('stage.js embedded unified Demo Mode models all 5 stages, 5-way rubric-judg
   }
 });
 
+test('stage.js actor movement hands off standby seats and walks newly spawned slice workers through doorway', () => {
+  const { canonicalActorKey, resolveNewActorSpawn } = loadActorMovementHelpers();
+  assert.equal(canonicalActorKey({ name: 'architect-spec-writer' }), 'agent-architect');
+  assert.equal(canonicalActorKey({ name: 'stage-demo-verifier' }), 'e2e-verifier');
+  assert.equal(canonicalActorKey({ name: 'ui-polish' }), 'ui-auditor');
+
+  const layout = {
+    isVertical: false,
+    scale: 1,
+    stage: { x: 0, y: 0, w: 800, h: 600 },
+    door: {
+      x: 800,
+      y: 400,
+      stageSide: { x: 766, y: 400 },
+      coffeeSide: { x: 834, y: 400 },
+    },
+  };
+
+  // 1. Standby -> Live UUID handoff starts at armchair and walks through the doorway to desk (no teleport)
+  const retiredByKey = new Map([
+    ['agent-architect', { x: 960, y: 310, facing: -1, seatIndex: 1 }],
+  ]);
+  const archSpawn = resolveNewActorSpawn({
+    agent: { id: 'uuid-arch-1', name: 'architect-spec-writer' },
+    onStage: true,
+    targetX: 410,
+    targetY: 330,
+    targetFacing: 1,
+    retiredByKey,
+    hasSyncedOnce: true,
+    doorSpawnIndex: 0,
+    layout,
+  });
+  assert.equal(archSpawn.x, 960);
+  assert.equal(archSpawn.y, 310);
+  assert.equal(archSpawn.isWalking, true);
+  assert.equal(archSpawn.waypoints.length, 3);
+  assert.equal(archSpawn.waypoints[0].x, layout.door.coffeeSide.x);
+  assert.equal(archSpawn.waypoints[0].y, layout.door.coffeeSide.y);
+  assert.equal(archSpawn.waypoints[1].x, layout.door.stageSide.x);
+  assert.equal(archSpawn.waypoints[1].y, layout.door.stageSide.y);
+  assert.equal(archSpawn.waypoints[2].x, 410);
+  assert.equal(archSpawn.waypoints[2].y, 330);
+
+  // 2. Brand-new parallel slice worker spawns on coffee-shop doorway side and walks onto Desk 3
+  const sliceSpawn = resolveNewActorSpawn({
+    agent: { id: 'workflow:slice-1-fastapi_state', name: 'slice-1-fastapi_state' },
+    onStage: true,
+    targetX: 620,
+    targetY: 330,
+    targetFacing: -1,
+    retiredByKey: new Map(),
+    hasSyncedOnce: true,
+    doorSpawnIndex: 0,
+    layout,
+  });
+  assert.ok(sliceSpawn.x > layout.stage.w, 'New on-stage worker should start in Cocoa & Code doorway');
+  assert.equal(sliceSpawn.isWalking, true);
+  assert.equal(sliceSpawn.waypoints.length, 3);
+  assert.equal(sliceSpawn.waypoints[2].x, 620);
+  assert.equal(sliceSpawn.waypoints[2].y, 330);
+});
+
 test('index.html does not require an external demo_state.js route (works without sidecar restart)', () => {
   const htmlSrc = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   assert.doesNotMatch(htmlSrc, /demo_state\.js/);
+  assert.match(htmlSrc, /Polish &amp; QA/);
 });

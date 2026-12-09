@@ -71,23 +71,30 @@ function runHook(payload, stateDir, homeDir) {
   });
 }
 
-test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready)', async (t) => {
+test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> Polish & QA -> Demo Ready)', async (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-unified-'));
   const stateDir = path.join(tmpRoot, 'state');
   const proj = path.join(tmpRoot, 'proj-unified');
   fs.mkdirSync(stateDir, { recursive: true });
   fs.mkdirSync(path.join(proj, 'docs'), { recursive: true });
-  fs.mkdirSync(path.join(proj, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(proj, 'backend'), { recursive: true });
+  fs.mkdirSync(path.join(proj, 'alberta-direct'), { recursive: true });
+  fs.mkdirSync(path.join(proj, 'frontend', 'dist'), { recursive: true });
+  fs.mkdirSync(path.join(proj, 'alberta-gov-plugin', 'ui', 'dist'), { recursive: true });
 
-  fs.writeFileSync(path.join(proj, 'docs', 'SPEC.md'), '# Spec\nSingle-server Next.js App Router contract.\n');
-  fs.writeFileSync(path.join(proj, 'docs', 'DESIGN.md'), '# Design\nAlberta Civic theme pack and projector layout.\n');
-  fs.writeFileSync(path.join(proj, 'src', 'page.tsx'), 'export default function Page() { return null; }\n');
+  fs.writeFileSync(path.join(proj, 'docs', 'SPEC.md'), '# Spec\n4-slice polyglot ADK 2.x + SEP-1865 MCP contract.\n');
+  fs.writeFileSync(path.join(proj, 'docs', 'STATE_CONTRACT.json'), '{"session_id":"ab-demo-01","steps":[]}\n');
+  fs.writeFileSync(path.join(proj, 'backend', 'server.py'), 'app = None\n');
+  fs.writeFileSync(path.join(proj, 'alberta-direct', 'pyproject.toml'), '[project]\nname="alberta-direct"\n');
+  fs.writeFileSync(path.join(proj, 'frontend', 'dist', 'index.html'), '<!doctype html><html><body>ok</body></html>\n');
+  fs.writeFileSync(path.join(proj, 'alberta-gov-plugin', 'ui', 'dist', 'index.html'), '<!doctype html><html><body>mcp</body></html>\n');
   fs.writeFileSync(path.join(proj, 'docs', 'DEMO_SCRIPT.md'), '# Live Cue Card\n0:00-0:30 Who and What.\n');
   fs.writeFileSync(
     path.join(proj, '.vibe-stage.json'),
     JSON.stringify({
+      updatedAt: new Date().toISOString(),
       currentStage: 'deck',
-      competition: { architecture: 'nextjs_genai', totalSlices: 2, completedSlices: 2 },
+      competition: { architecture: 'polyglot_adk_mcp', totalSlices: 4, completedSlices: 4, mcpStatus: 'pass' },
     }),
   );
 
@@ -98,26 +105,29 @@ test('server.mjs uses one unified 5-stage pipeline (Ideate -> Plan -> Build -> A
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
-  // 1. Default standby uses unified 5-stage pipeline with rubric-judge & no deck-auditor
+  // 1. Default standby uses unified 5-stage pipeline with Polish & QA and no deck-auditor
   const standby = await fetchJson(`http://127.0.0.1:${port}/api/state`);
   assert.equal(standby.stageVariant, 'unified');
   assert.equal(standby.stages[0].label, 'Ideate');
   assert.equal(standby.stages[1].label, 'Plan');
   assert.equal(standby.stages[2].label, 'Build');
-  assert.equal(standby.stages[3].label, 'Audit & Polish');
-  assert.equal(standby.stages[3].deskLabel, '4. Audit & Polish');
+  assert.equal(standby.stages[3].label, 'Polish & QA');
+  assert.equal(standby.stages[3].deskLabel, '4. Polish & QA');
   assert.equal(standby.stages[4].label, 'Demo Ready');
   assert.equal(standby.stages[4].deskLabel, '5. Demo Ready');
   assert.equal(standby.agents.some((a) => a.name === 'rubric-judge'), true);
   assert.equal(standby.agents.some((a) => a.name === 'deck-auditor'), false);
 
-  // 2. Pinned project tracks SPEC/DESIGN/DEMO_SCRIPT.md and marks all 5 done
+  // 2. Pinned project tracks SPEC.md + STATE_CONTRACT.json + all 4 polyglot folders and marks all 5 done
   const state = await fetchJson(
     `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(proj)}`,
   );
   assert.equal(state.stageVariant, 'unified');
   assert.equal(state.stages[4].deskLabel, '5. Demo Ready');
   assert.equal(state.stageStatus.plan.isDone, true);
+  assert.ok(state.stageStatus.plan.artifacts.includes('docs/STATE_CONTRACT.json'));
+  assert.ok(state.stageStatus.build.artifacts.includes('alberta-direct/'));
+  assert.ok(state.stageStatus.build.artifacts.includes('alberta-gov-plugin/'));
   assert.equal(state.stageStatus.deck.isDone, true);
   assert.ok(state.stageStatus.deck.artifacts.includes('docs/DEMO_SCRIPT.md'));
   assert.equal(state.completedStages.length, 5);
@@ -303,4 +313,122 @@ test('log_stage_event.mjs routes dynamic slice-3..slice-5 workers to build desk'
   assert.equal(lines.length, 2);
   assert.equal(lines[0].stage, 'build');
   assert.equal(lines[1].stage, 'build');
+});
+
+test('server.mjs reconciles active .vibe-stage.json workflow workers and transcript tail activity onto stage', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-workers-'));
+  const stateDir = path.join(tmpRoot, 'state');
+  const proj = path.join(tmpRoot, 'proj-polyglot-live');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(path.join(proj, 'docs'), { recursive: true });
+
+  fs.writeFileSync(path.join(proj, 'docs', 'SPEC.md'), '# Spec\nPolyglot spec\n');
+  fs.writeFileSync(path.join(proj, 'docs', 'STATE_CONTRACT.json'), '{"session_id":"ab-demo-01"}\n');
+  const nowIso = new Date().toISOString();
+  fs.writeFileSync(
+    path.join(proj, '.vibe-stage.json'),
+    JSON.stringify({
+      updatedAt: nowIso,
+      currentStage: 'build',
+      competition: {
+        architecture: 'polyglot_adk_mcp',
+        modelId: 'gemini-4-neon',
+        totalSlices: 4,
+        completedSlices: 1,
+        currentWave: 1,
+        totalWaves: 1,
+        parallelActive: 3,
+        backendUrl: 'http://127.0.0.1:8000',
+        adkUrl: 'http://127.0.0.1:8080',
+        previewUrl: 'http://127.0.0.1:3000',
+        previewStatus: 'starting',
+        mcpStatus: 'pending',
+        slices: [
+          { id: 'slice-1', title: 'Shared FastAPI Backend', kind: 'fastapi_state', wave: 1, execution: 'parallel', status: 'done', dependsOn: [] },
+          { id: 'slice-2', title: 'ADK 2.x Workflow Agent', kind: 'adk_agent', wave: 1, execution: 'parallel', status: 'working', dependsOn: [] },
+          { id: 'slice-3', title: 'Citizen Web Portal', kind: 'citizen_portal', wave: 1, execution: 'parallel', status: 'working', dependsOn: [] },
+          { id: 'slice-4', title: 'AGY MCP App Plugin', kind: 'mcp_app_plugin', wave: 1, execution: 'parallel', status: 'working', dependsOn: [] },
+        ],
+      },
+      workers: [
+        {
+          id: 'workflow:slice-2-adk_agent',
+          name: 'slice-2-adk_agent',
+          displayName: '@slice-2-adk_agent',
+          role: 'worker',
+          model: 'gemini-4-neon',
+          stage: 'build',
+          status: 'working',
+          activity: 'Building ADK 2.x Workflow Agent',
+          toolName: 'write_file',
+          updatedAt: nowIso,
+        },
+        {
+          id: 'workflow:slice-3-citizen_portal',
+          name: 'slice-3-citizen_portal',
+          displayName: '@slice-3-citizen_portal',
+          role: 'worker',
+          model: 'gemini-4-neon',
+          stage: 'build',
+          status: 'working',
+          activity: 'Building Citizen Web Portal',
+          toolName: 'write_file',
+          updatedAt: nowIso,
+        },
+      ],
+    }),
+  );
+
+  // Also test transcript-tail freshness & tool enrichment when PreToolUse was skipped for write_file
+  const transcriptFile = path.join(tmpRoot, 'transcript.jsonl');
+  fs.writeFileSync(
+    transcriptFile,
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      created_at: nowIso,
+      input_tokens: 1200,
+      cache_read_tokens: 800,
+      output_tokens: 150,
+      tool_calls: [
+        {
+          name: 'write_file',
+          args: { Path: `"${path.join(proj, 'alberta-gov-plugin', 'mcp_server.py')}"` },
+        },
+      ],
+    }) + '\n',
+  );
+  await runHook(
+    {
+      hookEventName: 'PreInvocation',
+      conversationId: 'conv-slice-4-live',
+      rootConversationId: 'conv-root-live',
+      workspacePaths: [proj],
+      transcriptPath: transcriptFile,
+      lastUserInput: "[vibe-role: slice-4-mcp_app_plugin] Execute Wave 1 / Slice 4 of 4: 'AGY MCP App Plugin'",
+    },
+    stateDir,
+    tmpRoot,
+  );
+
+  const port = 14393;
+  const serverProc = await startTempStageServer(port, stateDir, tmpRoot);
+  t.after(() => {
+    serverProc.kill('SIGTERM');
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  const state = await fetchJson(
+    `http://127.0.0.1:${port}/api/state?project=${encodeURIComponent(proj)}`,
+  );
+
+  const w2 = state.agents.find((a) => a.name === 'slice-2-adk_agent');
+  const w3 = state.agents.find((a) => a.name === 'slice-3-citizen_portal');
+  const w4 = state.agents.find((a) => a.name === 'slice-4-mcp_app_plugin');
+  assert.ok(w2 && w2.status === 'working' && w2.stage === 'build', 'Workflow worker slice-2 should appear working on build desk');
+  assert.ok(w3 && w3.status === 'working' && w3.stage === 'build', 'Workflow worker slice-3 should appear working on build desk');
+  assert.ok(w4 && w4.status === 'working' && w4.stage === 'build', 'Hook+transcript worker slice-4 should stay working on build desk');
+  assert.equal(w4.toolName, 'write_file', 'Transcript tail should populate latest unhooked toolName');
+  assert.match(w4.activity, /Writing mcp_server\.py/, 'Transcript tail should surface live file activity');
+  assert.equal(state.stageStatus.build.workingCount, 3);
+  assert.equal(state.competition.adkUrl, 'http://127.0.0.1:8080');
 });

@@ -67,6 +67,24 @@ test('classifyLocalServer distinguishes ADK, web, API, and QA servers', () => {
     'api',
   );
   assert.equal(
+    classifyLocalServer({
+      port: 8000,
+      cmdline: 'uvicorn server:app --host 127.0.0.1 --port 8000',
+      previewRole: 'backend',
+      health: { status: 'ok', live_ready: true, adk_reachable: true, agent_status: 'ready' },
+    }).kind,
+    'api',
+  );
+  assert.equal(
+    classifyLocalServer({
+      port: 8080,
+      cmdline: 'adk web --host 127.0.0.1 --port 8080 .',
+      previewRole: 'adk',
+      adkMode: 'adk_web',
+    }).kind,
+    'adk',
+  );
+  assert.equal(
     classifyLocalServer({ port: 15173, cmdline: 'vite preview --port 15173' }).kind,
     'qa',
   );
@@ -349,6 +367,91 @@ test('discoverLocalServers does not let a stale .vibe-preview.json from another 
     });
     fs.rmSync(projectNew, { recursive: true, force: true });
     fs.rmSync(projectOld, { recursive: true, force: true });
+  }
+});
+
+test('discoverLocalServers discovers 3-service polyglot .vibe-preview.json (WEB + API + ADK) with accurate kinds', async () => {
+  const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'vibe-stage-polyglot-srv-'));
+  const makeSrv = (handler) =>
+    new Promise((resolve) => {
+      const s = http.createServer(handler);
+      s.listen(0, '127.0.0.1', () => resolve({ server: s, port: s.address().port }));
+    });
+
+  const webSrv = await makeSrv((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<!doctype html><html><body>portal</body></html>');
+  });
+  const apiSrv = await makeSrv((req, res) => {
+    if (req.url === '/api/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: 'ok',
+          live_ready: true,
+          adk_reachable: true,
+          agent_status: 'ready',
+          model_id: 'gemini-4-neon',
+          provider: 'vertex',
+        }),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  const adkSrv = await makeSrv((req, res) => {
+    if (req.url === '/list-apps') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(['alberta_direct']));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('adk web');
+  });
+
+  try {
+    fs.writeFileSync(
+      path.join(tmpProject, '.vibe-preview.json'),
+      JSON.stringify({
+        status: 'running',
+        project_dir: tmpProject,
+        frontend_port: webSrv.port,
+        frontend_pid: process.pid,
+        frontend_mode: 'static_preview',
+        backend_port: apiSrv.port,
+        backend_pid: process.pid,
+        adk_port: adkSrv.port,
+        adk_pid: process.pid,
+        adk_mode: 'adk_web',
+      }),
+      'utf8',
+    );
+
+    const found = await discoverLocalServers({
+      knownProjectRoots: [tmpProject],
+      excludePort: 4321,
+      resolveCanonical: (p) => path.resolve(p),
+      allowInferredProject: false,
+      probeHealth: true,
+    });
+
+    const mWeb = found.find((s) => s.port === webSrv.port);
+    const mApi = found.find((s) => s.port === apiSrv.port);
+    const mAdk = found.find((s) => s.port === adkSrv.port);
+    assert.ok(mWeb && mWeb.kind === 'web' && mWeb.shortKind === 'WEB', 'Frontend should classify as WEB');
+    assert.ok(mApi && mApi.kind === 'api' && mApi.shortKind === 'API', 'FastAPI shared state backend should classify as API');
+    assert.equal(mApi.health?.adkReachable, true);
+    assert.equal(mApi.health?.agentStatus, 'ready');
+    assert.ok(mAdk && mAdk.kind === 'adk' && mAdk.shortKind === 'ADK', 'ADK web server should classify as ADK');
+    assert.deepEqual(mAdk.health?.adkApps, ['alberta_direct']);
+  } finally {
+    await Promise.all([
+      new Promise((resolve) => webSrv.server.close(resolve)),
+      new Promise((resolve) => apiSrv.server.close(resolve)),
+      new Promise((resolve) => adkSrv.server.close(resolve)),
+    ]);
+    fs.rmSync(tmpProject, { recursive: true, force: true });
   }
 });
 

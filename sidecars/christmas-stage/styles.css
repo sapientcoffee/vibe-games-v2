@@ -3532,3 +3532,398 @@ body.sketch-mode .log-row-tool {
   color: #334155;
   border-color: #94a3b8;
 }
+
+/* ---------- Architecture Whiteboard Lightbox Modal ---------- */
+.whiteboard-modal {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: min(94vw, 1340px);
+  max-width: 94vw;
+  max-height: 92vh;
+  color: var(--fg);
+  overflow: visible;
+  margin: auto;
+}
+
+.whiteboard-modal::backdrop {
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(8px);
+}
+
+.whiteboard-modal[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: wb-modal-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes wb-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.whiteboard-modal-frame {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 92vh;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #94a3b8;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(226, 232, 240, 0.25) inset;
+  overflow: hidden;
+}
+
+.whiteboard-modal-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  background: color-mix(in srgb, var(--surface) 94%, #090d1a);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  flex-wrap: wrap;
+}
+
+.whiteboard-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.whiteboard-modal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+  flex: 0 0 auto;
+}
+
+.whiteboard-modal-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.whiteboard-modal-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  white-space: nowrap;
+}
+
+.whiteboard-modal-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.whiteboard-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  border: 1px solid var(--line);
+}
+
+.wb-ctrl-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.wb-ctrl-btn:hover {
+  color: var(--fg);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.wb-ctrl-btn:focus-visible,
+.wb-close-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.wb-ctrl-btn.is-active {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+
+.wb-zoom-btn {
+  width: 24px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.wb-zoom-label {
+  min-width: 44px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.wb-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--fg);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.wb-close-btn:hover {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+.whiteboard-modal-stage {
+  flex: 1 1 auto;
+  min-height: 220px;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.98), rgba(241, 245, 249, 0.96)),
+    #f8fafc;
+}
+
+.whiteboard-modal-stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.whiteboard-modal-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(92vh - 104px);
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow:
+    0 2px 10px rgba(15, 23, 42, 0.12),
+    0 0 0 1px rgba(148, 163, 184, 0.35);
+  cursor: zoom-in;
+  user-select: none;
+  transition: box-shadow 160ms ease;
+}
+
+.whiteboard-modal-stage.is-zoomed .whiteboard-modal-img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.whiteboard-modal-tray {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 55%, #64748b 100%);
+  border-top: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.wb-tray-markers {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-marker-pen {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 7px;
+  border-radius: 3px;
+  background: #f8fafc;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.45);
+}
+
+.wb-marker-pen::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 11px;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+}
+
+.wb-pen-blue::after { background: #2563eb; }
+.wb-pen-teal::after { background: #0d9488; }
+.wb-pen-green::after { background: #16a34a; }
+.wb-pen-purple::after { background: #7c3aed; }
+.wb-pen-amber::after { background: #d97706; }
+
+.wb-tray-eraser {
+  display: inline-block;
+  width: 36px;
+  height: 10px;
+  margin-left: 6px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1e293b 0%, #334155 68%, #94a3b8 68%, #cbd5e1 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.45);
+}
+
+.wb-tray-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: #0f172a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .whiteboard-modal-frame {
+  background: #ffffff;
+  border-color: #94a3b8;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .whiteboard-modal-header {
+  background: #f8fafc;
+  border-bottom-color: #cbd5e1;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .whiteboard-modal-title {
+  color: #0f172a;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .whiteboard-modal-badge {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .whiteboard-zoom-group {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .wb-ctrl-btn {
+  color: #334155;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .wb-ctrl-btn.is-active {
+  background: #0284c7;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .wb-close-btn {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+body.sketch-mode .whiteboard-modal-frame {
+  background: #fffdf7;
+  border: 2px solid #1e293b;
+  box-shadow: 6px 6px 0 #1e293b;
+}
+
+body.sketch-mode .whiteboard-modal-header {
+  background: #faf7f0;
+  border-bottom: 1.5px solid #2d3748;
+  color: #1e293b;
+}
+
+body.sketch-mode .whiteboard-modal-title {
+  color: #1e293b;
+  font-family: var(--font-sketch);
+}
+
+body.sketch-mode .whiteboard-modal-icon {
+  background: #bae6fd;
+  border: 1.5px solid #1e293b;
+  color: #0c4a6e;
+}
+
+body.sketch-mode .whiteboard-modal-badge {
+  background: #fef08a;
+  color: #713f12;
+  border: 1.5px solid #1e293b;
+}
+
+body.sketch-mode .whiteboard-zoom-group {
+  background: #ffffff;
+  border: 1.5px solid #2d3748;
+}
+
+body.sketch-mode .wb-ctrl-btn {
+  font-family: var(--font-sketch);
+  color: #334155;
+}
+
+body.sketch-mode .wb-ctrl-btn.is-active {
+  background: #fde047;
+  border: 1.5px solid #1e293b;
+  color: #1e293b;
+}
+
+body.sketch-mode .wb-close-btn {
+  background: #f1f5f9;
+  border: 1.5px solid #1e293b;
+  color: #1e293b;
+}
+
+body.sketch-mode .whiteboard-modal-tray {
+  background: #e2e8f0;
+  border-top: 1.5px solid #1e293b;
+}
+
+@media (max-width: 640px) {
+  .wb-tray-hint {
+    display: none;
+  }
+}
