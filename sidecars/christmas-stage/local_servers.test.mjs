@@ -77,8 +77,8 @@ test('classifyLocalServer distinguishes ADK, web, API, and QA servers', () => {
   );
   assert.equal(
     classifyLocalServer({
-      port: 8080,
-      cmdline: 'adk web --host 127.0.0.1 --port 8080 .',
+      port: 8081,
+      cmdline: 'adk web --host 127.0.0.1 --port 8081 .',
       previewRole: 'adk',
       adkMode: 'adk_web',
     }).kind,

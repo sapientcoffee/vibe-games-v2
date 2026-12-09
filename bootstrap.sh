@@ -287,8 +287,8 @@ cat <<'EOF'
   2. Live credentials: verify GOOGLE_CLOUD_PROJECT (with Vertex ADC) or GEMINI_API_KEY is exported, plus 'gh auth status'.
   3. Active chat model: select your primary flagship model and enable Turbo mode.
   4. Clean plugins: temporarily disable unrelated global documentation or indexing plugins before a live run so they do not inject extra files or links.
-  5. Optional stage view: click [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) for the stage monitor, live 3-server discovery (:3000, :8000, :8080), token tally, and manual stopwatch.
-  6. Launch the fast-demo workflow: run '/vibe-sprint <use case & personas>' (Lean Contract Lock -> HITL Plan Review Gate -> 4 parallel slices backend/:8000 || alberta-direct/:8080 || frontend/:3000 [Demo + Live] || alberta-gov-plugin/ ui:// -> Interactive Testing Checkpoint -> on-demand FEEDBACK.md Polish).
+  5. Optional stage view: click [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) for the stage monitor, live 3-server discovery (:3000, :8000, :8081), token tally, and manual stopwatch.
+  6. Launch the fast-demo workflow: run '/vibe-sprint <use case & personas>' (Lean Contract Lock -> HITL Plan Review Gate -> 4 parallel slices backend/:8000 || alberta-direct/:8081 || frontend/:3000 [Demo + Live] || alberta-gov-plugin/ ui:// -> Interactive Testing Checkpoint -> on-demand FEEDBACK.md Polish).
 ======================================================================
 EOF
 fi

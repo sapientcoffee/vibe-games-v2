@@ -3,7 +3,7 @@
   "displayName": "Vibe Games Studio",
   "version": "2.5.0",
   "license": "Apache-2.0",
-  "description": "Fast-demo Vibe Games studio for 4-slice polyglot ADK 2.x + SEP-1865 MCP App builds (backend/:8000 || alberta-direct/:8080 || frontend/:3000 with explicit Demo vs Live modes || alberta-gov-plugin/ ui://), lean Contract Lock -> HITL Plan Gate -> progressive per-service live boot + 3s DOM check -> interactive testing checkpoint -> on-demand FEEDBACK.md polish.",
+  "description": "Fast-demo Vibe Games studio for 4-slice polyglot ADK 2.x + SEP-1865 MCP App builds (backend/:8000 || alberta-direct/:8081 || frontend/:3000 with explicit Demo vs Live modes || alberta-gov-plugin/ ui://), lean Contract Lock -> HITL Plan Gate -> progressive per-service live boot + 3s DOM check -> interactive testing checkpoint -> on-demand FEEDBACK.md polish.",
   "logo": "assets/logo.svg",
   "keywords": [
     "vibe-games",
@@ -18,7 +18,7 @@
   ],
   "suggestedPrompts": [
     "Run /vibe-cuj <problem statement or personas> to research how citizens navigate it today (As-Is portals, deadlines, traps) and produce docs/CUJ_BLUEPRINT.md ready for /vibe-sprint",
-    "Run /vibe-sprint <use case & personas> to run CUJ discovery (or reuse docs/CUJ_BLUEPRINT.md), lock docs/SPEC.md + docs/STATE_CONTRACT.json, pause at the HITL Plan Gate, build all 4 slices in parallel (backend :8000 || ADK 2.x :8080 || Citizen Portal :3000 with Demo + Live modes || AGY MCP App ui://), and stop with live servers up for hands-on testing",
-    "Open [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) to monitor stage progress, all 3 local servers (:3000, :8000, :8080), and the manual stopwatch"
+    "Run /vibe-sprint <use case & personas> to run CUJ discovery (or reuse docs/CUJ_BLUEPRINT.md), lock docs/SPEC.md + docs/STATE_CONTRACT.json, pause at the HITL Plan Gate, build all 4 slices in parallel (backend :8000 || ADK 2.x :8081 || Citizen Portal :3000 with Demo + Live modes || AGY MCP App ui://), and stop with live servers up for hands-on testing",
+    "Open [Vibe Games](sidecar://vibe-games-v2/christmas-stage/) to monitor stage progress, all 3 local servers (:3000, :8000, :8081), and the manual stopwatch"
   ]
 }

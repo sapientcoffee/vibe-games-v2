@@ -1,7 +1,7 @@
 # Vibe Games 2: 65-Minute Live Stage Playbook (Plugin & Stock-Antigravity Fallback)
 
 > *"Why build a better door when we could remove the walls?"*
-> **Format:** 65-minute solo live coding sprint | Default: 4-Slice Polyglot ADK 2.x + SEP-1865 MCP App (`backend/:8000` || `alberta-direct/:8080` || `frontend/:3000` || `alberta-gov-plugin/ ui://`) | Optional fallback: Next.js + `@google/genai` | Public data & fictional personas only | **Slides do not score** (6-minute live demo + audience People's Choice vote).
+> **Format:** 65-minute solo live coding sprint | Default: 4-Slice Polyglot ADK 2.x + SEP-1865 MCP App (`backend/:8000` || `alberta-direct/:8081` || `frontend/:3000` || `alberta-gov-plugin/ ui://`) | Optional fallback: Next.js + `@google/genai` | Public data & fictional personas only | **Slides do not score** (6-minute live demo + audience People's Choice vote).
 
 This guide covers both **(A) running with the `vibe-games-v2` plugin installed** and **(B) running manually on 100% stock Google Antigravity** in case custom plugins are not installed on the provided laptop. It contains **zero pre-written application code** - strictly stagecraft, verification steps, and reusable methodology prompts.
 
@@ -47,11 +47,11 @@ As soon as the winning group is announced and you are ready to build:
 ```
 
 What happens automatically (one unified, time-agnostic pipeline; manage your clock on the room display or via Christmas Stage's manual stopwatch):
-1. Hardlinks pre-warmed caches + probes the laptop's working Gemini model into `.env` and `alberta-direct/.env` via `scripts/probe_gemini_env.mjs --seed-polyglot` and opens `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready`, live 3-server discovery `:3000` / `:8000` / `:8080`, and manual stopwatch).
+1. Hardlinks pre-warmed caches + probes the laptop's working Gemini model into `.env` and `alberta-direct/.env` via `scripts/probe_gemini_env.mjs --seed-polyglot` and opens `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready`, live 3-server discovery `:3000` / `:8000` / `:8081`, and manual stopwatch).
 2. Asks **1 concise scope question** (personas, official GoA theme pack, and optional live Alberta Open Data proxy) and runs an optional `search_web` pass only if public program URLs are missing.
 3. Launches `run_workflow` for the 4-slice `polyglot_adk_mcp` stack:
    - **Phase 1 (Lean Contract Lock & HITL Plan Review Gate)** writes ONLY `docs/SPEC.md` (`<=90` lines), `docs/STATE_CONTRACT.json`, and a blank `docs/FEEDBACK.md`, checkpoints to `.vibe-plan-checkpoint.json`, and pauses at a clickable **`plan_review.md`** gate so you can review or edit the plan before coding starts.
-   - **Phase 2 (4-Way Parallel Build with Progressive Live Boot, `resume_from="build"`)** runs all 4 isolated slices concurrently (`backend/:8000` || `alberta-direct/ ADK 2.x :8080` || `frontend/ Citizen Portal :3000` with explicit Demo + Live modes || `alberta-gov-plugin/ SEP-1865 MCP App ui://`). As each slice completes, `live_preview.py --service <name>` boots its server immediately (including interactive `adk web` on `:8080`), runs `verify_mcp_plugin.py` and a 3s headless DOM check, and pauses at the **Interactive Testing Checkpoint** so you can click-test live and drop notes into `docs/FEEDBACK.md`.
+   - **Phase 2 (4-Way Parallel Build with Progressive Live Boot, `resume_from="build"`)** runs all 4 isolated slices concurrently (`backend/:8000` || `alberta-direct/ ADK 2.x :8081` || `frontend/ Citizen Portal :3000` with explicit Demo + Live modes || `alberta-gov-plugin/ SEP-1865 MCP App ui://`). As each slice completes, `live_preview.py --service <name>` boots its server immediately (including interactive `adk web` on `:8081`), runs `verify_mcp_plugin.py` and a 3s headless DOM check, and pauses at the **Interactive Testing Checkpoint** so you can click-test live and drop notes into `docs/FEEDBACK.md`.
    - **Phase 3-5 (On-Demand `FEEDBACK.md` Polish & Fast Summary, `resume_from="polish"`)** re-reads `docs/FEEDBACK.md` (`[backend]`/`[adk]`/`[frontend]`/`[mcp]` notes), applies ONE surgical polish pass only if there are open notes or failed checks, selectively reloads only modified services, skips duplicate LLM verification when everything is green, and prints live URLs plus the zero-restart MCP symlink command.
 4. Optional standalone skills (outside this workflow): `/vibe-e2e`, `/vibe-deploy-cloud-run`, or `/vibe-deck-html` if ever needed post-event.
 

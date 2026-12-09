@@ -264,7 +264,7 @@ class SliceSchedulerTests(unittest.TestCase):
         md = render_slices_markdown(sched, app_name="Alberta Direct")
         self.assertIn("`polyglot_adk_mcp`", md)
         self.assertIn(":8000", md)
-        self.assertIn(":8080", md)
+        self.assertIn(":8081", md)
         self.assertIn(":3000", md)
 
     def test_polyglot_empty_plan_falls_back_to_four_slices(self):

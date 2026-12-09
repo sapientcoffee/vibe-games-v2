@@ -3,13 +3,13 @@
 
 Keeps verified services running smoothly on stable preview ports:
   - backend/         -> :8000 (FastAPI shared state & dynamic OpenAPI hub)
-  - alberta-direct/  -> :8080 (ADK 2.x interactive `adk web` + API server)
+  - alberta-direct/  -> :8081 (ADK 2.x interactive `adk web` + API server)
   - frontend/        -> :3000 (Citizen Portal in polyglot/Next.js mode, :5173 for legacy Vite)
 
 Supports `--service {all,backend,adk,frontend}` with file-locked `.vibe-preview.json`
 state merging so each Wave 1 parallel slice can boot or reload its own server
 immediately without interrupting sibling services (e.g., reloading `:3000` never
-drops `:8000` in-memory CITIZEN_STATE or `:8080` ADK trace sessions).
+drops `:8000` in-memory CITIZEN_STATE or `:8081` ADK trace sessions).
 
 When `frontend/dist/index.html` exists, serves an isolated snapshot directory
 (`frontend/.vibe-preview-dist`) via `vite preview` so mid-slice edits or rebuilds
@@ -388,7 +388,7 @@ def resolve_adk(
     explicit_cmd: str,
     explicit_dir: str = "",
 ) -> tuple[Path | None, str, str]:
-    """Resolve the ADK 2.x agent server (default: alberta-direct/ on :8080).
+    """Resolve the ADK 2.x agent server (default: alberta-direct/ on :8081).
 
     Prefers interactive `adk web --host 127.0.0.1 --port <port> .` so developers get
     BOTH ADK API routes and the visual ADK Web Trace UI in their browser while testing,
@@ -412,7 +412,7 @@ def resolve_adk(
 
     agents_arg = "agents" if (adk_dir / "agents").is_dir() else "."
 
-    # Prefer `adk web` so both API routes and visual trace debugger work on :8080
+    # Prefer `adk web` so both API routes and visual trace debugger work on :8081
     venv_adk = adk_dir / ".venv" / "bin" / "adk"
     if venv_adk.is_file() and has_agent_pkg:
         return adk_dir, f"{venv_adk} web --host 127.0.0.1 --port {port} {agents_arg}", "adk_web"
@@ -720,7 +720,7 @@ def cmd_stop(
     project_dir: Path,
     state_paths: tuple[Path, Path],
     default_backend_port: int = 8000,
-    default_adk_port: int = 8080,
+    default_adk_port: int = 8081,
     default_frontend_port: int = 3000,
     service: str = "all",
 ) -> dict[str, Any]:
@@ -1097,7 +1097,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Target service to start/reload/stop (default: all). Preserves untouched sibling servers.",
     )
     parser.add_argument("--backend-port", type=int, default=int(os.environ.get("PREVIEW_BACKEND_PORT", "8000")))
-    parser.add_argument("--adk-port", type=int, default=int(os.environ.get("PREVIEW_ADK_PORT", "8080")))
+    parser.add_argument("--adk-port", type=int, default=int(os.environ.get("PREVIEW_ADK_PORT", "8081")))
     parser.add_argument(
         "--frontend-port",
         type=int,

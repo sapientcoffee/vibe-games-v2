@@ -33,7 +33,7 @@ alberta-gov-plugin/
 
 ## 2. `mcp_config.json` (Stdio Transport + `${PLUGIN_ROOT}` + Short Server Key)
 
-Run the MCP server over **stdio** (zero TCP port collision with `:8000`, `:8080`, or `:3000`). Use `${PLUGIN_ROOT}` and keep `plugin.json` `name` + `mcp_config.json` server key concise (e.g. `alberta-direct` + `gov`, prefix `mcp_alberta-direct_gov_` = 23 chars) so every tool stays well under Antigravity's 64-character `mcp_<plugin>_<server>_<tool>` limit enforced by `agy plugin validate --strict`:
+Run the MCP server over **stdio** (zero TCP port collision with `:8000`, `:8081`, or `:3000`). Use `${PLUGIN_ROOT}` and keep `plugin.json` `name` + `mcp_config.json` server key concise (e.g. `alberta-direct` + `gov`, prefix `mcp_alberta-direct_gov_` = 23 chars) so every tool stays well under Antigravity's 64-character `mcp_<plugin>_<server>_<tool>` limit enforced by `agy plugin validate --strict`:
 
 ```json
 {

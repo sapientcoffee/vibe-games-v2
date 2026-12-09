@@ -341,7 +341,7 @@ test('server.mjs reconciles active .vibe-stage.json workflow workers and transcr
         totalWaves: 1,
         parallelActive: 3,
         backendUrl: 'http://127.0.0.1:8000',
-        adkUrl: 'http://127.0.0.1:8080',
+        adkUrl: 'http://127.0.0.1:8081',
         previewUrl: 'http://127.0.0.1:3000',
         previewStatus: 'starting',
         mcpStatus: 'pending',
@@ -432,7 +432,7 @@ test('server.mjs reconciles active .vibe-stage.json workflow workers and transcr
   assert.equal(w4.toolName, 'write_file', 'Transcript tail should populate latest unhooked toolName');
   assert.match(w4.activity, /Writing mcp_server\.py/, 'Transcript tail should surface live file activity');
   assert.equal(state.stageStatus.build.workingCount, 3);
-  assert.equal(state.competition.adkUrl, 'http://127.0.0.1:8080');
+  assert.equal(state.competition.adkUrl, 'http://127.0.0.1:8081');
 });
 
 test('server.mjs keeps active workflow subagents & coordinator on stage across long turns, Stop pauses, and legacy slice numbering', async (t) => {

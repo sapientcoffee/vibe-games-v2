@@ -86,7 +86,7 @@ test('stage.js embedded unified Demo Mode models v2.5.0 4-slice polyglot ADK 2.x
   assert.equal(sProgApi.competition.completedSlices, 1);
   assert.equal(sProgApi.competition.parallelActive, 3);
 
-  // Phase 2c: Portal :3000 live + 3s DOM check overlap at Desk 4 while ADK :8080 finishes at Desk 3
+  // Phase 2c: Portal :3000 live + 3s DOM check overlap at Desk 4 while ADK :8081 finishes at Desk 3
   const sOverlap = buildUnifiedDemoState(24.5, { nowMs: 1_700_000_024_500 });
   assert.ok(sOverlap.activeStages.includes('build'));
   assert.ok(sOverlap.activeStages.includes('e2e'));
@@ -95,12 +95,12 @@ test('stage.js embedded unified Demo Mode models v2.5.0 4-slice polyglot ADK 2.x
   assert.equal(sOverlap.competition.completedSlices, 3);
   assert.equal(sOverlap.competition.parallelActive, 1);
 
-  // Phase 2d: ADK :8080 live -> Interactive Testing Checkpoint with all 3 servers up
+  // Phase 2d: ADK :8081 live -> Interactive Testing Checkpoint with all 3 servers up
   const sCkpt = buildUnifiedDemoState(27.5, { nowMs: 1_700_000_027_500 });
   assert.equal(sCkpt.competition.gate, 'interactive_checkpoint');
   assert.ok(sCkpt.localServers.some((s) => s.port === 3000 && s.kind === 'web'));
   assert.ok(sCkpt.localServers.some((s) => s.port === 8000 && s.kind === 'api' && s.health.adkReachable === true));
-  assert.ok(sCkpt.localServers.some((s) => s.port === 8080 && s.kind === 'adk'));
+  assert.ok(sCkpt.localServers.some((s) => s.port === 8081 && s.kind === 'adk'));
 
   // Phase 3: On-demand docs/FEEDBACK.md Polish + post-polish verification at Desk 4
   const sPolish = buildUnifiedDemoState(33.0, { nowMs: 1_700_000_033_000 });

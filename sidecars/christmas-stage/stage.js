@@ -79,7 +79,7 @@
       model: 'antigravity',
       stage: 'build',
       status: 'idle',
-      activity: 'Ready to build ADK 2.x :8080',
+      activity: 'Ready to build ADK 2.x :8081',
       toolName: '',
       isStandby: true,
       lastSeenMs: 0,
@@ -1642,7 +1642,7 @@
           [
             { title: 'Probe Gemini & seed polyglot FE_KIT cache', startAt: 3.5, doneAt: 7.0 },
             { title: 'Pause at HITL Plan Review Gate (plan_review.md)', startAt: 10.8, doneAt: 14.0 },
-            { title: 'Progressive live boot (:8000, :3000, :8080) & checkpoint', startAt: 18.5, doneAt: 29.0 },
+            { title: 'Progressive live boot (:8000, :3000, :8081) & checkpoint', startAt: 18.5, doneAt: 29.0 },
             { title: 'Verify Demo+Live modes, MCP ui:// & Build Summary', startAt: 37.0, doneAt: 41.5 },
           ],
           t,
@@ -1741,7 +1741,7 @@
         focus: '',
         steps: makeDemoSteps(
           [
-            { title: 'Build ADK 2.x Workflow + lazy OpenAPIToolset (:8080)', startAt: 14.0, doneAt: 22.5 },
+            { title: 'Build ADK 2.x Workflow + lazy OpenAPIToolset (:8081)', startAt: 14.0, doneAt: 22.5 },
             { title: 'Attach HITL callbacks & smoke_test_adk_agent.py', startAt: 22.5, doneAt: 26.5 },
           ],
           t,
@@ -1836,12 +1836,12 @@
         projectRoot,
         stage: 'deck',
         status: 'idle',
-        activity: 'Verifying :3000, :8000, :8080 & MCP',
+        activity: 'Verifying :3000, :8000, :8081 & MCP',
         focus: '',
         steps: makeDemoSteps(
           [
             { title: 'Run 3s DOM check & verify_mcp_plugin.py post-polish', startAt: 32.0, doneAt: 36.8 },
-            { title: 'Confirm live :3000/:8000/:8080 & MCP plugin symlink', startAt: 37.0, doneAt: 41.5 },
+            { title: 'Confirm live :3000/:8000/:8081 & MCP plugin symlink', startAt: 37.0, doneAt: 41.5 },
           ],
           t,
         ),
@@ -1956,13 +1956,13 @@
       crew.sliceAdk.status = s2Done ? 'done' : 'working';
       crew.sliceAdk.stage = 'build';
       crew.sliceAdk.activity = s2Done
-        ? 'ADK 2.x :8080 LIVE - cocoa break!'
+        ? 'ADK 2.x :8081 LIVE - cocoa break!'
         : t < 20.5
           ? 'Wiring ADK 2.x Workflow + OpenAPI'
           : t < 24.0
             ? 'Adding HITL before_tool_callback'
             : 'Running smoke_test_adk_agent.py';
-      crew.sliceAdk.focus = 'START -> workflow_planner -> ministry_executor on :8080';
+      crew.sliceAdk.focus = 'START -> workflow_planner -> ministry_executor on :8081';
       crew.sliceAdk.toolName = t < 24.0 ? 'write_file' : 'run_command';
 
       crew.slicePortal.status = s3Done ? 'done' : 'working';
@@ -2000,7 +2000,7 @@
         crew.coordinator.status = 'grilling';
         crew.coordinator.stage = 'build';
         crew.coordinator.activity = 'Interactive Checkpoint (your turn!)';
-        crew.coordinator.focus = 'Test :3000 Demo+Live, :8000/docs & :8080; add FEEDBACK.md';
+        crew.coordinator.focus = 'Test :3000 Demo+Live, :8000/docs & :8081; add FEEDBACK.md';
         crew.coordinator.toolName = 'ask_question';
       } else {
         crew.coordinator.status = 'working';
@@ -2016,7 +2016,7 @@
 
       if (t < 18.5) {
         tickerAgent = '@coordinator';
-        tickerText = 'Wave 1: 4 parallel slices (backend :8000 || ADK :8080 || portal :3000 || MCP ui://)';
+        tickerText = 'Wave 1: 4 parallel slices (backend :8000 || ADK :8081 || portal :3000 || MCP ui://)';
       } else if (t < 21.5) {
         tickerAgent = '@slice-1-backend';
         tickerText = 'PROGRESSIVE BOOT: FastAPI :8000 LIVE (/docs, /openapi.json, 403 guard) while siblings build!';
@@ -2028,7 +2028,7 @@
         tickerText = 'PROGRESSIVE BOOT: GoA Citizen Portal :3000 LIVE (Demo + Live modes) + 3s DOM check!';
       } else {
         tickerAgent = '@slice-2-adk';
-        tickerText = 'ADK 2.x :8080 LIVE! Pausing at Interactive Testing Checkpoint (add notes to FEEDBACK.md)';
+        tickerText = 'ADK 2.x :8081 LIVE! Pausing at Interactive Testing Checkpoint (add notes to FEEDBACK.md)';
       }
     } else if (t < 37) {
       // 29-37s: Phase 3 On-Demand FEEDBACK.md Targeted Polish
@@ -2077,20 +2077,20 @@
 
       crew.demoVerifier.status = t >= 41.5 ? 'done' : 'working';
       crew.demoVerifier.stage = 'deck';
-      crew.demoVerifier.activity = t >= 41.5 ? 'All 3 servers & MCP verified!' : 'Verifying :3000, :8000 & :8080';
+      crew.demoVerifier.activity = t >= 41.5 ? 'All 3 servers & MCP verified!' : 'Verifying :3000, :8000 & :8081';
       crew.demoVerifier.focus = 'Confirming live /api/health, ADK traces & zero-restart MCP link';
       crew.demoVerifier.toolName = 'run_command';
 
       crew.coordinator.status = t >= 41.5 ? 'done' : 'working';
       crew.coordinator.stage = 'deck';
-      crew.coordinator.activity = t >= 41.5 ? 'Demo Ready (:3000/:8000/:8080)!' : 'Compiling Phase 5 Build Summary';
+      crew.coordinator.activity = t >= 41.5 ? 'Demo Ready (:3000/:8000/:8081)!' : 'Compiling Phase 5 Build Summary';
       crew.coordinator.focus = 'Demo Mode + Live Mode + ADK 2.x + AGY MCP App ready';
       crew.coordinator.toolName = 'run_command';
 
       tickerAgent = '@coordinator';
       tickerText =
         t >= 41.5
-          ? 'Demo Ready! Portal :3000 (Demo+Live), API :8000, ADK :8080 & MCP ui:// verified!'
+          ? 'Demo Ready! Portal :3000 (Demo+Live), API :8000, ADK :8081 & MCP ui:// verified!'
           : 'Phase 4-5 Fast Verification: all 4 slices green, printing live URLs & MCP symlink';
     }
 
@@ -2153,7 +2153,7 @@
         at: 14.2,
         agent: '@slice-2-adk',
         stage: 'build',
-        text: 'Wave 1 Slice 2: Building ADK 2.x Workflow (:8080) + lazy OpenAPIToolset + HITL callbacks',
+        text: 'Wave 1 Slice 2: Building ADK 2.x Workflow (:8081) + lazy OpenAPIToolset + HITL callbacks',
         kind: 'swarm',
         status: 'working',
         toolName: 'write_file',
@@ -2207,7 +2207,7 @@
         at: 26.5,
         agent: '@slice-2-adk',
         stage: 'build',
-        text: 'PROGRESSIVE BOOT: ADK 2.x Web Server LIVE at http://127.0.0.1:8080',
+        text: 'PROGRESSIVE BOOT: ADK 2.x Web Server LIVE at http://127.0.0.1:8081',
         kind: 'done',
         status: 'done',
         toolName: 'run_command',
@@ -2243,7 +2243,7 @@
         at: 41.5,
         agent: '@coordinator',
         stage: 'deck',
-        text: 'Demo Ready! :3000 Portal, :8000 API, :8080 ADK & alberta-gov-plugin/ verified!',
+        text: 'Demo Ready! :3000 Portal, :8000 API, :8081 ADK & alberta-gov-plugin/ verified!',
         kind: 'done',
         status: 'done',
         toolName: 'run_command',
@@ -2310,9 +2310,9 @@
     }
     if (t >= 26.5) {
       demoLocalServers.push({
-        id: 'demo-srv-8080',
-        port: 8080,
-        url: 'http://127.0.0.1:8080',
+        id: 'demo-srv-8081',
+        port: 8081,
+        url: 'http://127.0.0.1:8081',
         host: '127.0.0.1',
         pid: 41808,
         kind: 'adk',
@@ -2322,7 +2322,7 @@
         status: 'healthy',
         projectRoot,
         projectName,
-        command: 'adk web --host 127.0.0.1 --port 8080 .',
+        command: 'adk web --host 127.0.0.1 --port 8081 .',
         source: 'live_preview',
         isPreview: true,
         isTest: false,
@@ -2503,7 +2503,7 @@
         previewUrl: 'http://127.0.0.1:3000',
         previewStatus: t >= 23.5 ? 'running' : t >= 18.5 ? 'starting' : 'stopped',
         backendUrl: t >= 18.5 ? 'http://127.0.0.1:8000' : '',
-        adkUrl: t >= 26.5 ? 'http://127.0.0.1:8080' : '',
+        adkUrl: t >= 26.5 ? 'http://127.0.0.1:8081' : '',
         mcpStatus: t >= 21.5 ? 'pass' : 'pending',
         gate: activeGate,
       },
@@ -3860,7 +3860,7 @@
         if (typeof srv.health.adkReachable === 'boolean') {
           rows.push({
             status: srv.health.adkReachable ? 'done' : 'in_progress',
-            text: srv.health.adkReachable ? 'ADK :8080 agent reachable' : 'ADK :8080 unreachable (check :8080)',
+            text: srv.health.adkReachable ? 'ADK :8081 agent reachable' : 'ADK :8081 unreachable (check :8081)',
           });
         }
         if (srv.health.agentStatus) {

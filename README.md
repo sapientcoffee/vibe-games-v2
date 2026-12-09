@@ -59,15 +59,15 @@ Open your target project folder in Antigravity Hub and run:
 | Slice | Path | Port / Surface | Role |
 | :--- | :--- | :--- | :--- |
 | **1. Backend Hub** | `backend/` | `http://127.0.0.1:8000` | Shared FastAPI state, `/api/health`, `/workflow/run`, `/consent/approve`, and 3-5 mocked ministry APIs with HTTP 403 consent guards. |
-| **2. ADK 2.x Agent** | `alberta-direct/` | `http://127.0.0.1:8080` | Google ADK 2.x `Workflow` (`adk web`) using lazy `OpenAPIToolset` against `:8000/openapi.json` and native HITL confirmation callbacks. |
+| **2. ADK 2.x Agent** | `alberta-direct/` | `http://127.0.0.1:8081` | Google ADK 2.x `Workflow` (`adk web`) using lazy `OpenAPIToolset` against `:8000/openapi.json` and native HITL confirmation callbacks. |
 | **3. Citizen Portal** | `frontend/` | `http://127.0.0.1:3000` | Official Government of Alberta React 19 + Tailwind v4 UI (`Home` 3-stage research -> plan -> execute chat expanding to `40/60` split, collapsible `Active Cases`, plain-language copy, Citizen Approval Gate, appointment booking, printable paper forms, 3-tab Receipts drawer, `Alt+R` Reset). |
 | **4. MCP App Plugin** | `alberta-gov-plugin/` | `stdio` + `ui://` | Deliverable SEP-1865 Antigravity MCP App plugin synced to `:8000/workflow-state`. |
 
-**Demo Mode vs. Live Mode:** The Citizen Portal header includes an explicit **`Demo | Live`** switch. **Demo Mode** runs offline from `docs/STATE_CONTRACT.json` with zero backend required. **Live Mode** talks directly to `:8000` and `:8080` and shows an explicit error banner if either service is unreachable (never silently faking live responses).
+**Demo Mode vs. Live Mode:** The Citizen Portal header includes an explicit **`Demo | Live`** switch. **Demo Mode** runs offline from `docs/STATE_CONTRACT.json` with zero backend required. **Live Mode** talks directly to `:8000` and `:8081` and shows an explicit error banner if either service is unreachable (never silently faking live responses).
 
 ## Live Workshop View: Christmas Stage
 
-The bundled **Christmas Stage** sidecar (`sidecars/christmas-stage/`) visualizes live agent progress, token usage, an interactive whiteboard, a manual stopwatch, and discovered local servers (`:3000`, `:8000`, `:8080`).
+The bundled **Christmas Stage** sidecar (`sidecars/christmas-stage/`) visualizes live agent progress, token usage, an interactive whiteboard, a manual stopwatch, and discovered local servers (`:3000`, `:8000`, `:8081`).
 
 <p align="center">
   <img src="assets/christmas-stage-ui.jpg" alt="Vibe Games Christmas Stage UI sidecar" width="100%">
@@ -94,7 +94,7 @@ node sidecars/christmas-stage/server.mjs --project /path/to/your-app
 # Probe working Gemini model & seed polyglot caches (never prints secrets)
 node scripts/probe_gemini_env.mjs --seed-polyglot --write-env .env --also-write-env alberta-direct/.env
 
-# Inspect, reload, or stop detached preview servers (:3000, :8000, :8080)
+# Inspect, reload, or stop detached preview servers (:3000, :8000, :8081)
 python3 scripts/live_preview.py status
 python3 scripts/live_preview.py reload
 python3 scripts/live_preview.py stop

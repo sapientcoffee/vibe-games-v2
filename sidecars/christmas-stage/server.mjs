@@ -62,7 +62,7 @@ const STANDBY_ROSTER = [
     displayName: '@slice-2-adk',
     role: 'worker',
     stage: 'build',
-    activity: 'Ready to build ADK 2.x :8080',
+    activity: 'Ready to build ADK 2.x :8081',
   },
   {
     name: 'slice-3-citizen_portal',

@@ -134,7 +134,7 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
     if include_adk:
         rationale = (
             f"4 parallel slices in 1 wave for '{app_name}' with strict folder isolation: "
-            "backend/ (:8000) || alberta-direct/ (:8080) || frontend/ (:3000) || "
+            "backend/ (:8000) || alberta-direct/ (:8081) || frontend/ (:3000) || "
             "alberta-gov-plugin/ (stdio MCP + ui://), with progressive per-service live boot."
         )
     else:
@@ -159,7 +159,7 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                     "in-person or human-interaction steps, POST /paper-form/select for pre-populated printable paper forms "
                     "on cross-ministry/federal data sharing, 1 live public Alberta Open Data proxy, "
                     "and 3-5 mocked transactional ministry endpoints guarded by _verify_consent_grant (HTTP 403) "
-                    "with rich OpenAPI docstrings and CORS for :3000/:8080."
+                    "with rich OpenAPI docstrings and CORS for :3000/:8081."
                 ),
                 "acceptance_checks": [
                     "GET http://127.0.0.1:8000/api/health and /workflow-state return HTTP 200 matching docs/STATE_CONTRACT.json",
@@ -174,7 +174,7 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                 "owned_paths": ["alberta-direct"],
                 "boots_preview": True,
                 "goal": (
-                    "Scaffold alberta-direct/ via agents-cli on port 8080 with stage-gated ADK 2.x Workflow "
+                    "Scaffold alberta-direct/ via agents-cli on port 8081 with stage-gated ADK 2.x Workflow "
                     "(START -> workflow_planner -> END on 'research' & 'plan_review' turns; -> ministry_executor ONLY after approval), "
                     "BuiltInPlanner(include_thoughts=True), AgentTool-isolated google_search researcher, "
                     "lazy OpenAPIToolset on localhost:8000/openapi.json, before_tool_callback HITL request_confirmation "
@@ -182,7 +182,7 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                     "(evals deferred to optional /vibe-e2e)."
                 ),
                 "acceptance_checks": [
-                    "ADK Web UI and API boot cleanly on http://127.0.0.1:8080 without colliding with port 8000",
+                    "ADK Web UI and API boot cleanly on http://127.0.0.1:8081 without colliding with port 8000",
                     "py_compile and smoke_test_adk_agent.py --soft-quota pass cleanly",
                 ],
             },
@@ -195,7 +195,7 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                 "boots_preview": True,
                 "goal": (
                     "Build the Alberta Civic Citizen Web Portal in frontend/ on port 3000 with explicit Demo | Live "
-                    "modes wired to http://127.0.0.1:8000 and :8080, featuring a 3-stage Home request/response agent chat "
+                    "modes wired to http://127.0.0.1:8000 and :8081, featuring a 3-stage Home request/response agent chat "
                     "(Research & Advise centered with Build My Plan prompt -> dynamic 40/60 Split View for Plan Review -> "
                     "Approve & Execute), a collapsible Active Cases list expandable for full case details, a Make an Appointment "
                     "option on every in-person or human-interaction item/step, a View Printable Paper Form option with print/mail "
@@ -819,7 +819,7 @@ def render_slices_markdown(schedule, app_name="Vibe App"):
             if s["kind"] == "fastapi_state":
                 build_mode = "Python syntax/import check + progressive boot on `:8000`"
             elif s["kind"] == "adk_agent":
-                build_mode = "Python compile + ADK smoke check (`--soft-quota`) + progressive boot (`adk web`) on `:8080`"
+                build_mode = "Python compile + ADK smoke check (`--soft-quota`) + progressive boot (`adk web`) on `:8081`"
             elif s["kind"] == "citizen_portal":
                 build_mode = "Isolated frontend build + progressive snapshot boot on `:3000`"
             elif s["kind"] == "mcp_app_plugin":

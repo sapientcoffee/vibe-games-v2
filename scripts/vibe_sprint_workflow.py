@@ -3,7 +3,7 @@
 Executed by AGY's native `run_workflow` tool with top-level await.
 Focused strictly on the 4-slice `polyglot_adk_mcp` stack:
   - Slice 1: backend/           (:8000 FastAPI shared state & mocked ministry APIs)
-  - Slice 2: alberta-direct/    (:8080 ADK 2.x Workflow + OpenAPIToolset, toggleable via include_adk)
+  - Slice 2: alberta-direct/    (:8081 ADK 2.x Workflow + OpenAPIToolset, toggleable via include_adk)
   - Slice 3: frontend/          (:3000 GoA Citizen Portal with explicit Demo Mode + Live Mode)
   - Slice 4: alberta-gov-plugin/ (Deliverable SEP-1865 AGY MCP App stdio + ui://)
 
@@ -20,7 +20,7 @@ Reads inputs from `args`:
   - app_name (str): Human-friendly project name
   - app_idea (str): Use case, personas, and real constraints
   - include_cuj_research (bool, default True): Run Phase 1A As-Is vs. To-Be CUJ discovery into docs/CUJ_BLUEPRINT.md when missing
-  - include_adk (bool, default True): Include Slice 2 (alberta-direct/ ADK 2.x :8080)
+  - include_adk (bool, default True): Include Slice 2 (alberta-direct/ ADK 2.x :8081)
   - include_open_data (bool, default False): Include an external live Alberta Open Data proxy in Slice 1
   - generate_demo_script (bool, default False): Set True to generate docs/DEMO_SCRIPT.md in Phase 4
   - theme_pack (str, default "alberta-direct"): GoA theme CSS pack
@@ -418,7 +418,7 @@ def write_stage_meta(
         "previewUrl": preview_url or "http://127.0.0.1:3000",
         "previewStatus": preview_status,
         "backendUrl": backend_url or "http://127.0.0.1:8000",
-        "adkUrl": (adk_url or "http://127.0.0.1:8080") if include_adk else "",
+        "adkUrl": (adk_url or "http://127.0.0.1:8081") if include_adk else "",
         "mcpStatus": mcp_status or "pending",
         "gate": gate or "",
     }
@@ -470,7 +470,7 @@ def manage_live_preview(action, service="all"):
         "--backend-port",
         "8000",
         "--adk-port",
-        "8080",
+        "8081",
         "--json",
     ]
     try:
@@ -730,8 +730,8 @@ def seed_polyglot_foundations(selected_theme):
             "MAX_OUTPUT_TOKENS=8192\n"
             "APP_MODE=live\n"
             "BACKEND_URL=http://127.0.0.1:8000\n"
-            "ADK_URL=http://127.0.0.1:8080\n"
-            "ADK_PORT=8080\n"
+            "ADK_URL=http://127.0.0.1:8081\n"
+            "ADK_PORT=8081\n"
             "FRONTEND_PORT=3000\n"
             "GEMINI_API_KEY=\n"
             "GOOGLE_CLOUD_PROJECT=\n"
@@ -1145,7 +1145,7 @@ else:
     )
 
     adk_contract_line = (
-        "- Slice 2 (alberta-direct/, port 8080): ADK 2.x google.adk.workflow.Workflow with sequential stage-gated conditional routing "
+        "- Slice 2 (alberta-direct/, port 8081): ADK 2.x google.adk.workflow.Workflow with sequential stage-gated conditional routing "
         "(START -> workflow_planner -> END during 'research' and 'plan_review' turns, and -> ministry_executor ONLY when "
         "executing an approved plan after the HITL Consent Gate) using BuiltInPlanner(include_thoughts=True), "
         "AgentTool-isolated google_search researcher with a 4-tier jurisdictional domain guide (Provincial alberta.ca, Crown/Agencies wcb.ab.ca/afsc.ca/albertahealthservices.ca, Federal canada.ca, Municipal edmonton.ca/calgary.ca/reddeer.ca; 1-2 domains per sub-query), "
@@ -1174,7 +1174,7 @@ else:
         if precomputed_research
         else "Public-data citations: use official public URLs grounded in docs/CUJ_BLUEPRINT.md (or matching alberta.ca / canada.ca program URLs).\n\n"
     )
-    port_map_desc = "(:8000, :8080, :3000, stdio MCP)" if include_adk else "(:8000, :3000, stdio MCP)"
+    port_map_desc = "(:8000, :8081, :3000, stdio MCP)" if include_adk else "(:8000, :3000, stdio MCP)"
 
     spec_prompt = (
         "[vibe-role: architect-spec-writer]\n"
@@ -1189,14 +1189,14 @@ else:
         f"{research_block}"
         "FIXED 4-SLICE ARCHITECTURE ('One Brain, Two Surfaces, Explicit Demo + Live Modes'):\n"
         "- Slice 1 (backend/, port 8000): Shared FastAPI server holding in-memory CITIZEN_STATE (including plan_status, messages[] chat history, active_cases[] list, and appointments[]), GET /api/health (reporting live_ready + adk_reachable), "
-        "GET/POST /workflow-state, POST /workflow/run (invoking live ADK :8080 supporting the 3-stage citizen flow: 'research' initial research & checklist asking whether to build a plan, 'plan_review' turning that list into structured steps for UI review without mutating anything, and 'execution' only after approval, plus 'chat' for quick Q&A; surfacing clear error status rather than silently faking agent success), "
+        "GET/POST /workflow-state, POST /workflow/run (invoking live ADK :8081 supporting the 3-stage citizen flow: 'research' initial research & checklist asking whether to build a plan, 'plan_review' turning that list into structured steps for UI review without mutating anything, and 'execution' only after approval, plus 'chat' for quick Q&A; surfacing clear error status rather than silently faking agent success), "
         "POST /webhook/proactive-trigger, POST /consent/approve invoking actual idempotent ministry handlers directly and syncing active_cases[], POST /appointments/book for steps/items requiring in-person or human interaction, POST /paper-form/select when the citizen prefers a pre-populated printable paper form to mail to another provincial ministry or federal department instead of sending data electronically, POST /conflicts/resolve, POST /reset, "
         f"{open_data_line}"
         "3-5 mocked transactional ministry endpoints guarded by API-side _verify_consent_grant (HTTP 403) with rich OpenAPI docstrings at /openapi.json. All citizen-facing strings spell out full provincial program/agency names (no bare acronyms).\n"
         f"{adk_contract_line}"
         "- Slice 3 (frontend/, port 3000): Official GoA Citizen Web Portal (`alberta-direct` theme pack + scoped `.goa-*` components + bundled `/goa-brand/alberta-shield.svg` & `/goa-brand/alberta-wordmark.svg`) "
         "with an EXPLICIT `Demo | Live` header switch (`mode-fixture-button`, `mode-live-button`): Demo Mode runs 100% self-contained from docs/STATE_CONTRACT.json example data; "
-        "Live Mode connects directly to :8000 and :8080 with clear status/error visibility (ZERO silent fake fallback). "
+        "Live Mode connects directly to :8000 and :8081 with clear status/error visibility (ZERO silent fake fallback). "
         "Full Pass-1 workspace: **`Home`** (`nav-home`) acts as a calm, verified **request/response agent chat interface** (with Verified Account + Acting-For Delegate toggle and compact amber Proactive Next Step card) following a 3-stage flow: "
         "(1) **Research & Advise** stays centered in chat, showing what the agent found, listing what needs to be done with official source links, and asking whether the citizen wants to build a plan (`build-plan-btn`) without executing anything yet; "
         "(2) **Build Plan & Review in UI** dynamically alters into the **`40/60` Split View** when the citizen asks to build the plan (or clicks `Build My Plan` / `Review & Start`), presenting the structured steps in a **Review Your Plan** state before anything runs; "
@@ -1339,7 +1339,7 @@ build_runtime = {
     "backend_ok": False,
     "backend_url": "http://127.0.0.1:8000",
     "adk_ok": not include_adk,
-    "adk_url": "http://127.0.0.1:8080",
+    "adk_url": "http://127.0.0.1:8081",
     "mcp_ok": False,
     "mcp_report": {},
     "mcp_verdict": "⚠️ NOT RUN",
@@ -1451,11 +1451,11 @@ else:
             )
             adk_run_rule = (
                 "  5. `POST /workflow/run` (and alias `POST /chat`) -> accepts `{ goal/message, intent?: 'research'|'build_plan'|'execute'|'chat', history?, persona_id, image_note?, allow_mock_fallback?: false }` (plus multipart `FormData` document upload route `POST /workflow/upload` for real `File` bytes). "
-                "Calls the live ADK 2.x agent on `os.getenv('ADK_URL', 'http://127.0.0.1:8080')`, appends the citizen request and plain-language agent response (no bare acronyms!) into `CITIZEN_STATE['messages']`, and preserves the 3-stage citizen flow: "
+                "Calls the live ADK 2.x agent on `os.getenv('ADK_URL', 'http://127.0.0.1:8081')`, appends the citizen request and plain-language agent response (no bare acronyms!) into `CITIZEN_STATE['messages']`, and preserves the 3-stage citizen flow: "
                 "`response_type: 'research'` (initial research findings + list of what needs to be done + `offer_plan_build: true` asking whether to build a plan, zero ministry writes), "
                 "`response_type: 'plan_review'` (when the citizen asks to build the plan, converts the list into structured `steps[]` with `plan_status: 'awaiting_review'` and `paper_form` metadata on cross-ministry/federal steps for UI review without executing writes), "
                 "`response_type: 'execution'` (only after approval), or `'chat'` for quick Q&A. Syncs any newly created or updated workflow into `active_cases[]`, and returns updated `CITIZEN_STATE` with `execution_mode: 'live_adk'`. "
-                "If ADK `:8080` is unreachable or returns an error (and `allow_mock_fallback` is not explicitly true), return HTTP 503 JSON `{ error, execution_mode: 'adk_error', adk_url, detail }` so Live Mode NEVER silently pretends the agent ran!\n"
+                "If ADK `:8081` is unreachable or returns an error (and `allow_mock_fallback` is not explicitly true), return HTTP 503 JSON `{ error, execution_mode: 'adk_error', adk_url, detail }` so Live Mode NEVER silently pretends the agent ran!\n"
                 if include_adk
                 else "  5. `POST /workflow/run` (and alias `POST /chat`) -> accepts `{ goal/message, intent?: 'research'|'build_plan'|'execute'|'chat', history?, persona_id, image_note? }` (plus multipart `FormData` upload route `POST /workflow/upload`) following the 3-stage flow (`response_type: 'research' | 'plan_review' | 'execution' | 'chat'`, updating `plan_status`, `messages[]`, `steps[]`, and `active_cases[]`) and returns updated `CITIZEN_STATE` with `execution_mode: 'live_backend'`.\n"
             )
@@ -1472,7 +1472,7 @@ else:
                 f"{adk_run_rule}"
                 f"{open_data_item}"
                 "  7. **3-5 Mocked Transactional Ministry Endpoints** (per `docs/SPEC.md`) with **rich, explicit FastAPI docstrings, Pydantic models, and descriptive operation IDs** (`update_*`, `submit_*`, `register_*`, `apply_*`, `verify_*`) so ADK's `OpenAPIToolset` auto-discovers them from `GET /openapi.json`. **SECURITY GUARD**: Every `/ministries/*` write route MUST enforce an API-side `_verify_consent_grant(consent_grant_id)` guard returning `HTTP 403` when `consent_grant_id` is missing or unapproved.\n"
-                "- Configure explicit FastAPI CORS allowing `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:8080`, `http://127.0.0.1:8080`, `http://localhost:5173`, `http://127.0.0.1:5173`.\n"
+                "- Configure explicit FastAPI CORS allowing `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:8081`, `http://127.0.0.1:8081`, `http://localhost:5173`, `http://127.0.0.1:5173`.\n"
                 f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='fastapi_ready'.\n"
             )
             build_step = (
@@ -1483,7 +1483,7 @@ else:
         elif s_kind == "adk_agent":
             contracts_ref = f"docs/SPEC.md, docs/STATE_CONTRACT.json, and {adk_skill_path}"
             kind_instructions = (
-                "You own Slice 2 (`alberta-direct/`, port 8080): the Scenario-Agnostic ADK 2.x Graph Workflow.\n"
+                "You own Slice 2 (`alberta-direct/`, port 8081): the Scenario-Agnostic ADK 2.x Graph Workflow.\n"
                 "- STRICT WAVE 1 SPEED RULE: Focus ONLY on: scaffold -> implement `Workflow` (`OpenAPIToolset` + HITL `before_tool_callback` + `after_tool_callback`) -> `py_compile` -> `smoke_test_adk_agent.py --soft-quota`. Do NOT write exhaustive pytest suites or run `agents-cli eval run` during Wave 1 (evals belong in optional `/vibe-e2e`).\n"
                 "- Scaffold `alberta-direct/` using `CI=1 HOME=/tmp/vibe-acli-home agents-cli create alberta-direct --agent adk --deployment-target cloud_run --prototype --yes --skip-checks --output-dir .` (or write `alberta-direct/pyproject.toml` + `alberta-direct/app/agent.py` cleanly if `agents-cli` is unavailable). **ADC RULE**: Only override `HOME=/tmp/vibe-acli-home` for `agents-cli create`; preserve real `$HOME` and `GOOGLE_APPLICATION_CREDENTIALS` for all other commands so Vertex ADC does not fail with `DefaultCredentialsError`.\n"
                 "- Build `alberta-direct/app/agent.py` strictly following the ADK 2.x pattern:\n"
@@ -1495,11 +1495,11 @@ else:
                 "     - System instructions MUST direct the agent to spell out full provincial program and ministry names in plain language and NEVER use bare unexplained acronyms (`AHCIP`, `AISH`, `FOIP`, `WCB`, `CRA`, `PII`, `HITL`, `MCP`).\n"
                 "  3. Node 2 (`ministry_executor`, `LlmAgent`): reads `{workflow_plan?}`, `{citizen_profile?}`, and `{emitted_artifacts?}` ONLY during `'execution'` turns, hydrates OpenAPI tool parameters from the canonical `citizen_profile` ('Tell It Once') and upstream Wave 1 reference IDs, executes approved steps in topological wave order derived from `depends_on` (pausing `manual_in_person` / `professional_review` steps and their dependents without blocking independent branches), dynamically discovers endpoints via **`OpenAPIToolset`** pointed at `os.getenv('BACKEND_URL', 'http://127.0.0.1:8000') + '/openapi.json'` (ZERO hardcoded ministry wrappers! Initialize lazily or gracefully tolerate offline `:8000` during parallel build), attaches `before_tool_callback` calling `tool_context.request_confirmation` on mutating prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`, `book_`) with masked personal details and a plain-language `hint` spelling out the full program/ministry name (no bare acronyms), and attaches `after_tool_callback` appending receipts to `tool_context.state['audit_receipts']`, recording emitted reference IDs in `tool_context.state['emitted_artifacts']`, and POSTing `citizen_profile`, `emitted_artifacts`, and `{\"audit_receipts\": [receipt]}` to `http://127.0.0.1:8000/workflow-state` where `receipt` MUST include a valid `policy_citation` URL (`https://...`), `execution_mode` (`'live'` or `'fixture'`), and `initiated_by` (non-fatal if `:8000` is still booting).\n"
                 "  4. Export `root_agent`, `ministry_executor` (an `LlmAgent` suitable for `to_mcp_server()`, NOT `Workflow`), and `SMOKE_PROMPT`.\n"
-                "- Guard GCP clients in `alberta-direct/app/fast_api_app.py` (try/except around `google.auth.default()` / Cloud Logging) and add `:3000` & `:8080` to `ALLOWED_ORIGINS`.\n"
+                "- Guard GCP clients in `alberta-direct/app/fast_api_app.py` (try/except around `google.auth.default()` / Cloud Logging) and add `:3000` & `:8081` to `ALLOWED_ORIGINS`.\n"
                 f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='adk_ready'.\n"
             )
             build_step = (
-                "Step 3 - Verify Python syntax & fast ADK agent smoke check ONLY (single prefix-safe commands; do NOT run pytest suites, do NOT run `agents-cli eval run`, and do NOT start a server on :8000 or :8080 - Python boots `adk web --port 8080` right after you finish):\n"
+                "Step 3 - Verify Python syntax & fast ADK agent smoke check ONLY (single prefix-safe commands; do NOT run pytest suites, do NOT run `agents-cli eval run`, and do NOT start a server on :8000 or :8081 - Python boots `adk web --port 8081` right after you finish):\n"
                 "- python3 -m py_compile alberta-direct/app/agent.py\n"
                 f"- python3 {smoke_adk_script} --backend-dir alberta-direct --soft-quota\n"
             )
@@ -1512,7 +1512,7 @@ else:
                 "- EXPLICIT DEMO MODE vs LIVE MODE CONTRACT (CRITICAL):\n"
                 "  - Render a clear segmented header toggle labeled **`Demo`** (`data-testid='mode-fixture-button'`) and **`Live`** (`data-testid='mode-live-button'`).\n"
                 "  - **Demo Mode (`appMode === 'fixture'`)**: 100% self-contained interactive walkthrough driven by rich example scenario state imported/seeded from `docs/STATE_CONTRACT.json` (zero backend or agent dependency). Every action (Stage 1 research Q&A staying centered and offering `Build My Plan`, Stage 2 `Build My Plan` / `Review & Start` dynamically expanding to the 40/60 Split View in Review Your Plan state, Stage 3 Approve/Revoke, viewing/printing/selecting a Pre-Populated Paper Form on cross-ministry or federal data-sharing steps, multimodal submit, booking an appointment on in-person/human steps, expanding/approving items in Active Cases, conflict resolution, Save Receipt, Reset Demo) updates local Demo state cleanly so UX flows work instantaneously.\n"
-                "  - **Live Mode (`appMode === 'live'`)**: Directly connected to FastAPI (`http://127.0.0.1:8000`) and ADK 2.x (`:8080`). Polls `GET /api/health` and `GET /workflow-state` (with inline **'Sync now'** button when paused) and sends real actions to `POST /workflow/run`, `POST /webhook/proactive-trigger`, `POST /consent/approve`, `POST /appointments/book`, `POST /paper-form/select`, `POST /conflicts/resolve`, `POST /workflow/upload`, and `POST /reset`. Display live status pills (`Backend :8000`, `Agent :8080`) and if either service is unreachable or returns an error (e.g. HTTP 503 `adk_error`), display a clear, actionable error banner with Retry + Switch to Demo buttons - NEVER silently fake Live responses using Demo fixture data!\n"
+                "  - **Live Mode (`appMode === 'live'`)**: Directly connected to FastAPI (`http://127.0.0.1:8000`) and ADK 2.x (`:8081`). Polls `GET /api/health` and `GET /workflow-state` (with inline **'Sync now'** button when paused) and sends real actions to `POST /workflow/run`, `POST /webhook/proactive-trigger`, `POST /consent/approve`, `POST /appointments/book`, `POST /paper-form/select`, `POST /conflicts/resolve`, `POST /workflow/upload`, and `POST /reset`. Display live status pills (`Backend :8000`, `Agent :8081`) and if either service is unreachable or returns an error (e.g. HTTP 503 `adk_error`), display a clear, actionable error banner with Retry + Switch to Demo buttons - NEVER silently fake Live responses using Demo fixture data!\n"
                 "- FULL PASS-1 FEATURE CHECKLIST (mandatory on Pass 1):\n"
                 "  - **Responsive Official Topbar (0px Mobile Overflow at 390x844)**: Include `.ab-skiplinks`, slim `.goa-service-strip` (`Alpha` prototype disclaimer), and sticky `<header>` (`flex-wrap lg:flex-nowrap h-auto lg:h-topbar-h py-2 lg:py-0 gap-2`) with BOTH official `/goa-brand/alberta-shield.svg` + `/goa-brand/alberta-wordmark.svg` (dark variant in dark mode), 3-view nav (`Home` `nav-home` | `Active Cases` `nav-active-cases` with live active-case count badge | `My Data & Conflicts` `nav-conflicts` with live conflict badge), `EN|FR` pill, `Voice` switch, `Call 310-0000` link, explicit **`Demo | Live`** toggle (`mode-fixture-button`, `mode-live-button`), Receipts drawer toggle (`audit-drawer-toggle`), Reset (`demo-reset-btn` + `Alt+R`), and Light/Dark toggle (`theme-toggle`). Add `max-w-full overflow-x-hidden` on the app shell.\n"
                 "  - **View 1 - `Home` (`nav-home`): 3-Stage Request/Response Agent Chat -> Dynamic `40/60` Plan Review & Execution View**:\n"
@@ -1862,7 +1862,7 @@ else:
             f"- **Frontend CSS Check**: {build_runtime['css_assert_verdict']}\n"
             f"- **3s Headless DOM/Console Check**: {build_runtime['dom_check_verdict']}\n"
             f"{fb_note}"
-            "- **Next**: Test **Demo Mode** and **Live Mode** on `:3000`, inspect `:8000/docs` and `:8080`, append `[frontend]` / `[backend]` / `[adk]` / `[mcp]` tweaks to `docs/FEEDBACK.md`, and run `\"resume_from\": \"polish\"` whenever you want to apply iterations.\n"
+            "- **Next**: Test **Demo Mode** and **Live Mode** on `:3000`, inspect `:8000/docs` and `:8081`, append `[frontend]` / `[backend]` / `[adk]` / `[mcp]` tweaks to `docs/FEEDBACK.md`, and run `\"resume_from\": \"polish\"` whenever you want to apply iterations.\n"
             f"- **Elapsed**: {format_duration(total_secs)}\n"
         )
         paused_result = {
@@ -2115,7 +2115,7 @@ if paused_result is None:
         checks_block_p4 = "\n".join(checks_list)
 
         cue_card_step = (
-            "Step 2 - Write docs/DEMO_SCRIPT.md (Zero em-dashes! Concise 4-beat stage cue card covering Demo Mode + Live Mode, ADK :8080 traces, HITL approval, and AGY Chat MCP App ui:// sync).\n\n"
+            "Step 2 - Write docs/DEMO_SCRIPT.md (Zero em-dashes! Concise 4-beat stage cue card covering Demo Mode + Live Mode, ADK :8081 traces, HITL approval, and AGY Chat MCP App ui:// sync).\n\n"
             if generate_demo_script
             else "Step 2 - Skip generating docs/DEMO_SCRIPT.md (set demo_script_path='').\n\n"
         )
@@ -2237,7 +2237,7 @@ if paused_result is None:
     )
 
     stack_desc = (
-        "`polyglot_adk_mcp` (FastAPI `:8000` || ADK 2.x `:8080` || Citizen Portal `:3000` [Demo + Live] || AGY MCP App `ui://`)"
+        "`polyglot_adk_mcp` (FastAPI `:8000` || ADK 2.x `:8081` || Citizen Portal `:3000` [Demo + Live] || AGY MCP App `ui://`)"
         if include_adk
         else "`polyglot_adk_mcp` (`include_adk=False`: FastAPI `:8000` || Citizen Portal `:3000` [Demo + Live] || AGY MCP App `ui://`)"
     )

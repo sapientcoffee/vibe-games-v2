@@ -5,12 +5,12 @@ description: >-
   by bootstrapping google-agents-cli, routing each lifecycle stage to the 7
   official google-agents-cli-* skills, and enforcing ADK 2.x Workflow,
   OpenAPIToolset, AgentTool search isolation, HITL confirmation callbacks,
-  FastAPI CORS (:3000/:8080), env-config, fixture-mode, and eval hygiene rules.
+  FastAPI CORS (:3000/:8081), env-config, fixture-mode, and eval hygiene rules.
 ---
 
 # Vibe ADK Agent (ADK 2.x + Dynamic `OpenAPIToolset`)
 
-Use this skill whenever you add or modify an AI agent backend built with Google Agent Development Kit (ADK 2.x) and `google-agents-cli` (Slice 2: `alberta-direct/` on port `8080` in the default `polyglot_adk_mcp` track, or `backend/` in standalone ADK builds).
+Use this skill whenever you add or modify an AI agent backend built with Google Agent Development Kit (ADK 2.x) and `google-agents-cli` (Slice 2: `alberta-direct/` on port `8081` in the default `polyglot_adk_mcp` track, or `backend/` in standalone ADK builds).
 
 ## Step 1: Ensure `google-agents-cli` and Official ADK Skills
 
@@ -60,7 +60,7 @@ ls -1 ~/.agents/skills/google-agents-cli-*/SKILL.md
 
 ## Step 2B: Fast Sandbox-Safe Scaffolding into `alberta-direct/`
 
-In the default `polyglot_adk_mcp` track, **Slice 1 owns `backend/` (`:8000`)** and **Slice 2 owns `alberta-direct/` (`:8080`)**. Scaffold `alberta-direct/` directly with `agents-cli create` passing `CI=1` (skips the 15-second `npx` skills-drift check inside sandboxes/offline environments) and `HOME=/tmp/vibe-acli-home` (gives Cookiecutter a writable replay directory inside the sandbox):
+In the default `polyglot_adk_mcp` track, **Slice 1 owns `backend/` (`:8000`)** and **Slice 2 owns `alberta-direct/` (`:8081`)**. Scaffold `alberta-direct/` directly with `agents-cli create` passing `CI=1` (skips the 15-second `npx` skills-drift check inside sandboxes/offline environments) and `HOME=/tmp/vibe-acli-home` (gives Cookiecutter a writable replay directory inside the sandbox):
 
 ```bash
 mkdir -p /tmp/vibe-acli-home
@@ -70,16 +70,16 @@ CI=1 HOME=/tmp/vibe-acli-home agents-cli create alberta-direct --agent adk --dep
 *(For standalone legacy builds where no separate shared FastAPI `backend/` exists, substitute `backend` for `alberta-direct`.)*
 
 This generates production-ready Google Cloud primitives in ~5 to 7 seconds:
-- `alberta-direct/app/agent.py` (ADK `Workflow` + `LlmAgent` + `App`) and `alberta-direct/app/fast_api_app.py` (FastAPI + ADK + A2A `/a2a/app` routes; auto-detected by `scripts/live_preview.py` on `:8080`)
+- `alberta-direct/app/agent.py` (ADK `Workflow` + `LlmAgent` + `App`) and `alberta-direct/app/fast_api_app.py` (FastAPI + ADK + A2A `/a2a/app` routes; auto-detected by `scripts/live_preview.py` on `:8081`)
 - `alberta-direct/Dockerfile`, `alberta-direct/agents-cli-manifest.yaml`, and `alberta-direct/tests/eval/` (`eval_config.yaml`, `datasets/`, evaluation harness) plus `alberta-direct/uv.lock`
 
 Immediately apply these 4 post-scaffold hardening edits so local dev, `GEMINI_API_KEY`, and deterministic fixture mode work cleanly without GCP ADC crashes:
 1. **Replace template `MODEL` in `alberta-direct/app/agent.py`**: Read `os.getenv("MODEL_ID")` (seeded in gitignored `alberta-direct/.env` as `gemini-4-neon`), force `os.environ["GOOGLE_CLOUD_LOCATION"] = "global"` whenever `MODEL_ID` starts with `gemini-4` or `gemini-3` (so stale regional shell vars like `us-central1` never cause Vertex AI 404s), attach `BuiltInPlanner(thinking_config=ThinkingConfig(include_thoughts=True))` on `workflow_planner`, attach `GenerateContentConfig(max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "8192")))`, and export `SMOKE_PROMPT`.
-2. **Guard GCP clients in `alberta-direct/app/fast_api_app.py`**: Wrap `google.auth.default()` and `google_cloud_logging.Client()` in `try/except Exception` so local `GEMINI_API_KEY` or offline fixture runs never crash on import. Gate `otel_to_cloud` behind `os.getenv("OTEL_TO_CLOUD", "").lower() in {"1", "true"}` and whitelist `:3000`, `:8000`, `:8080`, and `:5173` CORS origins.
-3. **Always run Slice 2 on port `8080`** (never default `:8000`, which belongs to Slice 1 `backend/server.py`!):
-   - Interactive dev + API: `adk web --host 127.0.0.1 --port 8080` (or `adk api_server --port 8080` / `uvicorn app.fast_api_app:app --host 127.0.0.1 --port 8080`).
+2. **Guard GCP clients in `alberta-direct/app/fast_api_app.py`**: Wrap `google.auth.default()` and `google_cloud_logging.Client()` in `try/except Exception` so local `GEMINI_API_KEY` or offline fixture runs never crash on import. Gate `otel_to_cloud` behind `os.getenv("OTEL_TO_CLOUD", "").lower() in {"1", "true"}` and whitelist `:3000`, `:8000`, `:8081`, and `:5173` CORS origins.
+3. **Always run Slice 2 on port `8081`** (never default `:8000`, which belongs to Slice 1 `backend/server.py`!):
+   - Interactive dev + API: `adk web --host 127.0.0.1 --port 8081` (or `adk api_server --port 8081` / `uvicorn app.fast_api_app:app --host 127.0.0.1 --port 8081`).
 4. **Wave 1 Fast Path (Defer Evals & Exhaustive Unit Tests)**:
-   - During `/vibe-sprint` Wave 1, keep Slice 2 strictly focused on: `agents-cli create` scaffold -> implement `Workflow` (`OpenAPIToolset` + HITL `before_tool_callback` + `after_tool_callback`) -> `python3 -m py_compile alberta-direct/app/agent.py` -> `smoke_test_adk_agent.py --backend-dir alberta-direct --soft-quota` -> boot `adk web --port 8080`.
+   - During `/vibe-sprint` Wave 1, keep Slice 2 strictly focused on: `agents-cli create` scaffold -> implement `Workflow` (`OpenAPIToolset` + HITL `before_tool_callback` + `after_tool_callback`) -> `python3 -m py_compile alberta-direct/app/agent.py` -> `smoke_test_adk_agent.py --backend-dir alberta-direct --soft-quota` -> boot `adk web --port 8081`.
    - Do **NOT** author exhaustive pytest unit test suites or run `agents-cli eval run` on the Wave 1 critical path. Move `CI=1 agents-cli eval run` (with 2 deterministic cases in `alberta-direct/tests/eval/eval_config.yaml`) to an optional post-demo step or `/vibe-e2e`.
    - **ADC Preservation**: Only override `HOME=/tmp/vibe-acli-home` for `agents-cli create`. Preserve the real `$HOME` and `GOOGLE_APPLICATION_CREDENTIALS` when running `smoke_test_adk_agent.py` or post-demo `CI=1 agents-cli eval run` (running outside the network sandbox if needed) so Vertex ADC does not fail with `DefaultCredentialsError`.
 
@@ -155,7 +155,7 @@ THINKING_LEVEL=medium
 APP_MODE=live
 MAX_OUTPUT_TOKENS=8192
 BACKEND_URL=http://127.0.0.1:8000
-ADK_PORT=8080
+ADK_PORT=8081
 GOOGLE_CLOUD_LOCATION=global
 # Provide either GEMINI_API_KEY or Vertex AI project credentials:
 GEMINI_API_KEY=
@@ -163,7 +163,7 @@ GOOGLE_CLOUD_PROJECT=
 GOOGLE_GENAI_USE_VERTEXAI=FALSE
 ```
 
-### 3. Explicit Local CORS Origins (Include `:3000` and `:8080`)
+### 3. Explicit Local CORS Origins (Include `:3000` and `:8081`)
 - Pass explicit local development origins to FastAPI / ADK `get_fast_api_app`.
 - Never use `allow_origins=["*"]` with credentials enabled.
 
@@ -171,8 +171,8 @@ GOOGLE_GENAI_USE_VERTEXAI=FALSE
 ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "http://localhost:8080",
-    "http://127.0.0.1:8080",
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:15173",

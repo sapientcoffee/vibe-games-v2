@@ -40,9 +40,9 @@ class LivePreviewPolyglotTests(unittest.TestCase):
             (root / "alberta-direct" / "app").mkdir(parents=True)
             (root / "alberta-direct" / "app" / "agent.py").write_text("root_agent = object()\n")
             (root / "alberta-direct" / "app" / "fast_api_app.py").write_text("app = object()\n")
-            a_dir, a_cmd, a_mode = live_preview.resolve_adk(root, 8080, "")
+            a_dir, a_cmd, a_mode = live_preview.resolve_adk(root, 8081, "")
             self.assertEqual(a_dir, root / "alberta-direct")
-            self.assertIn("--port 8080", a_cmd)
+            self.assertIn("--port 8081", a_cmd)
             self.assertIn(a_mode, ("adk_web", "adk_fastapi"))
 
     def test_build_service_env_overrides_stale_regional_location_for_gemini_4(self):
