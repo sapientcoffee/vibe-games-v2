@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 42" width="36" height="42" fill="none" role="img" aria-label="Alberta Provincial Shield">
+  <path d="M2 2H34V22C34 31.5 26 37.5 18 40C10 37.5 2 31.5 2 22V2Z" fill="#FFFFFF" stroke="#005072" stroke-width="2" />
+  <rect x="3" y="3" width="30" height="10" fill="#FFFFFF" />
+  <rect x="15.5" y="3" width="5" height="10" fill="#EC040B" />
+  <rect x="3" y="6.5" width="30" height="3.5" fill="#EC040B" />
+  <path d="M3 13H33V20H3V13Z" fill="#006DCC" />
+  <path d="M3 20L10 14L16 19L22 14L28 18.5L33 15.5V22H3V20Z" fill="#FFFFFF" />
+  <path d="M3 22C10 20.5 24 20.5 33 22V26H3V22Z" fill="#006F4C" />
+  <path d="M3 26H33V28C33 33 26 37 18 39C10 37 3 33 3 28V26Z" fill="#F9CE2D" />
+</svg>

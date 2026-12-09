@@ -6,8 +6,8 @@
      - Brand Teal / Sky: #0081a2
      - Crisp Canvas & Ink: #ffffff / #f1f1f1 / #333333
      - WCAG 2.2 AA/AAA contrast in Light & Dark modes, zero CDN requests.
-   Note: Never use restricted Government of Alberta crests/logos; pair with
-   an Alpha/Beta civic prototype service banner instead.
+   Note: Pair official Government of Alberta SVG brand marks (goa-brand/)
+   with a clear Alpha prototype service indicator for fictional personas.
    ========================================================================== */
 
 :root {

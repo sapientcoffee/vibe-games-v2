@@ -3,8 +3,8 @@ name: vibe-bootstrap
 description: >-
   Bootstraps and verifies the Vibe Games Studio toolchain on a fresh machine,
   confirming google-agents-cli, the 7 official ADK skills, pre-warmed Alberta
-  Civic frontend & Python uv/Playwright caches, vibe_browser headless MCP
-  connectivity, GitHub CLI auth, and Gemini or Vertex AI credentials.
+  Civic frontend & Python uv/Playwright caches, GitHub CLI auth, and Gemini or
+  Vertex AI credentials.
 ---
 
 # Vibe Bootstrap
@@ -13,24 +13,26 @@ Use this skill during one-time machine setup (or whenever the `SessionStart` hoo
 
 Always run single prefix-safe shell commands (never chain commands with `&&`, `;`, or `|`).
 
-## Step 1: Run the Plugin Bootstrapper (Includes Package Cache Pre-Warming)
+## Step 1: Run the Bundled Plugin Bootstrapper (Works Directly from Installed AGY Plugin)
 
-Resolve and execute the bundled `bootstrap.sh` script in this priority order:
+You do **not** need a cloned copy of `vibe-games-v2` on disk - every script is bundled inside the installed plugin itself. Resolve `<plugin_dir>` in this exact priority order:
 
-1. `${PLUGIN_ROOT}/bootstrap.sh`
-2. `~/.gemini/config/plugins/vibe-games-v2/bootstrap.sh`
-3. Relative to this skill directory: `../../bootstrap.sh`
+1. **Two directories above this `SKILL.md` file** (`<path-of-this-SKILL.md>/../..`) - always points to the active installed AGY plugin location (whether installed via Plugin Manager, marketplace, or `~/.gemini/config/plugins/vibe-games-v2`).
+2. `${PLUGIN_ROOT}` (if set in the environment).
+3. `~/.gemini/config/plugins/vibe-games-v2`.
 
-Run non-interactively (pass `--stage` for fast `<10s` Node-only Next.js stage laptop setup, `--skip-auth` to defer credential checks, or `--skip-prewarm` to skip cache warming):
+Run the bundled bootstrapper directly from `<plugin_dir>` (pass `--stage --yes --skip-plugin-install` for full ADK 2.x + MCP App + Frontend pre-warming; `--node-only` only on legacy Next.js-only laptops; `--skip-auth` to defer credential checks; or `--skip-prewarm` to skip cache warming):
 
 ```bash
-"${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/bootstrap.sh" --yes
+"<plugin_dir>/bootstrap.sh" --stage --yes --skip-plugin-install
 ```
 
-`bootstrap.sh` installs the plugin, reports availability (non-blocking) for `node`, `uv`, `agents-cli`, `ffmpeg`, `gh`, `gcloud`, system Chrome/Chromium, and Playwright, probes Gemini/Vertex credentials via `scripts/probe_gemini_env.mjs`, AND runs `scripts/prewarm_cache.sh` to pre-download:
-- **Stage65 Next.js Stack (`~/.cache/vibe-games-v2/stage65-kit`)**: Next.js, React 19, TypeScript, Tailwind CSS v4 + `@tailwindcss/postcss`, `@google/genai`, `zod`, `framer-motion`, `lucide-react`, `clsx`, and `tailwind-merge` so Phase 0 can hardlink `node_modules` in `<1s`.
-- **Frontend Craft Stack (npm cache + `~/.cache/vibe-games-v2/fe-kit`)**: React 19, Vite, TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, self-hosted `@fontsource-variable/{public-sans,ibm-plex-sans,newsreader,jetbrains-mono}`, and MIT-licensed `@abgov/design-tokens` (Government of Alberta CSS tokens) so `2h` Slice 1 installs in seconds via `--prefer-offline`.
-- **Backend & E2E Stack (`uv` wheel cache + Playwright Chromium)**: `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `httpx`, `pytest`, `google-genai`, `google-adk[gcp,otel-gcp]`, `a2a-sdk`, `playwright`, and the Chromium browser binary used by `capture_ui_audit.py` and `playwright_e2e_harness.py`.
+*(Note: Because `ensure_agents_cli.sh` and `prewarm_cache.sh` download packages and write to `~/.agents/skills`, `~/.local/bin`, and `~/.cache/vibe-games-v2`, run this single command with `BypassSandbox: true` if the sandbox blocks network or `~/.cache` writes.)*
+
+`bootstrap.sh` installs the plugin, reports availability (non-blocking) for `node`, `uv`, `agents-cli`, `agy`, `ffmpeg`, `gh`, `gcloud`, system Chrome/Chromium, and Playwright, probes Gemini/Vertex credentials via `scripts/probe_gemini_env.mjs`, AND runs `scripts/prewarm_cache.sh` to pre-download:
+- **Frontend & MCP App UI Stack (npm cache + `~/.cache/vibe-games-v2/fe-kit`)**: React 19, Vite, TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `recharts`, `mermaid`, `vite-plugin-singlefile`, `@modelcontextprotocol/ext-apps`, self-hosted `@fontsource-variable/{public-sans,ibm-plex-sans,newsreader,jetbrains-mono}`, and MIT-licensed `@abgov/design-tokens` so Slice 3 (`frontend/`) and Slice 4 (`alberta-gov-plugin/ui/`) install and bundle offline in seconds.
+- **Backend, ADK 2.x, MCP & E2E Stack (`uv` wheel cache + Playwright Chromium)**: `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `httpx`, `pytest`, `mcp`, `fastmcp`, `google-genai`, `google-adk[gcp,otel-gcp]`, `a2a-sdk`, `playwright`, and the Chromium browser binary used by `capture_ui_audit.py` and `playwright_e2e_harness.py`.
+- **Optional Stage65 Next.js Fallback Stack (`~/.cache/vibe-games-v2/stage65-kit`)**: Next.js, React 19, TypeScript, Tailwind CSS v4 + `@tailwindcss/postcss`, `@google/genai`, `zod`, `framer-motion`, `lucide-react`, `clsx`, and `tailwind-merge` for opt-in `nextjs_genai` sprints.
 
 If `bootstrap.sh` is unavailable in the current environment, run `scripts/ensure_agents_cli.sh --yes` followed by `scripts/prewarm_cache.sh`.
 
@@ -56,17 +58,15 @@ Run each check as a single prefix-safe command:
    ```
    *(Note: Bundled `vibe-adk-agent/SKILL.md` is the primary ADK contract reference during sprints so missing optional skills never block `/vibe-brief`.)*
 
-## Step 3: Verify `vibe_browser` MCP, Stitch MCP (Optional), and Fast Playwright
+## Step 3: Verify Fast Playwright and Optional Stitch MCP
 
-1. **Confirm Fast Playwright & UI Audit Capture**:
+1. **Confirm Fast Playwright & 3s DOM Sanity Capture**:
    If Step 2 reported Playwright Chromium as cold, run:
    ```bash
    "${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/scripts/prewarm_cache.sh" --backend-only
    ```
-2. **Verify `vibe_browser` Headless MCP Fallback**:
-   Call a lightweight `vibe_browser` tool (`list_pages` or `new_page` on `data:text/html,<h1>vibe_browser ready</h1>`) and confirm headless Chromium launches cleanly with zero errors.
-3. **Optional Google Stitch MCP Check**:
-   If the `stitch` MCP server is enabled in Antigravity, note its availability so `/vibe-sprint` can optionally generate a visual reference mockup alongside `docs/03B_DESIGN.md` (with automatic zero-stall local fallback if Stitch is not active).
+2. **Optional Google Stitch MCP Check**:
+   If the `stitch` MCP server is enabled in Antigravity, note its availability for optional design-system syncing (with automatic zero-stall local fallback if Stitch is not active).
 
 ## Step 4: Verify Publishing Auth and Model Credentials
 
@@ -85,14 +85,13 @@ Check both GitHub publishing credentials and Gemini / Vertex AI runtime credenti
 
 ## Step 5: Report Readiness and 5-Minute Pre-Flight Checklist
 
-Summarize verification results in a concise status table (`Tool / Check`, `Status`, `Notes / Next Action`) covering `node`, `uv`, `agents-cli`, `ffmpeg`, `gh`, Chrome/Chromium, Playwright, Frontend/Backend pre-warmed caches, `vibe_browser`, optional `stitch` MCP, and live credentials.
+Summarize verification results in a concise status table (`Tool / Check`, `Status`, `Notes / Next Action`) covering `node`, `uv`, `agents-cli`, `ffmpeg`, `gh`, Chrome/Chromium, Playwright, Frontend/Backend pre-warmed caches, optional `stitch` MCP, and live credentials.
 
 Then display this **5-Minute Pre-Flight Checklist (Right Before the Clock Starts)**:
 
-- [ ] **Create empty target app repo + remote**: Run `git init -b main` and `git remote add origin <repo-url>` (or `gh repo create <name> --public --source=. --remote=origin`) so Phase 5 GitHub Pages publishing works in one command.
-- [ ] **Configure Antigravity Hub once**: Open the target repo in Antigravity Hub, select your primary flagship model at **Medium** effort, and enable **Turbo** mode. (`model: inherit` keeps all 6 subagents - `cuj-researcher`, `agent-architect`, `rubric-judge`, `ui-auditor`, `e2e-verifier`, `deck-auditor` - aligned automatically, while `run_workflow` fans out the 5-way `rubric-judge` panel on `flash` for speed.)
-- [ ] **Open Vibe Games**: Click the native `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` pill (or toggle it in the Antigravity Hub side panel) for the unified 5-stage monitor (`Ideate -> Plan -> Build -> Audit & Polish -> Demo Ready`), local server discovery, token tally, and manual stopwatch.
-- [ ] **Launch the Unified Workflow**:
-  - **Primary Autopilot**: Run `/vibe-sprint <winning group & personas>` (time-agnostic Next.js App Router + `@google/genai` + `zod` + `framer-motion` workflow: Contract Lock + 5-way `rubric-judge` Plan Review -> Track A Mock-First UI live on `:3000` || Track B Live Gemini Agent hot-enable -> 6-way `ui-auditor || 5x rubric-judge` Audit & Polish -> Demo Hardening + `docs/DEMO_SCRIPT.md`).
-  - **Standalone Discovery / Manual Flow**: Run `/vibe-brief <use case>` for standalone research and contract specs (or follow `STAGE_PLAYBOOK.md` on stock Antigravity).
-  - **Optional Standalone Follow-Ups (Outside `/vibe-sprint`)**: Run `/vibe-e2e`, `/vibe-deploy-cloud-run`, or `/vibe-deck-html` explicitly if needed afterward.
+- [ ] **Create empty target app repo + remote**: Run `git init -b main` and `git remote add origin <repo-url>` (or `gh repo create <name> --public --source=. --remote=origin`) so pushing and standalone follow-ups work in one command.
+- [ ] **Configure Antigravity Hub once**: Open the target repo in Antigravity Hub, select your primary flagship model, and enable **Turbo** mode.
+- [ ] **Open Vibe Games**: Click the native `[Vibe Games](sidecar://vibe-games-v2/christmas-stage/)` pill (or toggle it in the Antigravity Hub side panel) for the live stage monitor, local server discovery (`:3000`, `:8000`, `:8080`), token tally, and manual stopwatch.
+- [ ] **Launch the Fast-Demo Workflow**:
+  - **Primary Autopilot (`polyglot_adk_mcp`)**: Run `/vibe-sprint <use case & personas>` (Lean Contract Lock `docs/SPEC.md` + `docs/STATE_CONTRACT.json` -> **HITL Plan Review Gate** -> 4 parallel isolated slices `backend/:8000 || alberta-direct/:8080 || frontend/:3000 (Demo + Live) || alberta-gov-plugin/ ui://` with progressive live boot + 3s DOM check -> **Interactive Testing Checkpoint** -> on-demand `docs/FEEDBACK.md` polish).
+  - **Standalone Follow-Ups (Outside `/vibe-sprint`)**: Run `/vibe-e2e`, `/vibe-deploy-cloud-run`, `/vibe-deck-html`, `/vibe-voice-live`, or `/vibe-brief` explicitly whenever needed afterward.

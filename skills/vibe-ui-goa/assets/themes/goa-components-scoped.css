@@ -1,0 +1,333 @@
+/* ==========================================================================
+   Government of Alberta Design System - Scoped Component Primitives
+   Adapted from official Government of Alberta Design System V 1.0.1
+   (goa-core.css, goa-components.css) and Application Wrapper (20220608):
+     - Wrapped in @layer components so Tailwind CSS v4 utilities always win
+     - Zero external Adobe Typekit CDN calls (self-hosted / system stack)
+     - Zero unscoped bare body/h1/p/ul/li overrides
+     - Tokenized with --goa-* variables for Light & Dark WCAG 2.2 parity
+     - Preserves RTL ([dir="rtl"]) and print stylesheet support
+   ========================================================================== */
+
+@layer components {
+  /* --- Accessible Skip Links (ab-skiplinks) --- */
+  .ab-skiplinks {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    top: 0;
+    left: 0;
+    margin: 0;
+    padding: 0;
+    z-index: 10000;
+  }
+
+  .ab-skiplinks a {
+    box-sizing: border-box;
+    position: absolute;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    top: -64px;
+    left: 10px;
+    min-width: 156px;
+    height: 40px;
+    padding: 0 14px;
+    background: var(--vibe-surface-muted, #f1f1f1);
+    color: var(--goa-color-interactive-default, #0070c4);
+    border: 2px solid var(--goa-color-interactive-default, #0070c4);
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: top 150ms linear;
+  }
+
+  .ab-skiplinks a:focus {
+    top: 10px;
+    outline: 3px solid var(--goa-color-interactive-focus, #feba35);
+    outline-offset: 0;
+  }
+
+  /* --- Official GoA Header Band (optional secondary hero band) --- */
+  .goa-band--header {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 24px 24px 28px;
+    border-bottom: 8px solid var(--goa-color-brand-accent-bar, #c8eefa);
+    background: var(--goa-color-brand-default, #0081a2);
+    color: #ffffff;
+  }
+
+  .goa-band--grey {
+    background: var(--vibe-surface-muted, #f1f1f1);
+  }
+
+  /* --- Official GoA Buttons (goa-button + secondary/tertiary) --- */
+  .goa-button,
+  a.goa-link-button {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    min-width: 70px;
+    padding: 10px 16px;
+    border: 2px solid var(--goa-color-interactive-default, #0070c4);
+    border-radius: 4px;
+    background: var(--goa-color-interactive-default, #0070c4);
+    color: var(--vibe-accent-on-primary, #ffffff);
+    font-family: var(--vibe-font-body);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  }
+
+  .goa-button:hover:not(:disabled),
+  a.goa-link-button:hover {
+    border-color: var(--goa-color-interactive-hover, #004f84);
+    background: var(--goa-color-interactive-hover, #004f84);
+  }
+
+  .goa-button:focus-visible,
+  a.goa-link-button:focus-visible {
+    border-color: var(--goa-color-interactive-hover, #004f84);
+    outline: 3px solid var(--goa-color-interactive-focus, #feba35);
+    outline-offset: 0;
+  }
+
+  .goa-button.goa--secondary {
+    border: 2px solid var(--goa-color-interactive-default, #0070c4);
+    background: var(--vibe-surface-elevated, #ffffff);
+    color: var(--goa-color-interactive-default, #0070c4);
+  }
+
+  .goa-button.goa--secondary:hover:not(:disabled) {
+    border-color: var(--goa-color-interactive-hover, #004f84);
+    background: var(--vibe-surface-muted, #f1f1f1);
+    color: var(--goa-color-interactive-hover, #004f84);
+  }
+
+  .goa-button.goa--tertiary {
+    border-color: var(--vibe-border-hairline, #e9e9e9);
+    background: var(--vibe-surface-elevated, #ffffff);
+    color: var(--goa-color-interactive-default, #0070c4);
+  }
+
+  .goa-button.goa--tertiary:hover:not(:disabled) {
+    background: var(--vibe-surface-muted, #f1f1f1);
+    color: var(--goa-color-interactive-hover, #004f84);
+  }
+
+  .goa-button:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  /* --- Iconic Official GoA Callout (48px solid left icon stripe) --- */
+  .goa-callout {
+    box-sizing: border-box;
+    position: relative;
+    width: 100%;
+    padding: 16px 20px;
+    border-width: 0;
+    border-left-width: 44px;
+    border-style: solid;
+    border-color: var(--goa-color-info-default, #0070c4);
+    border-radius: 6px;
+    background: var(--vibe-surface-muted, #f1f1f1);
+    color: var(--vibe-ink-primary, #353535);
+  }
+
+  .goa-callout::before {
+    position: absolute;
+    top: 18px;
+    left: -34px;
+    width: 24px;
+    height: 24px;
+    background-color: transparent;
+    background-repeat: no-repeat;
+    background-position: center center;
+    content: "";
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M12,1A11,11,0,1,0,23,12,11,11,0,0,0,12,1Zm0,20a9,9,0,1,1,9-9A9,9,0,0,1,12,21Z'/%3E%3Cpath fill='%23fff' d='M15.16,15.5h-2V9a1,1,0,0,0-1-1H9.82a1,1,0,0,0,0,2h1.36V15.5h-2a1,1,0,1,0,0,2h6a1,1,0,0,0,0-2Z'/%3E%3Cpath fill='%23fff' d='M12,7.33A1.29,1.29,0,1,0,10.73,6,1.29,1.29,0,0,0,12,7.33Z'/%3E%3C/svg%3E");
+  }
+
+  .goa-callout.goa--event {
+    border-color: var(--goa-color-success-default, #006f4c);
+  }
+
+  .goa-callout.goa--event::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M12,2A10,10,0,1,0,22,12,10,10,0,0,0,12,2Zm-1.2,14.5-4.3-4.3,1.4-1.4,2.9,2.9,6.3-6.3,1.4,1.4Z'/%3E%3C/svg%3E");
+  }
+
+  .goa-callout.goa--important {
+    border-color: var(--goa-color-interactive-focus, #feba35);
+  }
+
+  .goa-callout.goa--important::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M12,1A11,11,0,1,0,23,12,11,11,0,0,0,12,1Zm0,20a9,9,0,1,1,9-9A9,9,0,0,1,12,21Z'/%3E%3Cpath fill='%23000' d='M12,14.46a1,1,0,0,0,1-1V6.57a1,1,0,0,0-2,0v6.89A1,1,0,0,0,12,14.46Z'/%3E%3Cpath fill='%23000' d='M12,15.68A1.29,1.29,0,1,0,13.29,17,1.29,1.29,0,0,0,12,15.68Z'/%3E%3C/svg%3E");
+  }
+
+  .goa-callout.goa--emergency {
+    border-color: var(--goa-color-emergency-default, #ec040b);
+  }
+
+  .goa-callout.goa--emergency::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M11,9.41v4.52a1,1,0,0,0,2,0V9.41a1,1,0,0,0-2,0Z'/%3E%3Cpath fill='%23fff' d='M12,16.15a1.29,1.29,0,1,0,1.29,1.29A1.29,1.29,0,0,0,12,16.15Z'/%3E%3Cpath fill='%23fff' d='M22.87,20.14l-10-17.32a1,1,0,0,0-1.74,0l-10,17.32a1,1,0,0,0,0,1,1,1,0,0,0,.87.5H22a1,1,0,0,0,.87-.5A1,1,0,0,0,22.87,20.14Zm-19.14-.5L12,5.32l8.27,14.32Z'/%3E%3C/svg%3E");
+  }
+
+  html[dir="rtl"] .goa-callout {
+    border-left-width: 0;
+    border-right-width: 44px;
+  }
+
+  html[dir="rtl"] .goa-callout::before {
+    left: auto;
+    right: -34px;
+  }
+
+  /* --- Official GoA Notification Banners (goa-notifications) --- */
+  .goa-notifications {
+    width: 100%;
+  }
+
+  .goa-notifications .goa-info {
+    background-color: #005daa;
+    color: #ffffff;
+  }
+
+  .goa-notifications .goa-event {
+    background-color: #007738;
+    color: #ffffff;
+  }
+
+  .goa-notifications .goa-important {
+    background-color: #feba35;
+    color: #1a1a1a;
+  }
+
+  .goa-notifications .goa-emergency {
+    background-color: #ec040b;
+    color: #ffffff;
+  }
+
+  /* --- Official GoA Data Table (goa-table) --- */
+  .goa-table {
+    box-sizing: border-box;
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--vibe-border-hairline, #e9e9e9);
+    border-radius: 8px;
+    background: var(--vibe-surface-elevated, #ffffff);
+  }
+
+  .goa-table table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .goa-table thead th {
+    padding: 10px 12px;
+    background: var(--vibe-surface-subtle, #f8f8f8);
+    color: var(--vibe-ink-secondary, #595959);
+    border-bottom: 1px solid var(--vibe-border-hairline, #e9e9e9);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .goa-table tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--vibe-border-hairline, #e9e9e9);
+    color: var(--vibe-ink-primary, #353535);
+    font-size: 14px;
+    vertical-align: middle;
+  }
+
+  .goa-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .goa-table tbody tr:nth-of-type(even) {
+    background: var(--vibe-surface-subtle, #f8f8f8);
+  }
+
+  html[dir="rtl"] .goa-table table,
+  html[dir="rtl"] .goa-table thead th {
+    text-align: right;
+  }
+
+  /* --- Official GoA Disclaimer & Footer (goa-disclaimer, ab-footer) --- */
+  .goa-disclaimer {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 14px 20px;
+    background: var(--vibe-surface-muted, #f1f1f1);
+    border-top: 1px solid var(--vibe-border-hairline, #e9e9e9);
+    color: var(--vibe-ink-secondary, #595959);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .ab-footer {
+    box-sizing: border-box;
+    width: 100%;
+    background: var(--vibe-surface-muted, #f1f1f1);
+    border-top: 1px solid var(--vibe-border-hairline, #dcdcdc);
+    border-bottom: 12px solid var(--goa-color-brand-default, #0081a2);
+    color: var(--vibe-ink-primary, #353535);
+  }
+
+  .ab-footer a {
+    color: var(--vibe-ink-primary, #353535);
+    text-decoration: none;
+  }
+
+  .ab-footer a:hover {
+    color: var(--goa-color-interactive-default, #0070c4);
+    text-decoration: underline;
+  }
+
+  .goa-wordmark-script {
+    fill: var(--goa-wordmark-ink, #5f6a72);
+  }
+
+  .goa-wordmark-square {
+    fill: var(--goa-wordmark-accent, #00aad2);
+  }
+}
+
+/* --- Print Styles (Adapted from goa-application-layout.print.css) --- */
+@media print {
+  .ab-skiplinks,
+  .goa-no-print,
+  header nav,
+  [data-testid="app-mode-toggle"],
+  [data-testid="theme-toggle"],
+  [data-testid="demo-reset-btn"] {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    line-height: 1.4 !important;
+  }
+
+  .goa-disclaimer,
+  .goa-callout {
+    border: 1px solid #000000 !important;
+    background: #ffffff !important;
+  }
+
+  .ab-footer {
+    border-bottom: 4px solid #000000 !important;
+    background: #ffffff !important;
+  }
+}

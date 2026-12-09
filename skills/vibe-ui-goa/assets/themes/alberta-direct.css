@@ -1,0 +1,553 @@
+/* ==========================================================================
+   Alberta Direct Theme Pack (Flagship Official GoA + Citizen Workspace)
+   Combines official Government of Alberta Design System V 1.0.1 / Application
+   Wrapper tokens and components with the modern Alberta Direct 4-view
+   citizen workspace palette:
+     - Official GoA Brand: #0081a2 teal, #00aad2 wordmark square, #5f6a72 script
+     - Workspace Palette: #005072 Alberta Navy, #006dcc Sky Blue,
+       #006f4c Emerald (+ #d8f7e6 tint), #f9ce2d Warm Amber (+ #fff6e5 tint),
+       #004a8f Indigo AI (+ #ebf8ff tint), #e0f1ff Sky tint, #feba35 Focus Gold
+     - Full WCAG 2.2 Light & Dark parity, zero CDN requests, >= 12px floor.
+   Import AFTER `@import "tailwindcss";` in your main CSS file.
+   ========================================================================== */
+
+@import "./goa-components-scoped.css";
+
+:root {
+  color-scheme: light;
+
+  /* --- Official GoA Brand & Functional Tokens (--goa-*) --- */
+  --goa-color-brand-default: #0081a2;
+  --goa-color-brand-dark: #005072;
+  --goa-color-brand-subtle: #e0f1ff;
+  --goa-color-brand-accent-bar: #c8eefa;
+  --goa-wordmark-ink: #5f6a72;
+  --goa-wordmark-accent: #00aad2;
+
+  --goa-color-interactive-default: #006dcc;
+  --goa-color-interactive-hover: #045092;
+  --goa-color-interactive-active: #003b63;
+  --goa-color-interactive-focus: #feba35;
+  --goa-color-interactive-subtle: #e0f1ff;
+
+  --goa-color-greyscale-white: #ffffff;
+  --goa-color-greyscale-50: #f8f8f8;
+  --goa-color-greyscale-100: #f2f0f0;
+  --goa-color-greyscale-150: #e9e9e9;
+  --goa-color-greyscale-200: #cdcdcd;
+  --goa-color-greyscale-300: #b1b1b1;
+  --goa-color-greyscale-400: #9f9f9f;
+  --goa-color-greyscale-500: #808080;
+  --goa-color-greyscale-600: #6f6f6f;
+  --goa-color-greyscale-700: #4d4d4d;
+  --goa-color-greyscale-800: #353535;
+  --goa-color-greyscale-black: #000000;
+
+  --goa-color-info-default: #004a8f;
+  --goa-color-info-background: #ebf8ff;
+  --goa-color-info-text: #00527c;
+  --goa-color-success-default: #006f4c;
+  --goa-color-success-background: #d8f7e6;
+  --goa-color-success-text: #00563a;
+  --goa-color-warning-default: #8d6500;
+  --goa-color-warning-accent: #f9ce2d;
+  --goa-color-warning-background: #fff6e5;
+  --goa-color-warning-text: #4d3700;
+  --goa-color-emergency-default: #da291c;
+  --goa-color-emergency-background: #fdded9;
+  --goa-color-emergency-text: #a91a10;
+
+  /* --- Alberta Direct Semantic Workspace Tokens --- */
+  --ad-alberta-navy: #005072;
+  --ad-on-alberta-navy: #ffffff;
+  --ad-sky-blue: #006dcc;
+  --ad-sky-blue-hover: #045092;
+  --ad-on-sky-blue: #ffffff;
+  --ad-emerald-green: #006f4c;
+  --ad-on-emerald-green: #ffffff;
+  --ad-warm-amber: #f9ce2d;
+  --ad-on-warm-amber: #4d3700;
+  --ad-indigo-ai: #004a8f;
+  --ad-on-indigo-ai: #ffffff;
+  --ad-indigo-ai-tint: #ebf8ff;
+  --ad-on-indigo-ai-tint: #00527c;
+  --ad-emerald-tint: #d8f7e6;
+  --ad-on-emerald-tint: #00563a;
+  --ad-amber-tint: #fff6e5;
+  --ad-on-amber-tint: #4d3700;
+  --ad-sky-tint: #e0f1ff;
+  --ad-on-sky-tint: #045092;
+  --ad-primary-container: #c8eefa;
+  --ad-on-primary-container: #005072;
+  --ad-border-subtle: #e9e9e9;
+  --ad-surface-background: #f8f8f8;
+  --ad-surface: #ffffff;
+  --ad-surface-dim: #f2f0f0;
+  --ad-surface-container-low: #f8f8f8;
+  --ad-surface-container: #f2f0f0;
+  --ad-surface-container-high: #e9e9e9;
+  --ad-on-surface: #353535;
+  --ad-on-surface-variant: #6f6f6f;
+  --ad-outline: #808080;
+
+  /* --- Shared Vibe Civic Surface, Ink & Border Roles --- */
+  --vibe-surface-canvas: var(--ad-surface-background);
+  --vibe-surface-subtle: var(--ad-surface-container-low);
+  --vibe-surface-muted: var(--ad-surface-dim);
+  --vibe-surface-elevated: var(--ad-surface);
+  --vibe-surface-header: var(--ad-surface);
+  --vibe-ink-primary: var(--ad-on-surface);
+  --vibe-ink-secondary: var(--ad-on-surface-variant);
+  --vibe-ink-muted: var(--ad-outline);
+  --vibe-border-hairline: var(--ad-border-subtle);
+  --vibe-border-strong: #949494;
+  --vibe-accent-primary: var(--ad-sky-blue);
+  --vibe-accent-primary-hover: var(--ad-alberta-navy);
+  --vibe-accent-on-primary: #ffffff;
+  --vibe-accent-secondary: var(--goa-color-brand-default);
+  --vibe-accent-soft: var(--ad-sky-tint);
+  --vibe-accent-soft-ink: var(--ad-on-sky-tint);
+  --vibe-focus-ring: var(--goa-color-interactive-focus);
+
+  /* --- Data Visualization Palette (WCAG Distinguishable) --- */
+  --vibe-viz-1: #006dcc;
+  --vibe-viz-2: #005072;
+  --vibe-viz-3: #006f4c;
+  --vibe-viz-4: #8d6500;
+  --vibe-viz-5: #0081a2;
+
+  /* --- Zero-CDN Typography Stack --- */
+  --vibe-font-display: "Inter Variable", "Inter", "Public Sans Variable", "Public Sans", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --vibe-font-body: "Inter Variable", "Inter", "IBM Plex Sans Variable", "IBM Plex Sans", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --vibe-font-mono: "Roboto Mono Variable", "Roboto Mono", "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* --- Shape, Elevation & Motion --- */
+  --vibe-radius-xs: 4px;
+  --vibe-radius-sm: 8px;
+  --vibe-radius-md: 12px;
+  --vibe-radius-lg: 16px;
+  --vibe-radius-full: 9999px;
+  --vibe-shadow-sm: 0 1px 2px rgba(0, 50, 80, 0.06);
+  --vibe-shadow-md: 0 4px 12px rgba(0, 50, 80, 0.08);
+  --vibe-shadow-drawer: -8px 0 28px rgba(0, 30, 50, 0.16);
+  --vibe-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Backward-Compatible M3 Token Aliases (--md-sys-*) --- */
+  --md-sys-color-primary: var(--ad-alberta-navy);
+  --md-sys-color-on-primary: var(--ad-on-alberta-navy);
+  --md-sys-color-primary-container: var(--ad-primary-container);
+  --md-sys-color-on-primary-container: var(--ad-on-primary-container);
+  --md-sys-color-secondary: var(--ad-sky-blue);
+  --md-sys-color-on-secondary: var(--ad-on-sky-blue);
+  --md-sys-color-secondary-container: var(--ad-sky-tint);
+  --md-sys-color-on-secondary-container: var(--ad-on-sky-tint);
+  --md-sys-color-tertiary: var(--ad-indigo-ai);
+  --md-sys-color-on-tertiary: var(--ad-on-indigo-ai);
+  --md-sys-color-tertiary-container: var(--ad-indigo-ai-tint);
+  --md-sys-color-on-tertiary-container: var(--ad-on-indigo-ai-tint);
+  --md-sys-color-error: var(--goa-color-emergency-default);
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: var(--goa-color-emergency-background);
+  --md-sys-color-on-error-container: var(--goa-color-emergency-text);
+  --md-sys-color-surface: var(--ad-surface);
+  --md-sys-color-surface-container-lowest: var(--ad-surface);
+  --md-sys-color-surface-container-low: var(--ad-surface-container-low);
+  --md-sys-color-surface-container: var(--ad-surface-container);
+  --md-sys-color-surface-container-high: var(--ad-surface-container-high);
+  --md-sys-color-surface-container-highest: #cdcdcd;
+  --md-sys-color-on-surface: var(--ad-on-surface);
+  --md-sys-color-on-surface-variant: var(--ad-on-surface-variant);
+  --md-sys-color-outline: var(--ad-outline);
+  --md-sys-color-outline-variant: var(--ad-border-subtle);
+  --md-sys-color-success: var(--ad-emerald-green);
+  --md-sys-color-success-container: var(--ad-emerald-tint);
+  --md-sys-color-on-success-container: var(--ad-on-emerald-tint);
+  --md-sys-color-warning: var(--goa-color-warning-default);
+  --md-sys-color-warning-container: var(--ad-amber-tint);
+  --md-sys-color-on-warning-container: var(--ad-on-amber-tint);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --goa-color-brand-default: #33b5d6;
+  --goa-color-brand-dark: #7cc0f7;
+  --goa-color-brand-subtle: #112a40;
+  --goa-color-brand-accent-bar: #1e4b66;
+  --goa-wordmark-ink: #edf2f7;
+  --goa-wordmark-accent: #33b5d6;
+
+  --goa-color-interactive-default: #52a8f2;
+  --goa-color-interactive-hover: #7cc0f7;
+  --goa-color-interactive-active: #a3d3fa;
+  --goa-color-interactive-focus: #feba35;
+  --goa-color-interactive-subtle: #112a40;
+
+  --goa-color-info-default: #52a8f2;
+  --goa-color-info-background: #112a40;
+  --goa-color-info-text: #cde6fc;
+  --goa-color-success-default: #34c285;
+  --goa-color-success-background: #0d2e21;
+  --goa-color-success-text: #c4f4de;
+  --goa-color-warning-default: #f5c342;
+  --goa-color-warning-accent: #f9ce2d;
+  --goa-color-warning-background: #332408;
+  --goa-color-warning-text: #fde8b4;
+  --goa-color-emergency-default: #f26b6b;
+  --goa-color-emergency-background: #381214;
+  --goa-color-emergency-text: #fcd2d2;
+
+  /* --- Dark-Mode Semantic Overrides for Alberta Direct Utilities --- */
+  --ad-alberta-navy: #8ad4f5;
+  --ad-on-alberta-navy: #071929;
+  --ad-sky-blue: #52a8f2;
+  --ad-sky-blue-hover: #7cc0f7;
+  --ad-on-sky-blue: #071929;
+  --ad-emerald-green: #2eb87c;
+  --ad-on-emerald-green: #042115;
+  --ad-warm-amber: #f9ce2d;
+  --ad-on-warm-amber: #1f1600;
+  --ad-indigo-ai: #7cc0f7;
+  --ad-on-indigo-ai: #071929;
+  --ad-indigo-ai-tint: #10253a;
+  --ad-on-indigo-ai-tint: #cbe7ff;
+  --ad-emerald-tint: #0d2e21;
+  --ad-on-emerald-tint: #c4f4de;
+  --ad-amber-tint: #332408;
+  --ad-on-amber-tint: #fde8b4;
+  --ad-sky-tint: #112a40;
+  --ad-on-sky-tint: #cde6fc;
+  --ad-primary-container: #15394f;
+  --ad-on-primary-container: #cdeefb;
+  --ad-border-subtle: #283545;
+  --ad-surface-background: #0f1419;
+  --ad-surface: #161e27;
+  --ad-surface-dim: #1d2733;
+  --ad-surface-container-low: #131a22;
+  --ad-surface-container: #1b242f;
+  --ad-surface-container-high: #24303e;
+  --ad-on-surface: #edf2f7;
+  --ad-on-surface-variant: #b6c2cf;
+  --ad-outline: #8d9eb0;
+
+  --vibe-border-strong: #41546b;
+  --vibe-accent-on-primary: #071929;
+  --vibe-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --vibe-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --vibe-shadow-drawer: -10px 0 32px rgba(0, 0, 0, 0.6);
+}
+
+/* --- Tailwind CSS v4 @theme inline bindings (runtime Light/Dark safe) --- */
+@theme inline {
+  --color-alberta-navy: var(--ad-alberta-navy);
+  --color-on-alberta-navy: var(--ad-on-alberta-navy);
+  --color-sky-blue: var(--ad-sky-blue);
+  --color-sky-blue-hover: var(--ad-sky-blue-hover);
+  --color-on-sky-blue: var(--ad-on-sky-blue);
+  --color-emerald-green: var(--ad-emerald-green);
+  --color-on-emerald-green: var(--ad-on-emerald-green);
+  --color-warm-amber: var(--ad-warm-amber);
+  --color-on-warm-amber: var(--ad-on-warm-amber);
+  --color-indigo-ai: var(--ad-indigo-ai);
+  --color-on-indigo-ai: var(--ad-on-indigo-ai);
+  --color-indigo-ai-tint: var(--ad-indigo-ai-tint);
+  --color-on-indigo-ai-tint: var(--ad-on-indigo-ai-tint);
+  --color-emerald-tint: var(--ad-emerald-tint);
+  --color-on-emerald-tint: var(--ad-on-emerald-tint);
+  --color-amber-tint: var(--ad-amber-tint);
+  --color-on-amber-tint: var(--ad-on-amber-tint);
+  --color-sky-tint: var(--ad-sky-tint);
+  --color-on-sky-tint: var(--ad-on-sky-tint);
+  --color-border-subtle: var(--ad-border-subtle);
+
+  --color-light-primary: var(--ad-alberta-navy);
+  --color-light-on-primary: var(--ad-on-alberta-navy);
+  --color-light-primary-container: var(--ad-primary-container);
+  --color-light-on-primary-container: var(--ad-on-primary-container);
+  --color-light-secondary: var(--ad-sky-blue);
+  --color-light-on-secondary: var(--ad-on-sky-blue);
+  --color-light-secondary-container: var(--ad-sky-tint);
+  --color-light-on-secondary-container: var(--ad-on-sky-tint);
+  --color-light-tertiary: var(--ad-indigo-ai);
+  --color-light-on-tertiary: var(--ad-on-indigo-ai);
+  --color-light-tertiary-container: var(--ad-indigo-ai-tint);
+  --color-light-on-tertiary-container: var(--ad-on-indigo-ai-tint);
+  --color-light-success: var(--ad-emerald-green);
+  --color-light-on-success: var(--ad-on-emerald-green);
+  --color-light-success-container: var(--ad-emerald-tint);
+  --color-light-on-success-container: var(--ad-on-emerald-tint);
+  --color-light-warning: var(--goa-color-warning-default);
+  --color-light-on-warning: #ffffff;
+  --color-light-warning-container: var(--ad-amber-tint);
+  --color-light-on-warning-container: var(--ad-on-amber-tint);
+  --color-light-error: var(--goa-color-emergency-default);
+  --color-light-on-error: #ffffff;
+  --color-light-error-container: var(--goa-color-emergency-background);
+  --color-light-on-error-container: var(--goa-color-emergency-text);
+  --color-light-background: var(--ad-surface-background);
+  --color-light-surface: var(--ad-surface);
+  --color-light-surface-dim: var(--ad-surface-dim);
+  --color-light-surface-container-low: var(--ad-surface-container-low);
+  --color-light-surface-container: var(--ad-surface-container);
+  --color-light-surface-container-high: var(--ad-surface-container-high);
+  --color-light-on-surface: var(--ad-on-surface);
+  --color-light-on-surface-variant: var(--ad-on-surface-variant);
+  --color-light-outline: var(--ad-outline);
+  --color-light-outline-variant: var(--ad-border-subtle);
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-topbar-h: 64px;
+
+  --font-display: var(--vibe-font-display);
+  --font-headline: var(--vibe-font-display);
+  --font-body: var(--vibe-font-body);
+  --font-label: var(--vibe-font-body);
+  --font-mono: var(--vibe-font-mono);
+
+  /* Projector-legible type scale (strict >= 12px minimum floor) */
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 42px;
+  --text-headline-lg: 22px;
+  --text-headline-lg--line-height: 28px;
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 22px;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-md: 13px;
+  --text-label-md--line-height: 18px;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+}
+
+/* --- Accessible Base Defaults (@layer base keeps Tailwind utilities authoritative) --- */
+@layer base {
+  html {
+    margin: 0;
+    padding: 0;
+    background-color: var(--vibe-surface-canvas);
+    font-size: 16px;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--vibe-surface-canvas);
+    color: var(--vibe-ink-primary);
+    font-family: var(--vibe-font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--vibe-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .tabular-nums,
+  table td,
+  table th,
+  [data-numeric="true"] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* --- Alberta Direct Micro-Animations & Shared Civic Primitives --- */
+@keyframes pulse-dot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes wave-bar {
+  0%, 100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  .animate-consent-dot {
+    animation: pulse-dot 1.8s ease-in-out infinite;
+  }
+
+  .wave-bar-1 { animation: wave-bar 0.9s ease-in-out infinite 0s; transform-origin: center; }
+  .wave-bar-2 { animation: wave-bar 0.9s ease-in-out infinite 0.15s; transform-origin: center; }
+  .wave-bar-3 { animation: wave-bar 0.9s ease-in-out infinite 0.3s; transform-origin: center; }
+  .wave-bar-4 { animation: wave-bar 0.9s ease-in-out infinite 0.45s; transform-origin: center; }
+  .wave-bar-5 { animation: wave-bar 0.9s ease-in-out infinite 0.6s; transform-origin: center; }
+
+  /* 4-State Workflow Card Primitives */
+  .vibe-step-auto {
+    background-color: var(--ad-emerald-tint);
+    border: 1px solid var(--ad-border-subtle);
+    border-radius: var(--vibe-radius-md);
+  }
+
+  .vibe-step-consent {
+    background-color: var(--ad-amber-tint);
+    border: 1px solid var(--ad-warm-amber);
+    border-radius: var(--vibe-radius-md);
+  }
+
+  .vibe-step-boundary {
+    background-color: var(--ad-sky-tint);
+    border: 2px dashed var(--ad-sky-blue);
+    border-radius: var(--vibe-radius-md);
+  }
+
+  .vibe-card-consent {
+    background-color: var(--ad-surface);
+    border: 1px solid var(--ad-border-subtle);
+    border-left: 4px solid var(--ad-warm-amber);
+    border-radius: var(--vibe-radius-md);
+  }
+
+  /* Backward-compatible civic-* helpers */
+  .goa-service-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 24px;
+    background-color: var(--ad-surface-dim);
+    border-bottom: 1px solid var(--ad-border-subtle);
+    font-size: 12px;
+    color: var(--ad-on-surface-variant);
+  }
+
+  .goa-alpha-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 3px;
+    background-color: var(--goa-color-brand-default);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .civic-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 58px;
+    padding: 0 24px;
+    background-color: var(--vibe-surface-header);
+    border-bottom: 1px solid var(--ad-border-subtle);
+  }
+
+  .civic-panel {
+    background-color: var(--vibe-surface-elevated);
+    border: 1px solid var(--ad-border-subtle);
+    border-radius: var(--vibe-radius-md);
+  }
+
+  .civic-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--vibe-radius-xs);
+    border: 1px solid transparent;
+    font-family: var(--vibe-font-body);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+  }
+
+  .civic-btn--primary {
+    background-color: var(--ad-sky-blue);
+    color: var(--ad-on-sky-blue);
+  }
+
+  .civic-btn--primary:hover:not(:disabled) {
+    background-color: var(--ad-alberta-navy);
+    color: var(--ad-on-alberta-navy);
+  }
+
+  .civic-btn--approve {
+    background-color: var(--ad-emerald-green);
+    color: var(--ad-on-emerald-green);
+  }
+
+  .civic-btn--approve:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+
+  .civic-btn--ghost {
+    background-color: var(--ad-surface);
+    color: var(--ad-alberta-navy);
+    border-color: var(--ad-border-subtle);
+  }
+
+  .civic-btn--ghost:hover:not(:disabled) {
+    background-color: var(--ad-surface-dim);
+  }
+
+  .civic-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 10px;
+    border-radius: var(--vibe-radius-full);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    background-color: var(--ad-sky-tint);
+    color: var(--ad-on-sky-tint);
+  }
+
+  .civic-pill--success {
+    background-color: var(--ad-emerald-tint);
+    color: var(--ad-on-emerald-tint);
+  }
+
+  .civic-pill--warning {
+    background-color: var(--ad-amber-tint);
+    color: var(--ad-on-amber-tint);
+  }
+
+  .civic-pill--error {
+    background-color: var(--goa-color-emergency-background);
+    color: var(--goa-color-emergency-text);
+  }
+}

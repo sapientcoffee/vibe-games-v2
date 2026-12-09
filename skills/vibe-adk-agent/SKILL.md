@@ -1,15 +1,16 @@
 ---
 name: vibe-adk-agent
 description: >-
-  Builds, evaluates, and runs Google ADK agents inside Vibe Games web apps by
-  bootstrapping google-agents-cli, routing each lifecycle stage to the 7
-  official google-agents-cli-* skills, and enforcing non-negotiable FastAPI,
-  CORS, env-config, fixture-mode, and eval hygiene rules.
+  Builds, evaluates, and runs Google ADK 2.x agents inside Vibe Games web apps
+  by bootstrapping google-agents-cli, routing each lifecycle stage to the 7
+  official google-agents-cli-* skills, and enforcing ADK 2.x Workflow,
+  OpenAPIToolset, AgentTool search isolation, HITL confirmation callbacks,
+  FastAPI CORS (:3000/:8080), env-config, fixture-mode, and eval hygiene rules.
 ---
 
-# Vibe ADK Agent
+# Vibe ADK Agent (ADK 2.x + Dynamic `OpenAPIToolset`)
 
-Use this skill whenever you add or modify an AI agent backend built with Google Agent Development Kit (ADK) and `google-agents-cli`.
+Use this skill whenever you add or modify an AI agent backend built with Google Agent Development Kit (ADK 2.x) and `google-agents-cli` (Slice 2: `alberta-direct/` on port `8080` in the default `polyglot_adk_mcp` track, or `backend/` in standalone ADK builds).
 
 ## Step 1: Ensure `google-agents-cli` and Official ADK Skills
 
@@ -43,10 +44,10 @@ Never guess ADK APIs or boilerplate from memory when the installed skill pack pr
 
 | ADK Stage | Official Skill (`~/.agents/skills/<skill>/SKILL.md`) | When to Use |
 | :--- | :--- | :--- |
-| Planning & orchestration | `google-agents-cli-workflow` | Designing multi-step ADK flows, sub-agents, and end-to-end delivery plans |
-| Project scaffolding | `google-agents-cli-scaffold` | Initializing a new ADK agent directory, `pyproject.toml`, and starter package |
-| Agent & tool code | `google-agents-cli-adk-code` | Writing `Agent` / `LlmAgent` definitions, typed tools, structured outputs, callbacks, and session state |
-| Evaluation & rubrics | `google-agents-cli-eval` | Authoring eval datasets, deterministic structured rubrics, and running `agents-cli eval run` |
+| Planning & orchestration | `google-agents-cli-workflow` | Designing ADK 2.x `Workflow` graphs, planner/executor nodes, and delivery plans |
+| Project scaffolding | `google-agents-cli-scaffold` | Initializing a new ADK agent directory (`alberta-direct/`), `pyproject.toml`, and starter package |
+| Agent & tool code | `google-agents-cli-adk-code` | Writing `Workflow`, `LlmAgent`, `OpenAPIToolset`, `AgentTool`, `BuiltInPlanner`, callbacks, and session state |
+| Evaluation & rubrics | `google-agents-cli-eval` | Authoring eval datasets, deterministic structured rubrics, and running `CI=1 agents-cli eval run` |
 | Production deployment | `google-agents-cli-deploy` | Packaging and deploying an ADK agent to Cloud Run or Agent Engine |
 | Publishing & sharing | `google-agents-cli-publish` | Publishing or sharing a deployed agent via Agent Engine / registry workflows |
 | Tracing & telemetry | `google-agents-cli-observability` | Inspecting tool-call traces, latency spans, and structured telemetry |
@@ -57,38 +58,76 @@ Quick verification that all 7 skills are readable:
 ls -1 ~/.agents/skills/google-agents-cli-*/SKILL.md
 ```
 
-## Step 2B: Tuned Production Scaffolding with `agents-cli create` (Fast & Sandbox-Safe)
+## Step 2B: Fast Sandbox-Safe Scaffolding into `alberta-direct/`
 
-When `architecture_track == "adk_agent"` and `agents-cli` is installed, scaffold `backend/` directly with `agents-cli create` instead of hand-writing ADK/Cloud Run boilerplate. Always pass `CI=1` (skips the 15-second `npx` skills-drift check inside sandboxes/offline environments) and `HOME=/tmp/vibe-acli-home` (gives Cookiecutter a writable replay directory inside the sandbox):
+In the default `polyglot_adk_mcp` track, **Slice 1 owns `backend/` (`:8000`)** and **Slice 2 owns `alberta-direct/` (`:8080`)**. Scaffold `alberta-direct/` directly with `agents-cli create` passing `CI=1` (skips the 15-second `npx` skills-drift check inside sandboxes/offline environments) and `HOME=/tmp/vibe-acli-home` (gives Cookiecutter a writable replay directory inside the sandbox):
 
 ```bash
 mkdir -p /tmp/vibe-acli-home
-CI=1 HOME=/tmp/vibe-acli-home agents-cli create backend --agent adk --deployment-target cloud_run --prototype --yes --skip-checks --output-dir .
+CI=1 HOME=/tmp/vibe-acli-home agents-cli create alberta-direct --agent adk --deployment-target cloud_run --prototype --yes --skip-checks --output-dir .
 ```
 
+*(For standalone legacy builds where no separate shared FastAPI `backend/` exists, substitute `backend` for `alberta-direct`.)*
+
 This generates production-ready Google Cloud primitives in ~5 to 7 seconds:
-- `backend/app/agent.py` (ADK `Agent` + `App`) and `backend/app/fast_api_app.py` (FastAPI + ADK + A2A `/a2a/app` routes + OpenTelemetry hooks; auto-detected by `scripts/live_preview.py` and `scripts/run_local_tests.py`)
-- `backend/Dockerfile`, `backend/agents-cli-manifest.yaml`, and `backend/deployment/terraform/single-project/` (Cloud Run, IAM, telemetry IaC; ready to graduate via `agents-cli scaffold enhance` and `agents-cli deploy`)
-- `backend/tests/eval/` (`eval_config.yaml`, `datasets/`, and evaluation harness) plus `backend/uv.lock`
+- `alberta-direct/app/agent.py` (ADK `Workflow` + `LlmAgent` + `App`) and `alberta-direct/app/fast_api_app.py` (FastAPI + ADK + A2A `/a2a/app` routes; auto-detected by `scripts/live_preview.py` on `:8080`)
+- `alberta-direct/Dockerfile`, `alberta-direct/agents-cli-manifest.yaml`, and `alberta-direct/tests/eval/` (`eval_config.yaml`, `datasets/`, evaluation harness) plus `alberta-direct/uv.lock`
 
 Immediately apply these 4 post-scaffold hardening edits so local dev, `GEMINI_API_KEY`, and deterministic fixture mode work cleanly without GCP ADC crashes:
-1. **Replace template `MODEL` in `backend/app/agent.py`**: Replace the starter's hardcoded model string with `os.getenv("MODEL_ID")` (seeded in gitignored `backend/.env` as `gemini-4-neon`), attach `GenerateContentConfig(max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "8192")), thinking_config=...)`, and export `SMOKE_PROMPT`.
-2. **Guard GCP clients in `backend/app/fast_api_app.py`**: Wrap `google.auth.default()` and `google_cloud_logging.Client()` in `try/except Exception` so local `GEMINI_API_KEY` or offline fixture runs never crash on import. Gate `otel_to_cloud` behind `os.getenv("OTEL_TO_CLOUD", "").lower() in {"1", "true"}` and pass explicit local Vite CORS (`["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:15173", "http://127.0.0.1:15173"]`).
-3. **Attach Vibe Games API routes to `app` with Structured SSE Error Recovery**: Register `GET /api/health` (`status`, `live_ready`, `provider`, `model_id`) and your domain `/api/*` + SSE trace routes directly on `app` in `backend/app/fast_api_app.py`. Always wrap live ADK SSE generators in `try/except Exception` so an upstream Vertex/Gemini `429 RESOURCE_EXHAUSTED` or transient error emits a structured `event: error\ndata: {"error": "...", "recoverable": true}\n\n` frame instead of dropping the ASGI stream or returning HTTP 502.
-4. **Keep `backend/tests/eval/eval_config.yaml` fast & deterministic**: Score structured Python checks (tool calls invoked, schema keys, turn count) instead of slow/flaky prose LLM-as-judge calls, and always invoke evals with `CI=1` (`CI=1 agents-cli eval run`).
+1. **Replace template `MODEL` in `alberta-direct/app/agent.py`**: Read `os.getenv("MODEL_ID")` (seeded in gitignored `alberta-direct/.env` as `gemini-4-neon`), attach `BuiltInPlanner(thinking_config=ThinkingConfig(include_thoughts=True))` on `workflow_planner`, attach `GenerateContentConfig(max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "8192")))`, and export `SMOKE_PROMPT`.
+2. **Guard GCP clients in `alberta-direct/app/fast_api_app.py`**: Wrap `google.auth.default()` and `google_cloud_logging.Client()` in `try/except Exception` so local `GEMINI_API_KEY` or offline fixture runs never crash on import. Gate `otel_to_cloud` behind `os.getenv("OTEL_TO_CLOUD", "").lower() in {"1", "true"}` and whitelist `:3000`, `:8000`, `:8080`, and `:5173` CORS origins.
+3. **Always run Slice 2 on port `8080`** (never default `:8000`, which belongs to Slice 1 `backend/server.py`!):
+   - Interactive dev + API: `adk web --host 127.0.0.1 --port 8080` (or `adk api_server --port 8080` / `uvicorn app.fast_api_app:app --host 127.0.0.1 --port 8080`).
+4. **Wave 1 Fast Path (Defer Evals & Exhaustive Unit Tests)**:
+   - During `/vibe-sprint` Wave 1, keep Slice 2 strictly focused on: `agents-cli create` scaffold -> implement `Workflow` (`OpenAPIToolset` + HITL `before_tool_callback` + `after_tool_callback`) -> `python3 -m py_compile alberta-direct/app/agent.py` -> `smoke_test_adk_agent.py --backend-dir alberta-direct --soft-quota` -> boot `adk web --port 8080`.
+   - Do **NOT** author exhaustive pytest unit test suites or run `agents-cli eval run` on the Wave 1 critical path. Move `CI=1 agents-cli eval run` (with 2 deterministic cases in `alberta-direct/tests/eval/eval_config.yaml`) to an optional post-demo step or `/vibe-e2e`.
+   - **ADC Preservation**: Only override `HOME=/tmp/vibe-acli-home` for `agents-cli create`. Preserve the real `$HOME` and `GOOGLE_APPLICATION_CREDENTIALS` when running `smoke_test_adk_agent.py` or post-demo `CI=1 agents-cli eval run` (running outside the network sandbox if needed) so Vertex ADC does not fail with `DefaultCredentialsError`.
 
-If `agents-cli` is unavailable on the host, fall back cleanly to writing `backend/pyproject.toml`, `backend/agents/<name>/agent.py`, and `backend/main.py` directly.
+If `agents-cli` is unavailable on the host, fall back cleanly to writing `alberta-direct/pyproject.toml` and `alberta-direct/app/agent.py` directly.
 
-## Step 3: Non-Negotiable ADK and Backend Rules
+## Step 3: Scenario-Agnostic ADK 2.x Architecture Rules
 
-Apply every rule below to all Vibe Games ADK backends:
+Apply every rule below so `alberta-direct/` works untouched across all 4 competition ballot persona groups:
 
-### 1. Environment-Driven Gemini 4 Model Configuration & Auto-Seeded `backend/.env`
+### 1. Outer ADK 2.x `Workflow` Graph (Avoid Deprecated `SequentialAgent` / `ParallelAgent`)
+- Build the outer graph with **`google.adk.workflow.Workflow`** (falling back cleanly only if an older ADK package is installed):
+  - `START -> workflow_planner -> ministry_executor`
+- **Node 1 (`workflow_planner`, `LlmAgent`)**:
+  - Uses `BuiltInPlanner(thinking_config=types.ThinkingConfig(include_thoughts=True))` to stream visible reasoning (`thoughts[]`).
+  - Parses user prompt, voice transcript, multimodal document upload, or proactive life-event webhook payload.
+  - Calls `alberta_policy_researcher` wrapped inside **`AgentTool`** so `google_search` (targeting `site:alberta.ca` and `site:canada.ca`) is isolated from function calling and never triggers Gemini `400 INVALID_ARGUMENT` multi-tool conflicts.
+  - Emits typed `output_schema=WorkflowPlan` saved to `session.state["workflow_plan"]` (`output_key="workflow_plan"`), classifying each step as `auto_api`, `requires_consent`, or `in_person_qr`.
+- **Node 2 (`ministry_executor`, `LlmAgent`)**:
+  - Reads `{workflow_plan?}` from session state.
+  - Discovers active ministry endpoints **dynamically** via **`OpenAPIToolset`** pointed at `BACKEND_OPENAPI_URL` (default `http://127.0.0.1:8000/openapi.json`). **Never hardcode ministry-specific Python tool wrappers** in `agent.py`!
+  - **Parallel-build safety**: Initialize `OpenAPIToolset` lazily (or fall back to a local OpenAPI schema / graceful stub if `:8000` is still starting during Wave 1 parallel builds) so `alberta-direct/` imports and passes unit/eval checks cleanly even before Slice 1 boots `:8000`.
+  - **`before_tool_callback` (Native HITL Consent Gate)**: Intercept mutating tool prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`) and call `tool_context.request_confirmation(hint=..., payload={...})` with masked PII so execution pauses cleanly until the citizen approves (in the Web Portal or inside AGY chat via `approve_pending_action`).
+  - **`after_tool_callback` (Audit Receipts & State Sync)**: Append timestamped confirmation IDs and payloads to `tool_context.state["audit_receipts"]` and POST to `http://127.0.0.1:8000/workflow-state` using the **exact** JSON envelope below (non-fatal if `:8000` is still booting) so Slice 2 passes on the first try with zero polish:
+
+```json
+{
+  "audit_receipts": [
+    {
+      "receipt_id": "AB-2026-0001",
+      "tool_name": "update_ahcip_coverage",
+      "timestamp": "2026-12-08T16:00:00Z",
+      "status": "completed",
+      "policy_citation": "https://www.alberta.ca/ahcip-update-information",
+      "execution_mode": "live",
+      "initiated_by": "alberta-direct-adk"
+    }
+  ]
+}
+```
+    *(Every receipt MUST include a valid `https://...` `policy_citation` URL, `execution_mode` (`"live"` or `"fixture"`), and `initiated_by`.)*
+- **MCP Rule (`to_mcp_server()`)**: Whenever exposing ADK over MCP, wrap an **`LlmAgent`** (coordinator or `ministry_executor`), **NOT** the outer `Workflow` object directly!
+
+### 2. Environment-Driven Gemini 4 Model Configuration & Auto-Seeded `.env`
 - Read `MODEL_ID` (and optional `FAST_MODEL_ID` / `THINKING_LEVEL`) from `.env` (via `os.environ`) and document every variable in `.env.example`.
 - Never hardcode model strings in committed Python or TypeScript source files.
-- Default to **`gemini-4-neon`** (frontier intelligence + fast end-to-end completion, 1M unified context window, `low|medium|high|xhigh` thinking levels) and optionally pair with **`gemini-4-hydrogen`** (`FAST_MODEL_ID`) for high-throughput or lightweight specialist sub-stages. Never use deprecated `gemini-2.5-*`, `gemini-2.0-*`, or `gemini-1.5-*` models.
+- Default to **`gemini-4-neon`** (1M unified context window, `low|medium|high|xhigh` thinking levels; note `"minimal"` is NOT supported on Gemini 4) and optionally pair with **`gemini-4-hydrogen`** (`FAST_MODEL_ID`) for lightweight sub-stages. Never use deprecated `gemini-2.5-*`, `gemini-2.0-*`, or `gemini-1.5-*` models.
+- Size `MAX_OUTPUT_TOKENS` generously (`8192`+) so thinking tokens never truncate structured `WorkflowPlan` JSON output.
 - Default Vertex AI location to `GOOGLE_CLOUD_LOCATION=global`.
-- **Auto-Seed Gitignored `backend/.env` in Slice 1**: Ensure `.env` is listed in `.gitignore`. Whenever live credentials exist in the host environment (`GOOGLE_CLOUD_PROJECT` with Vertex ADC, or `GEMINI_API_KEY`), Slice 1 MUST create a gitignored `backend/.env` populating `MODEL_ID=${MODEL_ID:-gemini-4-neon}`, `FAST_MODEL_ID=${FAST_MODEL_ID:-gemini-4-hydrogen}`, `THINKING_LEVEL=${THINKING_LEVEL:-medium}`, `MAX_OUTPUT_TOKENS=8192` (only inside `.env`, never hardcoded in committed Python files) and the detected provider variables so Live Mode (`AC8`) runs automatically in E2E.
 
 ```dotenv
 # .env.example
@@ -97,6 +136,8 @@ FAST_MODEL_ID=gemini-4-hydrogen
 THINKING_LEVEL=medium
 APP_MODE=live
 MAX_OUTPUT_TOKENS=8192
+BACKEND_URL=http://127.0.0.1:8000
+ADK_PORT=8080
 GOOGLE_CLOUD_LOCATION=global
 # Provide either GEMINI_API_KEY or Vertex AI project credentials:
 GEMINI_API_KEY=
@@ -104,104 +145,44 @@ GOOGLE_CLOUD_PROJECT=
 GOOGLE_GENAI_USE_VERTEXAI=FALSE
 ```
 
-### 2. Explicit Local Vite CORS Origins
-- Pass explicit local development origins to ADK `get_fast_api_app`.
+### 3. Explicit Local CORS Origins (Include `:3000` and `:8080`)
+- Pass explicit local development origins to FastAPI / ADK `get_fast_api_app`.
 - Never use `allow_origins=["*"]` with credentials enabled.
 
 ```python
-import os
-from fastapi import FastAPI
-from google.adk.cli.fast_api import get_fast_api_app
-
 ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:15173",
     "http://127.0.0.1:15173",
 ]
-
-app: FastAPI = get_fast_api_app(
-    agents_dir=os.path.join(os.path.dirname(__file__), "agents"),
-    allow_origins=ALLOWED_ORIGINS,
-    web=False,
-)
 ```
 
-### 3. Cloud-Safe Health Endpoint (`live_ready` & `provider`)
-- Expose `GET /api/health` returning `200 OK` JSON with `status`, `live_ready` (boolean), and `provider` (`"vertex" | "aistudio" | "fixture_only"`).
+### 4. Cloud-Safe Health Endpoint (`live_ready` & `provider`)
+- Expose `GET /api/health` returning `200 OK` JSON with `status`, `live_ready` (boolean), `agent_status` (`"ready"`), `provider` (`"vertex" | "aistudio" | "fixture_only"`), and `model_id`.
 - Never expose `/healthz` or any path ending in `z` (reserved by Google Front End on Cloud Run).
 
-```python
-def detect_provider() -> tuple[bool, str]:
-    use_vertex = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in {"1", "true", "yes"}
-    if use_vertex and os.getenv("GOOGLE_CLOUD_PROJECT"):
-        return True, "vertex"
-    if os.getenv("GEMINI_API_KEY"):
-        return True, "aistudio"
-    if os.getenv("GOOGLE_CLOUD_PROJECT"):
-        return True, "vertex"
-    return False, "fixture_only"
-
-
-@app.get("/api/health")
-def health() -> dict[str, object]:
-    live_ready, provider = detect_provider()
-    return {
-        "status": "ok",
-        "live_ready": live_ready,
-        "provider": provider,
-        "model_id": os.getenv("MODEL_ID", "unset"),
-    }
-```
-
-### 4. Dual-Mode Execution (`APP_MODE=live|fixture`)
-- Support `APP_MODE=live` for real Gemini 4 / Vertex AI inference and `APP_MODE=fixture` for deterministic local development and automated E2E tests.
-- In `fixture` mode, use fixed-seed deterministic fixtures that emit the exact same structured response schema and tool-trace events as `live` mode so UI tests and Playwright / `vibe_browser` runs never flake on external network latency or model variance.
-
-### 5. Deterministic Evals, Thinking Levels, and Token Budgeting
-- Score ADK evaluations (`agents-cli eval run`) on deterministic structured fields: expected tool calls, tool argument keys, grounded citation IDs, and valid JSON schema keys rather than brittle free-form prose similarity.
-- **Gemini 4 Neon Thinking & Token Budget**: `gemini-4-neon` and `gemini-4-hydrogen` share a unified 1M-token window (input + thinking + output) and support `thinking_level` values `"low"`, `"medium"`, `"high"` (model default), and `"xhigh"` (note: `"minimal"` is NOT supported on Gemini 4 models). Size `MAX_OUTPUT_TOKENS` generously (`8192`+) so thinking tokens never truncate structured JSON output, and read `THINKING_LEVEL` from `.env` (`medium` or `low` for responsive live stage UX; `high` for deep analytical stages).
-
-```python
-import os
-from google.genai import types
-
-thinking_level = os.getenv("THINKING_LEVEL", "medium").strip().lower()
-thinking_cfg = (
-    types.ThinkingConfig(thinking_level=thinking_level)
-    if thinking_level in {"low", "medium", "high", "xhigh"}
-    else None
-)
-
-generate_config = types.GenerateContentConfig(
-    max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "8192")),
-    temperature=0.2,
-    thinking_config=thinking_cfg,
-)
-```
-
-### 6. Multi-Stage (`SequentialAgent`) Instruction Hygiene & Generic Live Smoke Test
-- Whenever building a `SequentialAgent` (or any multi-stage pipeline), every sub-agent instruction MUST explicitly:
-  - State its stage number and role (for example: `"You are Stage 1 of 3 in an automated pipeline..."`).
-  - Forbid refusing user prompts that mention downstream stages or overall workflow goals (e.g. `"Run dispatch..."`).
-  - Forbid asking the user for confirmation or clarifying questions in chat turns (HITL sign-off belongs in the UI/lock endpoint, not mid-pipeline refusals).
-  - Instruct the stage to immediately invoke its assigned tool(s) and write its structured result to `output_key`.
-- Export a canonical `SMOKE_PROMPT` constant in `agent.py` (or `catalog.py`) built from real catalog IDs so both automated live smoke tests and manual `adk web` sessions exercise valid domain inputs.
-- Always run the bundled generic live ADK smoke test before wiring the frontend and again during E2E verification. It auto-discovers `backend/agents/*/agent.py` (works for any ADK topology), runs `root_agent` through ADK `InMemoryRunner` (the same runtime as `adk web`), and fails if the model refuses, asks for confirmation, skips declared stage tools, or leaves `output_key` empty:
+### 5. Dual-Mode Execution (`APP_MODE=live|fixture`) & Live Smoke Test
+- Support `APP_MODE=live` for real Gemini 4 / Vertex AI inference and `APP_MODE=fixture` for deterministic local development and automated E2E tests with 100% schema parity against `docs/STATE_CONTRACT.json`.
+- Export a canonical `SMOKE_PROMPT` constant in `alberta-direct/app/agent.py` so both automated live smoke tests and manual `adk web` sessions exercise valid scenario inputs.
+- Run the bundled generic ADK 2.x live smoke test (which auto-discovers `alberta-direct/app/agent.py`, introspects `Workflow` nodes, and treats `request_confirmation` HITL pauses as a valid PASS):
 
 ```bash
-# Slice 1 / intermediate slice check (exits 0 as QUOTA_DEFERRED on 429 without multi-minute retry loops):
-python3 "${PLUGIN_ROOT}/scripts/smoke_test_adk_agent.py" --backend-dir backend --soft-quota
+# Intermediate check (exits 0 as QUOTA_DEFERRED on 429 without multi-minute retry loops):
+python3 "${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/scripts/smoke_test_adk_agent.py" --backend-dir alberta-direct --soft-quota
 
-# Final Phase 4 E2E gate:
-python3 "${PLUGIN_ROOT}/scripts/smoke_test_adk_agent.py" --backend-dir backend
+# Final Phase 4 Demo Hardening gate:
+python3 "${PLUGIN_ROOT:-$HOME/.gemini/config/plugins/vibe-games-v2}/scripts/smoke_test_adk_agent.py" --backend-dir alberta-direct
 ```
 
-- Optional overrides when needed: `--soft-quota`, `--agent-dir backend/agents/<name>`, `--prompt "..."`, `--expect-tools tool_a,tool_b`, `--expect-contains marker`, `--json`, or `--require-live`.
-- The installed CLI binary is `agents-cli` (with alias `google-agents-cli`). There is no `agents` binary. You can also inspect the toolchain with `agents-cli info`.
+- The installed CLI binary is `agents-cli` (with alias `google-agents-cli`). There is no `agents` binary. Inspect the toolchain with `agents-cli info`.
 
-### 7. Mandatory Teardown Command Next to Every Deployed URL
-- Whenever an ADK agent or backend service is deployed to Cloud Run or Agent Engine, always print the exact teardown / cleanup command directly next to the live URL so resources can be deleted in one command after judging.
+### 6. Mandatory Teardown Command Next to Every Deployed URL
+- Whenever an ADK agent or backend service is deployed to Cloud Run or Agent Engine, always print the exact teardown command directly next to the live URL:
 
 ```bash
 # Live URL: https://<service>-<hash>-uc.a.run.app

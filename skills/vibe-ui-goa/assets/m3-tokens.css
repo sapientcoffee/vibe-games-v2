@@ -4,8 +4,8 @@
    Government of Alberta Design System palette (#0070c4 interactive blue,
    #0081a2 brand teal, #333333 ink, #ffffff / #f1f1f1 surfaces, WCAG 2.2
    semantic status roles). For domain-tailored civic workspaces, prefer
-   copying assets/themes/ (alberta-civic, alberta-editorial, alberta-operations,
-   or alberta-human-services) alongside Tailwind CSS v4.
+   copying assets/themes/ (alberta-direct, alberta-civic, alberta-editorial, alberta-operations,
+   or alberta-human-services) and assets/goa-brand/ alongside Tailwind CSS v4.
    ========================================================================== */
 
 :root {
