@@ -11,7 +11,6 @@ const VALID_STAGES = new Set(['ideate', 'plan', 'build', 'e2e', 'deck']);
 
 const DECK_KEYWORDS = [
   'vibe-deck-html',
-  'deck-auditor',
   'docs/deck',
   'deck-template',
   'capture_deck',
@@ -28,8 +27,6 @@ const DECK_KEYWORDS = [
 const E2E_KEYWORDS = [
   'vibe-e2e',
   'vibe_browser',
-  'e2e-verifier',
-  'ui-auditor',
   'ui-polish',
   'targeted polish',
   'docs/feedback.md',
@@ -52,8 +49,6 @@ const PLAN_KEYWORDS = [
   '/plan',
   'agent-architect',
   'architect-spec-writer',
-  'architect-plan-hardener',
-  'rubric-judge-plan',
   'lean contract lock',
   'plan_review',
   'plan review gate',
@@ -74,7 +69,6 @@ const IDEATE_KEYWORDS = [
   'grill-me',
   'vibe-brief',
   'vibe-sprint',
-  'cuj-researcher',
   '01_brief',
   '02_cuj',
 ];
@@ -118,13 +112,11 @@ const BUILD_KEYWORDS = [
 ];
 
 const SUBAGENT_STAGE_MAP = {
-  'cuj-researcher': 'ideate',
+  'research': 'ideate',
   'agent-architect': 'plan',
-  'rubric-judge': 'e2e',
-  'ui-auditor': 'e2e',
-  'e2e-verifier': 'e2e',
+  'architect-spec-writer': 'plan',
+  'ui-polish': 'e2e',
   'stage-demo-verifier': 'deck',
-  'deck-auditor': 'deck',
 };
 
 const WRITE_TOOLS = new Set([
@@ -634,22 +626,15 @@ function summarizeRolePrompt(roleSlug, cleanUserInput) {
   return clean ? truncate(clean, MAX_ACTIVITY_LEN) : '';
 }
 
-function inferStageFromRoleTag(roleSlug, lastUserInput = '') {
+function inferStageFromRoleTag(roleSlug) {
   if (!roleSlug) return null;
   if (/^slice-[1-5](?:-|_|$)/.test(roleSlug)) {
     return 'build';
   }
-  if (roleSlug === 'rubric-judge' || roleSlug.startsWith('rubric-judge-')) {
-    const lowerInput = String(lastUserInput || '').toLowerCase();
-    if (roleSlug.endsWith('-plan') || lowerInput.includes('plan_review') || lowerInput.includes('plan review')) {
-      return 'plan';
-    }
-    return 'e2e';
-  }
   if (Object.prototype.hasOwnProperty.call(SUBAGENT_STAGE_MAP, roleSlug)) {
     return SUBAGENT_STAGE_MAP[roleSlug];
   }
-  if (roleSlug.includes('cuj') || roleSlug.includes('brief') || roleSlug.includes('research')) {
+  if (roleSlug.includes('brief') || roleSlug.includes('research')) {
     return 'ideate';
   }
   if (roleSlug.includes('arch') || roleSlug.includes('spec') || roleSlug.includes('plan')) {
@@ -658,7 +643,7 @@ function inferStageFromRoleTag(roleSlug, lastUserInput = '') {
   if (roleSlug.includes('stage-demo') || roleSlug.includes('demo-verif') || roleSlug.includes('demo-coach')) {
     return 'deck';
   }
-  if (roleSlug.includes('ui-audit') || roleSlug.includes('ui-polish') || roleSlug.includes('polish')) {
+  if (roleSlug.includes('ui-polish') || roleSlug.includes('polish')) {
     return 'e2e';
   }
   if (roleSlug.includes('stitch')) return 'plan';
@@ -676,9 +661,10 @@ function inferAgentIdentity(payload, existing, id, rootId) {
 
   if (vibeRoleTag) {
     const isSubagent =
-      Object.prototype.hasOwnProperty.call(SUBAGENT_STAGE_MAP, vibeRoleTag) ||
-      vibeRoleTag.startsWith('cuj-') ||
-      vibeRoleTag.startsWith('rubric-judge');
+      vibeRoleTag === 'agent-architect' ||
+      vibeRoleTag === 'architect-spec-writer' ||
+      vibeRoleTag === 'research' ||
+      vibeRoleTag === 'stage-demo-verifier';
     return {
       name: vibeRoleTag,
       role: isSubagent ? 'subagent' : 'worker',
@@ -972,7 +958,7 @@ function main() {
   const projectInfo = resolveProjectInfo(payload, existing, rootEntry);
 
   // Deduplicate synthetic placeholder if the real child conversation starts reporting
-  if (convId !== rootId) {
+  if (convId !== rootId || identity.role !== 'coordinator') {
     const subKey = `subagent:${slugify(identity.name)}`;
     const swarmKey = `swarm:${slugify(identity.name)}`;
     if (subKey !== convId) removeAgentEntry(stateDirs, subKey);
@@ -1307,8 +1293,10 @@ function main() {
     }
   } else if (eventName === 'PostToolUse') {
     const lowerTool = toolName.toLowerCase();
-    entry.inFlightTool = '';
-    entry.inFlightSinceMs = 0;
+    const isAsyncWorkflow =
+      lowerTool === 'run_workflow' && !(Number(toolArgs.WaitMsBeforeAsync) > 0);
+    entry.inFlightTool = isAsyncWorkflow ? 'run_workflow' : '';
+    entry.inFlightSinceMs = isAsyncWorkflow ? nowMs : 0;
     if (lowerTool === 'swarm_wait' || lowerTool.endsWith(':swarm_wait')) {
       entry.status = 'idle';
       entry.activity = existing?.activity || 'Warming up by the fire';
@@ -1321,7 +1309,17 @@ function main() {
     }
     entry.toolName = toolName || existing?.toolName || '';
     writeAgentEntryAtomic(stateDirs, entry);
-    if (MILESTONE_POST_TOOLS.has(lowerTool)) {
+    if (isAsyncWorkflow) {
+      const desc = String(toolArgs.Description || toolArgs.description || '').trim();
+      appendEvent(stateDirs, isoNow, entry, 'tool', {
+        status: 'working',
+        toolName: toolName || '',
+        detail: truncate(
+          desc ? `🚀 Workflow running in background: ${desc}` : '🚀 Workflow running in background',
+          MAX_DETAIL_LEN
+        ),
+      });
+    } else if (MILESTONE_POST_TOOLS.has(lowerTool)) {
       appendEvent(stateDirs, isoNow, entry, 'done', {
         status: 'done',
         toolName: toolName || '',

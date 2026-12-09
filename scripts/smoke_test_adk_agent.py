@@ -66,8 +66,15 @@ class StageTrace:
     texts: list[str] = field(default_factory=list)
 
 
-def load_dotenv_file(env_path: Path) -> bool:
-    """Load KEY=VALUE pairs from a .env file without clobbering existing env vars."""
+_DOTENV_LOCATION_OVERRIDE_KEYS = frozenset({"GOOGLE_CLOUD_LOCATION"})
+
+
+def load_dotenv_file(
+    env_path: Path,
+    *,
+    override_keys: frozenset[str] = frozenset(),
+) -> bool:
+    """Load KEY=VALUE pairs from a .env file, overriding only explicitly allowed keys."""
     if not env_path.is_file():
         return False
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
@@ -81,9 +88,20 @@ def load_dotenv_file(env_path: Path) -> bool:
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
             value = value[1:-1]
-        if key and key not in os.environ and value != "":
+        if key and value != "" and (key in override_keys or not os.environ.get(key, "").strip()):
             os.environ[key] = value
     return True
+
+
+def normalize_vertex_location(env: Any = None) -> str | None:
+    """Force GOOGLE_CLOUD_LOCATION=global when MODEL_ID is a global-only Gemini 3/4 model."""
+    target = os.environ if env is None else env
+    model_id = str(target.get("MODEL_ID", "")).strip().lower()
+    loc = str(target.get("GOOGLE_CLOUD_LOCATION", "")).strip()
+    if model_id.startswith(("gemini-4", "gemini-3")) and loc != "global":
+        target["GOOGLE_CLOUD_LOCATION"] = "global"
+        return "global"
+    return loc or None
 
 
 def detect_live_credentials() -> tuple[bool, str]:
@@ -709,11 +727,18 @@ def main() -> int:
     # Ensure we run inside the backend venv / uv project when google.adk is installed there
     maybe_reexec_in_backend_env(backend_dir)
 
-    # Load .env files without overriding already-set environment variables
+    # Load .env files (root first, then backend_dir/.env so service-local settings win),
+    # letting probed GOOGLE_CLOUD_LOCATION override stale regional shell defaults.
     loaded_envs: list[str] = []
-    for env_candidate in (backend_dir / ".env", cwd / ".env"):
-        if load_dotenv_file(env_candidate):
+    seen_env_paths: set[Path] = set()
+    for env_candidate in (cwd / ".env", backend_dir / ".env"):
+        resolved_candidate = env_candidate.resolve()
+        if resolved_candidate in seen_env_paths:
+            continue
+        seen_env_paths.add(resolved_candidate)
+        if load_dotenv_file(env_candidate, override_keys=_DOTENV_LOCATION_OVERRIDE_KEYS):
             loaded_envs.append(str(env_candidate))
+    normalize_vertex_location()
 
     live_ready, provider = detect_live_credentials()
     if not live_ready:
@@ -754,7 +779,8 @@ def main() -> int:
                 print(f"[ADK Live Smoke] FAILED: {msg}", file=sys.stderr)
             return 1
         for af in agent_files:
-            load_dotenv_file(af.parent / ".env")
+            load_dotenv_file(af.parent / ".env", override_keys=_DOTENV_LOCATION_OVERRIDE_KEYS)
+            normalize_vertex_location()
             agent_obj, module = load_agent_from_file(af, backend_dir)
             targets.append((agent_obj, module, af))
 

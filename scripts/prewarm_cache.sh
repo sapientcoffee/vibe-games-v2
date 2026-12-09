@@ -245,7 +245,7 @@ if [[ "$DO_BACKEND" -eq 1 ]]; then
         if has_playwright_chromium; then
           echo "  ✅ [OK]   Playwright Chromium binary already cached"
         elif [[ -x "${PY_KIT_DIR}/.venv/bin/playwright" ]]; then
-          echo "  🌐 Installing Playwright Chromium binary for fast /vibe-e2e and ui-auditor..."
+          echo "  🌐 Installing Playwright Chromium binary for fast /vibe-e2e and DOM checks..."
           if "${PY_KIT_DIR}/.venv/bin/playwright" install chromium; then
             echo "  ✅ [OK]   Playwright Chromium binary cached"
           else

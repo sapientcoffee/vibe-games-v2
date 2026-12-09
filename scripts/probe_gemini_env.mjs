@@ -18,16 +18,42 @@ import { pathToFileURL } from "node:url";
 const DEFAULT_PRIMARY_CANDIDATES = [
   "gemini-4-neon",
   "gemini-3.1-pro-preview",
+  "gemini-4-hydrogen",
   "gemini-3-flash-preview",
-  "gemini-2.5-flash",
-  "gemini-2.5-pro",
 ];
 
 const DEFAULT_FAST_CANDIDATES = [
   "gemini-4-hydrogen",
   "gemini-3-flash-preview",
-  "gemini-2.5-flash",
 ];
+
+function isGlobalOnlyVertexModel(modelId) {
+  const lower = String(modelId || "").trim().toLowerCase();
+  return lower.startsWith("gemini-4") || lower.startsWith("gemini-3");
+}
+
+function isDeprecatedGeminiModel(modelId) {
+  const lower = String(modelId || "").trim().toLowerCase();
+  return lower.startsWith("gemini-2.") || lower.startsWith("gemini-1.");
+}
+
+function preferredVertexLocation(modelId, configuredLocation) {
+  const loc = String(configuredLocation || "").trim();
+  if (isGlobalOnlyVertexModel(modelId)) {
+    return "global";
+  }
+  return loc || "global";
+}
+
+function buildProbeConfig(modelId) {
+  if (isGlobalOnlyVertexModel(modelId)) {
+    return {
+      maxOutputTokens: 64,
+      thinkingConfig: { thinkingLevel: "LOW" },
+    };
+  }
+  return { maxOutputTokens: 8, temperature: 0 };
+}
 
 function defaultCacheDir() {
   return process.env.VIBE_CACHE_DIR
@@ -40,7 +66,7 @@ function parseArgs(argv) {
     projectDir: process.cwd(),
     writeEnv: "",
     alsoWriteEnv: [],
-    timeoutMs: 12000,
+    timeoutMs: 20000,
     noNetwork: false,
     seedStage65: false,
     seedPolyglot: false,
@@ -61,12 +87,12 @@ function parseArgs(argv) {
     } else if (arg === "--seed-polyglot") {
       opts.seedPolyglot = true;
     } else if (arg === "--timeout-ms" && argv[i + 1]) {
-      opts.timeoutMs = Math.max(2000, Number.parseInt(argv[++i], 10) || 12000);
+      opts.timeoutMs = Math.max(2000, Number.parseInt(argv[++i], 10) || 20000);
     } else if (arg === "--no-network") {
       opts.noNetwork = true;
     } else if (arg === "-h" || arg === "--help") {
       console.log(
-        "Usage: node scripts/probe_gemini_env.mjs [--project-dir DIR] [--write-env .env] [--also-write-env alberta-direct/.env] [--seed-polyglot] [--seed-stage65] [--cache-dir DIR] [--timeout-ms 12000] [--no-network]"
+        "Usage: node scripts/probe_gemini_env.mjs [--project-dir DIR] [--write-env .env] [--also-write-env alberta-direct/.env] [--seed-polyglot] [--seed-stage65] [--cache-dir DIR] [--timeout-ms 20000] [--no-network]"
       );
       process.exit(0);
     }
@@ -362,7 +388,7 @@ async function probeModelRest(modelId, apiKey, timeoutMs) {
       },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: "Reply with OK." }] }],
-        generationConfig: { maxOutputTokens: 8, temperature: 0 },
+        generationConfig: buildProbeConfig(modelId),
       }),
       signal: controller.signal,
     });
@@ -393,6 +419,7 @@ async function probeModelRest(modelId, apiKey, timeoutMs) {
 async function probeModelSdk(GoogleGenAI, clientOpts, modelId, timeoutMs) {
   const ai = new GoogleGenAI(clientOpts);
   const started = Date.now();
+  const locationMeta = clientOpts.vertexai ? { location: clientOpts.location } : {};
   let timer;
   const timerPromise = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
@@ -403,16 +430,17 @@ async function probeModelSdk(GoogleGenAI, clientOpts, modelId, timeoutMs) {
       ai.models.generateContent({
         model: modelId,
         contents: "Reply with OK.",
-        config: { maxOutputTokens: 8, temperature: 0 },
+        config: buildProbeConfig(modelId),
       }),
       timerPromise,
     ]);
-    return { modelId, status: "ok", latencyMs: Date.now() - started };
+    return { modelId, ...locationMeta, status: "ok", latencyMs: Date.now() - started };
   } catch (err) {
     const msg = String(err?.message || err).slice(0, 180);
     const isQuota = msg.includes("429") || /RESOURCE_EXHAUSTED|quota/i.test(msg);
     return {
       modelId,
+      ...locationMeta,
       status: isQuota ? "quota_limited" : "unavailable",
       latencyMs: Date.now() - started,
       detail: msg.replace(/\s+/g, " ").trim(),
@@ -483,14 +511,27 @@ async function main() {
     (String(env.GOOGLE_GENAI_USE_VERTEXAI || "").toUpperCase() === "TRUE" || !apiKey);
 
   const provider = useVertex ? "vertex" : apiKey ? "aistudio" : "fixture_only";
+  const explicitHostModel = String(process.env.MODEL_ID || "").trim();
   const primaryCandidates = [];
-  if (env.MODEL_ID) primaryCandidates.push(env.MODEL_ID);
+  if (explicitHostModel) {
+    primaryCandidates.push(explicitHostModel);
+  } else if (env.MODEL_ID && !isDeprecatedGeminiModel(env.MODEL_ID)) {
+    primaryCandidates.push(env.MODEL_ID);
+  }
   for (const m of DEFAULT_PRIMARY_CANDIDATES) {
     if (!primaryCandidates.includes(m)) primaryCandidates.push(m);
   }
 
-  let selectedModel = env.MODEL_ID || "gemini-4-neon";
-  let selectedFast = env.FAST_MODEL_ID || "gemini-4-hydrogen";
+  let selectedModel =
+    explicitHostModel ||
+    (env.MODEL_ID && !isDeprecatedGeminiModel(env.MODEL_ID) ? env.MODEL_ID : "") ||
+    "gemini-4-neon";
+  let selectedFast =
+    (env.FAST_MODEL_ID && !isDeprecatedGeminiModel(env.FAST_MODEL_ID) ? env.FAST_MODEL_ID : "") ||
+    "gemini-4-hydrogen";
+  let selectedLocation = useVertex
+    ? preferredVertexLocation(selectedModel, env.GOOGLE_CLOUD_LOCATION)
+    : "";
   let liveReady = false;
   const probed = [];
 
@@ -502,17 +543,27 @@ async function main() {
       provider,
       model_id: selectedModel,
       fast_model_id: selectedFast,
+      ...(useVertex ? { location: selectedLocation } : {}),
       network_probed: false,
       ...(stage65Seed ? { stage65_cache: stage65Seed } : {}),
       ...(polyglotSeed ? { polyglot_cache: polyglotSeed } : {}),
       probed,
     };
     if (envWriteTargets.length > 0) {
-      const written = writeAllEnvTargets({
+      const envUpdates = {
         MODEL_ID: selectedModel,
         FAST_MODEL_ID: selectedFast,
         APP_MODE: liveReady ? "live" : "fixture",
-      });
+      };
+      if (selectedModel.startsWith("gemini-4")) {
+        envUpdates.THINKING_LEVEL = env.THINKING_LEVEL || "medium";
+      }
+      if (useVertex) {
+        envUpdates.GOOGLE_CLOUD_PROJECT = gcpProject;
+        envUpdates.GOOGLE_CLOUD_LOCATION = selectedLocation || "global";
+        envUpdates.GOOGLE_GENAI_USE_VERTEXAI = "TRUE";
+      }
+      const written = writeAllEnvTargets(envUpdates);
       result.wrote_env = written[0];
       if (written.length > 1) result.wrote_envs = written;
     }
@@ -521,42 +572,72 @@ async function main() {
   }
 
   const GoogleGenAI = await loadGoogleGenAI(opts.projectDir, opts.cacheDir);
-  const clientOpts = useVertex
-    ? {
-        vertexai: true,
-        project: gcpProject,
-        location: env.GOOGLE_CLOUD_LOCATION || "global",
-      }
-    : { apiKey };
 
   let quotaCandidate = "";
+  let quotaLocation = "";
   for (const modelId of primaryCandidates) {
-    const res =
+    const probeLocation = useVertex
+      ? preferredVertexLocation(modelId, env.GOOGLE_CLOUD_LOCATION)
+      : "";
+    const clientOpts = useVertex
+      ? {
+          vertexai: true,
+          project: gcpProject,
+          location: probeLocation,
+        }
+      : { apiKey };
+    let res =
       GoogleGenAI !== null
         ? await probeModelSdk(GoogleGenAI, clientOpts, modelId, opts.timeoutMs)
         : apiKey
           ? await probeModelRest(modelId, apiKey, opts.timeoutMs)
           : { modelId, status: "skipped", detail: "@google/genai not found for Vertex probe" };
     probed.push(res);
+
+    // If a non-global Vertex region 404s on a custom model, retry once on global.
+    if (
+      useVertex &&
+      GoogleGenAI !== null &&
+      probeLocation !== "global" &&
+      res.status === "unavailable" &&
+      /404|NOT_FOUND|was not found/i.test(res.detail || "")
+    ) {
+      const globalRes = await probeModelSdk(
+        GoogleGenAI,
+        { vertexai: true, project: gcpProject, location: "global" },
+        modelId,
+        opts.timeoutMs
+      );
+      probed.push(globalRes);
+      res = globalRes;
+    }
+
     if (res.status === "ok") {
       selectedModel = modelId;
+      if (useVertex) selectedLocation = res.location || probeLocation || "global";
       liveReady = true;
       break;
     }
     if (res.status === "quota_limited" && !quotaCandidate) {
       quotaCandidate = modelId;
+      if (useVertex) quotaLocation = res.location || probeLocation || "global";
     }
   }
 
   if (!liveReady && quotaCandidate) {
     // Model exists on this account, just temporarily rate-limited
     selectedModel = quotaCandidate;
+    if (useVertex) selectedLocation = quotaLocation || "global";
     liveReady = true;
   }
 
   // Pick a matching fast model from the same family when available
   if (selectedModel.startsWith("gemini-4")) {
-    selectedFast = env.FAST_MODEL_ID || "gemini-4-hydrogen";
+    const configuredFast = String(env.FAST_MODEL_ID || "").trim();
+    selectedFast =
+      configuredFast && configuredFast.startsWith("gemini-4")
+        ? configuredFast
+        : "gemini-4-hydrogen";
   } else if (selectedModel.startsWith("gemini-3")) {
     selectedFast = "gemini-3-flash-preview";
   } else {
@@ -569,6 +650,7 @@ async function main() {
     provider: liveReady ? provider : "fixture_only",
     model_id: selectedModel,
     fast_model_id: selectedFast,
+    ...(useVertex ? { location: selectedLocation || "global" } : {}),
     sdk_loaded: GoogleGenAI !== null,
     network_probed: true,
     ...(stage65Seed ? { stage65_cache: stage65Seed } : {}),
@@ -587,7 +669,7 @@ async function main() {
     }
     if (useVertex) {
       envUpdates.GOOGLE_CLOUD_PROJECT = gcpProject;
-      envUpdates.GOOGLE_CLOUD_LOCATION = env.GOOGLE_CLOUD_LOCATION || "global";
+      envUpdates.GOOGLE_CLOUD_LOCATION = selectedLocation || "global";
       envUpdates.GOOGLE_GENAI_USE_VERTEXAI = "TRUE";
     }
     const written = writeAllEnvTargets(envUpdates);

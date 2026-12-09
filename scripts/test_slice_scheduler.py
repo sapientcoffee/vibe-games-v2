@@ -251,6 +251,9 @@ class SliceSchedulerTests(unittest.TestCase):
         self.assertEqual(len(sched["waves"][0]["slice_ids"]), 4)
 
         by_kind = {s["kind"]: s for s in sched["slices"]}
+        self.assertEqual([s["kind"] for s in sched["slices"]], ["fastapi_state", "adk_agent", "citizen_portal", "mcp_app_plugin"])
+        self.assertEqual([s["id"] for s in sched["slices"]], ["slice-1", "slice-2", "slice-3", "slice-4"])
+        self.assertEqual([s["index"] for s in sched["slices"]], [1, 2, 3, 4])
         self.assertEqual(by_kind["fastapi_state"]["owned_paths"], ["backend"])
         self.assertEqual(by_kind["adk_agent"]["owned_paths"], ["alberta-direct"])
         self.assertEqual(by_kind["citizen_portal"]["owned_paths"], ["frontend"])

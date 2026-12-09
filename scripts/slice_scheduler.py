@@ -36,9 +36,9 @@ KIND_PRIORITY = {
     "ui_shell": 0,
     "fastapi_state": 0,
     "backend_api": 1,
-    "citizen_portal": 1,
+    "adk_agent": 1,
     "ui_module": 2,
-    "adk_agent": 2,
+    "citizen_portal": 2,
     "integration": 3,
     "mcp_app_plugin": 3,
 }
@@ -153,8 +153,11 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                 "boots_preview": True,
                 "goal": (
                     "Build backend/server.py and backend/persona_seed.json on port 8000 holding "
-                    "in-memory CITIZEN_STATE, GET /api/health, GET /workflow-state, POST /webhook/proactive-trigger, "
-                    "POST /consent/approve invoking idempotent ministry handlers, 1 live public Alberta Open Data proxy, "
+                    "in-memory CITIZEN_STATE (with plan_status and 3-stage research -> plan_review -> execution flow), "
+                    "GET /api/health, GET /workflow-state, POST /webhook/proactive-trigger, "
+                    "POST /consent/approve invoking idempotent ministry handlers, POST /appointments/book for "
+                    "in-person or human-interaction steps, POST /paper-form/select for pre-populated printable paper forms "
+                    "on cross-ministry/federal data sharing, 1 live public Alberta Open Data proxy, "
                     "and 3-5 mocked transactional ministry endpoints guarded by _verify_consent_grant (HTTP 403) "
                     "with rich OpenAPI docstrings and CORS for :3000/:8080."
                 ),
@@ -171,11 +174,12 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                 "owned_paths": ["alberta-direct"],
                 "boots_preview": True,
                 "goal": (
-                    "Scaffold alberta-direct/ via agents-cli on port 8080 with ADK 2.x Workflow "
-                    "(START -> workflow_planner -> ministry_executor), BuiltInPlanner(include_thoughts=True), "
-                    "AgentTool-isolated google_search researcher, lazy OpenAPIToolset on localhost:8000/openapi.json, "
-                    "before_tool_callback HITL request_confirmation on mutating prefixes, and after_tool_callback "
-                    "posting {'audit_receipts': [receipt]} to /workflow-state (evals deferred to optional /vibe-e2e)."
+                    "Scaffold alberta-direct/ via agents-cli on port 8080 with stage-gated ADK 2.x Workflow "
+                    "(START -> workflow_planner -> END on 'research' & 'plan_review' turns; -> ministry_executor ONLY after approval), "
+                    "BuiltInPlanner(include_thoughts=True), AgentTool-isolated google_search researcher, "
+                    "lazy OpenAPIToolset on localhost:8000/openapi.json, before_tool_callback HITL request_confirmation "
+                    "on mutating prefixes, and after_tool_callback posting {'audit_receipts': [receipt]} to /workflow-state "
+                    "(evals deferred to optional /vibe-e2e)."
                 ),
                 "acceptance_checks": [
                     "ADK Web UI and API boot cleanly on http://127.0.0.1:8080 without colliding with port 8000",
@@ -190,15 +194,19 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                 "owned_paths": ["frontend"],
                 "boots_preview": True,
                 "goal": (
-                    "Build the Alberta Civic Citizen Web Portal in frontend/ on port 3000 wired to "
-                    "http://127.0.0.1:8000 (default Live mode with silent Replay fallback), featuring multilingual "
-                    "Web Speech API voice in/out, real FormData multimodal document upload, Proactive Life-Event Trigger, "
-                    "HITL Masked-PII Consent Modal above y=700px, live flowchart from steps[], 3-tab Receipts & QR Express "
-                    "Pass drawer, responsive topbar (0px overflow at 390px), and Alt+R Reset Demo."
+                    "Build the Alberta Civic Citizen Web Portal in frontend/ on port 3000 with explicit Demo | Live "
+                    "modes wired to http://127.0.0.1:8000 and :8080, featuring a 3-stage Home request/response agent chat "
+                    "(Research & Advise centered with Build My Plan prompt -> dynamic 40/60 Split View for Plan Review -> "
+                    "Approve & Execute), a collapsible Active Cases list expandable for full case details, a Make an Appointment "
+                    "option on every in-person or human-interaction item/step, a View Printable Paper Form option with print/mail "
+                    "flow on every cross-ministry or federal data-sharing step, plain-language citizen copy (no bare acronyms), "
+                    "multilingual Web Speech API voice in/out, real FormData upload, Proactive Next Step trigger, Citizen "
+                    "Approval Gate above y=700px, live workflow steps, 3-tab Receipts & QR Handoff Pass drawer, responsive "
+                    "topbar (0px overflow at 390px), and Alt+R Reset Demo."
                 ),
                 "acceptance_checks": [
-                    "Portal boots on http://127.0.0.1:3000 with Scenario #1 and primary HITL CTAs above y=700px at 1280x720",
-                    "Proactive trigger, HITL consent modal, live flowchart, and 3-tab Receipts/QR drawer work with 0 console errors",
+                    "Portal boots on http://127.0.0.1:3000 with Home 3-stage chat (research -> Build My Plan -> 40/60 plan review) and Proactive Next Step CTA above y=700px",
+                    "Collapsible Active Cases list, Make an Appointment booking, View Printable Paper Form modal on cross-ministry/federal steps, Citizen Approval Gate, plain-language copy without bare acronyms, and 3-tab Receipts/QR drawer work with 0 console errors",
                 ],
             },
             {

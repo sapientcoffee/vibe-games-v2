@@ -8,16 +8,18 @@ Focused strictly on the 4-slice `polyglot_adk_mcp` stack:
   - Slice 4: alberta-gov-plugin/ (Deliverable SEP-1865 AGY MCP App stdio + ui://)
 
 Lifecycle:
-  Phase 1 - Lean Contract Lock (docs/SPEC.md + docs/STATE_CONTRACT.json) -> HITL Plan Review Gate
+  Phase 1 - CUJ Discovery (docs/CUJ_BLUEPRINT.md via cuj-researcher, skipped if already present)
+            + Lean Contract Lock (docs/SPEC.md + docs/STATE_CONTRACT.json) -> HITL Plan Review Gate
   Phase 2 - Fixed 4-Way Parallel Build + Progressive Per-Service Live Boot + 3s DOM Check
             -> Interactive Testing Checkpoint (interactive_checkpoint=True default)
   Phase 3 - On-Demand FEEDBACK.md Targeted Polish (resume_from="polish", zero auto visual audit)
-  Phase 4 - Fast Verification (skips LLM e2e-verifier when all checks are green)
+  Phase 4 - Fast Verification (skips LLM demo verifier when all checks are green)
   Phase 5 - Build Summary & Live URLs
 
 Reads inputs from `args`:
   - app_name (str): Human-friendly project name
   - app_idea (str): Use case, personas, and real constraints
+  - include_cuj_research (bool, default True): Run Phase 1A As-Is vs. To-Be CUJ discovery into docs/CUJ_BLUEPRINT.md when missing
   - include_adk (bool, default True): Include Slice 2 (alberta-direct/ ADK 2.x :8080)
   - include_open_data (bool, default False): Include an external live Alberta Open Data proxy in Slice 1
   - generate_demo_script (bool, default False): Set True to generate docs/DEMO_SCRIPT.md in Phase 4
@@ -57,6 +59,11 @@ interactive_checkpoint = bool(raw_args.get("interactive_checkpoint", True))
 resume_from = str(raw_args.get("resume_from") or "start").strip().lower()
 if resume_from not in ("start", "build", "polish"):
     resume_from = "start"
+
+explicit_include_cuj_research = (
+    "include_cuj_research" in raw_args and raw_args.get("include_cuj_research") is not None
+)
+include_cuj_research = bool(raw_args.get("include_cuj_research", True))
 
 explicit_include_adk = "include_adk" in raw_args and raw_args.get("include_adk") is not None
 include_adk = bool(raw_args.get("include_adk", True))
@@ -119,6 +126,7 @@ ui_skill_path = str(plugin_root / "skills" / "vibe-ui-goa" / "SKILL.md")
 ui_design_md_path = str(plugin_root / "skills" / "vibe-ui-goa" / "assets" / "DESIGN.md")
 adk_skill_path = str(plugin_root / "skills" / "vibe-adk-agent" / "SKILL.md")
 mcp_skill_path = str(plugin_root / "skills" / "vibe-mcp-app" / "SKILL.md")
+cuj_exemplar_path = str(plugin_root / "skills" / "vibe-cuj" / "references" / "alberta-direct-cuj-exemplar.md")
 ui_themes_dir = str(plugin_root / "skills" / "vibe-ui-goa" / "assets" / "themes")
 ui_goa_brand_dir = str(plugin_root / "skills" / "vibe-ui-goa" / "assets" / "goa-brand")
 live_preview_script = str(plugin_root / "scripts" / "live_preview.py")
@@ -127,6 +135,7 @@ probe_gemini_script = str(plugin_root / "scripts" / "probe_gemini_env.mjs")
 smoke_adk_script = str(plugin_root / "scripts" / "smoke_test_adk_agent.py")
 verify_mcp_script = str(plugin_root / "scripts" / "verify_mcp_plugin.py")
 checkpoint_file = Path(workspace_dir) / ".vibe-plan-checkpoint.json"
+cuj_blueprint_file = Path(workspace_dir) / "docs" / "CUJ_BLUEPRINT.md"
 
 
 def _load_slice_scheduler():
@@ -163,6 +172,7 @@ SHARED_HYGIENE = (
     "- Never commit .env secrets, .vibe-stage.json, or print API keys in terminal logs or client bundles.\n"
     "- Expose GET /api/health returning status, live_ready, adk_reachable, agent_status, provider, and model_id (never /healthz).\n"
     "- Include an inline Alberta Shield data-URI SVG favicon in frontend/index.html so /favicon.ico never 404s.\n"
+    "- CITIZEN PLAIN-LANGUAGE RULE (NO BARE ACRONYMS): Whenever presenting information back to citizens (UI labels, chat replies, step titles, case summaries, consent prompts, receipts, MCP text summaries), avoid bare acronyms because people unfamiliar with provincial terms or programs find them unfriendly. Always spell out full program, ministry, and concept names first (e.g. 'Alberta Health Care Insurance Plan' instead of bare 'AHCIP', 'Assured Income for the Severely Handicapped' instead of bare 'AISH', 'personal details' instead of 'PII', 'your approval' instead of 'HITL', 'Connected Assistant' instead of bare 'MCP'). Only add an official abbreviation in parentheses after the full name on first mention if it helps match a government form.\n"
     "- Keep internal rubric labels ('L3 -> L4 -> L5', 'Level 3/4/5', 'Ambition Ladder' badges/pills) OUT of citizen-facing UI copy and chrome.\n"
     "- Return your final result via the finish tool matching the required JSON schema exactly."
 )
@@ -170,6 +180,27 @@ SHARED_HYGIENE = (
 # ---------------------------------------------------------------------------
 # Flat JSON schemas for child agents
 # ---------------------------------------------------------------------------
+CUJ_RESEARCH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "lead_persona": {"type": "string"},
+        "definition_of_done": {"type": "string"},
+        "key_graph_pattern": {"type": "string"},
+        "hero_ui_payoff": {"type": "string"},
+        "blueprint_markdown": {"type": "string"},
+        "summary": {"type": "string"},
+    },
+    "required": [
+        "lead_persona",
+        "definition_of_done",
+        "key_graph_pattern",
+        "hero_ui_payoff",
+        "blueprint_markdown",
+        "summary",
+    ],
+    "additionalProperties": False,
+}
+
 CONTRACT_LOCK_SCHEMA = {
     "type": "object",
     "properties": {
@@ -400,11 +431,17 @@ def write_stage_meta(
             )
         )
 
+    refreshed_workers = []
+    for worker in active_stage_workers.values():
+        if isinstance(worker, dict) and worker.get("status") in ("working", "grilling"):
+            worker["updatedAt"] = now_iso
+        refreshed_workers.append(worker)
+
     payload = {
         "updatedAt": now_iso,
         "currentStage": current_stage,
         "competition": comp_payload,
-        "workers": list(active_stage_workers.values()),
+        "workers": refreshed_workers,
     }
     if isinstance(stages_override, dict):
         payload["stages"] = stages_override
@@ -954,6 +991,8 @@ p1_commit_sha = "resumed"
 if resume_from in ("build", "polish"):
     ckpt = load_plan_checkpoint()
     if ckpt:
+        if not explicit_include_cuj_research and "include_cuj_research" in ckpt:
+            include_cuj_research = bool(ckpt["include_cuj_research"])
         if not explicit_include_adk and "include_adk" in ckpt:
             include_adk = bool(ckpt["include_adk"])
         if not explicit_include_open_data and "include_open_data" in ckpt:
@@ -978,18 +1017,18 @@ if resume_from in ("build", "polish"):
     human_plan_sha, _ = commit_paths_in_python(["docs"], "docs: apply human plan review edits before build")
     tlog(
         f"Resuming workflow at '{resume_from}' from approved Phase 1 contract "
-        f"(include_adk={include_adk}, include_open_data={include_open_data}, theme={theme_pack}, "
+        f"(include_cuj_research={include_cuj_research}, include_adk={include_adk}, include_open_data={include_open_data}, theme={theme_pack}, "
         f"slices={active_slice_schedule['total_slices']}, waves={wave_topology_summary}, docs_commit={human_plan_sha})",
         "ok",
     )
 else:
-    phase("🔍 1. Lean Contract Lock")
+    phase("🔍 1. CUJ Discovery & Lean Contract Lock")
     p1_start = time.monotonic()
     p1_started_at = now_clock()
-    write_stage_meta("plan", current_slice=0, completed_slices=0, total_slices=0)
+    write_stage_meta("ideate" if include_cuj_research else "plan", current_slice=0, completed_slices=0, total_slices=0)
     tlog(
-        f"Starting Phase 1 (Lean Contract Lock) for '{app_name}' "
-        f"(include_adk={include_adk}, include_open_data={include_open_data}, "
+        f"Starting Phase 1 (CUJ Discovery & Lean Contract Lock) for '{app_name}' "
+        f"(include_cuj_research={include_cuj_research}, include_adk={include_adk}, include_open_data={include_open_data}, "
         f"plan_review_gate={plan_review_gate}, interactive_checkpoint={interactive_checkpoint})",
         "start",
     )
@@ -1009,6 +1048,85 @@ else:
         f"W{w['wave']}[{' || '.join(w['slice_ids'])}]"
         for w in active_slice_schedule["waves"]
     )
+
+    cuj_blueprint_text = ""
+    cuj_source = "disabled"
+    if cuj_blueprint_file.is_file():
+        try:
+            cuj_blueprint_text = cuj_blueprint_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            cuj_blueprint_text = ""
+    if cuj_blueprint_text:
+        cuj_source = "existing"
+        tlog("Reusing existing docs/CUJ_BLUEPRINT.md (0s CUJ discovery overhead)", "ok")
+        set_stage_worker(
+            "cuj-researcher",
+            stage="ideate",
+            status="done",
+            activity="Reused docs/CUJ_BLUEPRINT.md",
+            role="subagent",
+            display_name="cuj-researcher",
+        )
+    elif include_cuj_research:
+        cuj_start = time.monotonic()
+        set_stage_worker(
+            "cuj-researcher",
+            stage="ideate",
+            status="working",
+            activity="Researching As-Is friction & To-Be CUJ",
+            role="subagent",
+            tool_name="search_web",
+            display_name="cuj-researcher",
+        )
+        write_stage_meta(
+            "ideate",
+            slice_schedule=active_slice_schedule,
+            slice_status_by_id=active_slice_status,
+            current_wave=0,
+            stages_override={"ideate": "working", "plan": "pending"},
+        )
+        cuj_prompt = (
+            "[vibe-role: cuj-researcher]\n"
+            f"Research the top As-Is vs. To-Be Agentic CUJ blueprint for '{app_name}'.\n"
+            f"Use case / Personas: {app_idea}\n"
+            f"Locked scoping decisions:\n{decisions_json}\n\n"
+            f"Gold-standard reference exemplar (read first if helpful for format & rigor): {cuj_exemplar_path}\n"
+            + (f"Optional Phase 0 notes:\n{precomputed_research}\n\n" if precomputed_research else "\n")
+            + "Research how citizens actually navigate this today in Alberta / Canada (or the target jurisdiction in the prompt) using search_web across official government domains (alberta.ca, wcb.ab.ca, afsc.ca, albertahealthservices.ca, canada.ca, municipal portals). "
+            "Surface concrete portals, form codes, statutory clocks, fees, core traps/deadlocks, and honest jurisdictional boundaries (identifying cross-ministry/federal steps needing printable paper forms and human/in-person steps needing appointments or professional review). "
+            "Then synthesize the To-Be Agentic CUJ mapped to Wave 1 -> Wave 2+ topological execution (depends_on, emitted_artifacts, execution_mode, assigned_actor), 3-5 mock FastAPI endpoints, a plain-language citizen glossary (no bare acronyms), Hero UI Payoff, and Recommended Anti-Scope. "
+            "If multiple personas are present in the prompt, cover each briefly plus a compact '1 Engine, N Personas' Cheat Sheet table and recommend the lead persona. "
+            "Return the complete Markdown blueprint in `blueprint_markdown` (zero em-dashes) via the finish tool."
+        )
+        cuj_res = await agent(
+            cuj_prompt,
+            schema=CUJ_RESEARCH_SCHEMA,
+            role="CUJ & As-Is Researcher",
+            type_name="cuj-researcher",
+            model="inherit",
+        )
+        raw_md = str(cuj_res.get("blueprint_markdown") or "").replace("\u2014", " - ").strip()
+        if raw_md:
+            cuj_blueprint_file.parent.mkdir(parents=True, exist_ok=True)
+            cuj_blueprint_file.write_text(raw_md + "\n", encoding="utf-8")
+            cuj_blueprint_text = raw_md
+            cuj_source = "researched"
+        cuj_secs = time.monotonic() - cuj_start
+        set_stage_worker(
+            "cuj-researcher",
+            stage="ideate",
+            status="done",
+            activity=f"Locked CUJ ({cuj_res.get('key_graph_pattern', 'Agentic DAG')})",
+            role="subagent",
+            display_name="cuj-researcher",
+        )
+        tlog(
+            f"Phase 1A CUJ discovery complete in {format_duration(cuj_secs)} "
+            f"(lead={cuj_res.get('lead_persona', 'primary')}, pattern={cuj_res.get('key_graph_pattern', 'DAG')}, "
+            f"payoff={cuj_res.get('hero_ui_payoff', '')[:80]})",
+            "ok",
+        )
+
     set_stage_worker(
         "architect-spec-writer",
         stage="plan",
@@ -1027,11 +1145,15 @@ else:
     )
 
     adk_contract_line = (
-        "- Slice 2 (alberta-direct/, port 8080): ADK 2.x google.adk.workflow.Workflow (START -> workflow_planner -> ministry_executor) "
-        "with BuiltInPlanner(include_thoughts=True), AgentTool-isolated google_search researcher, lazy OpenAPIToolset reading "
-        "http://127.0.0.1:8000/openapi.json (ZERO hardcoded ministry wrappers), before_tool_callback native HITL request_confirmation "
-        "on mutating prefixes (update_, submit_, register_, apply_, disburse_), and after_tool_callback syncing "
-        "{'audit_receipts': [receipt]} to /workflow-state.\n"
+        "- Slice 2 (alberta-direct/, port 8080): ADK 2.x google.adk.workflow.Workflow with sequential stage-gated conditional routing "
+        "(START -> workflow_planner -> END during 'research' and 'plan_review' turns, and -> ministry_executor ONLY when "
+        "executing an approved plan after the HITL Consent Gate) using BuiltInPlanner(include_thoughts=True), "
+        "AgentTool-isolated google_search researcher with a 4-tier jurisdictional domain guide (Provincial alberta.ca, Crown/Agencies wcb.ab.ca/afsc.ca/albertahealthservices.ca, Federal canada.ca, Municipal edmonton.ca/calgary.ca/reddeer.ca; 1-2 domains per sub-query), "
+        "canonical session.state['citizen_profile'] ('Tell It Once' entity store) + session.state['emitted_artifacts'], "
+        "enriched WorkflowPlan DAG schema (depends_on, wave, execution_mode: auto_api|hitl_consent|manual_in_person|professional_review, assigned_actor, required_inputs, emitted_artifacts), "
+        "lazy OpenAPIToolset reading http://127.0.0.1:8000/openapi.json (ZERO hardcoded ministry wrappers), "
+        "before_tool_callback native HITL request_confirmation on mutating prefixes (update_, submit_, register_, apply_, disburse_, book_), "
+        "and after_tool_callback syncing citizen_profile, emitted_artifacts, and {'audit_receipts': [receipt]} to /workflow-state.\n"
         if include_adk
         else ""
     )
@@ -1040,10 +1162,17 @@ else:
         if include_open_data
         else "(no external live Open Data proxy required on Pass 1), and "
     )
+    cuj_block = (
+        "AUTHORITATIVE CUJ BLUEPRINT (from docs/CUJ_BLUEPRINT.md - map its As-Is traps, Wave DAG, mock FastAPI routes, "
+        "paper-form seams, human appointment steps, plain-language glossary, and Hero UI Payoff directly into docs/SPEC.md and docs/STATE_CONTRACT.json):\n"
+        f"{cuj_blueprint_text[:10000]}\n\n"
+        if cuj_blueprint_text
+        else ""
+    )
     research_block = (
         f"Optional public-data citations from Phase 0:\n{precomputed_research}\n\n"
         if precomputed_research
-        else "Public-data citations: use well-known official alberta.ca / canada.ca program URLs matching the use case.\n\n"
+        else "Public-data citations: use official public URLs grounded in docs/CUJ_BLUEPRINT.md (or matching alberta.ca / canada.ca program URLs).\n\n"
     )
     port_map_desc = "(:8000, :8080, :3000, stdio MCP)" if include_adk else "(:8000, :3000, stdio MCP)"
 
@@ -1056,34 +1185,44 @@ else:
         f"Reference Skills & Official GoA DESIGN.md: {ui_skill_path}, {ui_design_md_path}, {adk_skill_path}, {mcp_skill_path}\n"
         f"- Preferred Alberta Theme Pack: '{requested_theme_pack}'\n"
         f"- Preferred UX Archetype: '{requested_ux_archetype}'\n\n"
+        f"{cuj_block}"
         f"{research_block}"
         "FIXED 4-SLICE ARCHITECTURE ('One Brain, Two Surfaces, Explicit Demo + Live Modes'):\n"
-        "- Slice 1 (backend/, port 8000): Shared FastAPI server holding in-memory CITIZEN_STATE, GET /api/health (reporting live_ready + adk_reachable), "
-        "GET/POST /workflow-state, POST /workflow/run (invoking live ADK :8080 and surfacing clear error status rather than silently faking agent success), "
-        "POST /webhook/proactive-trigger, POST /consent/approve invoking actual idempotent ministry handlers directly, POST /conflicts/resolve, POST /reset, "
+        "- Slice 1 (backend/, port 8000): Shared FastAPI server holding in-memory CITIZEN_STATE (including plan_status, messages[] chat history, active_cases[] list, and appointments[]), GET /api/health (reporting live_ready + adk_reachable), "
+        "GET/POST /workflow-state, POST /workflow/run (invoking live ADK :8080 supporting the 3-stage citizen flow: 'research' initial research & checklist asking whether to build a plan, 'plan_review' turning that list into structured steps for UI review without mutating anything, and 'execution' only after approval, plus 'chat' for quick Q&A; surfacing clear error status rather than silently faking agent success), "
+        "POST /webhook/proactive-trigger, POST /consent/approve invoking actual idempotent ministry handlers directly and syncing active_cases[], POST /appointments/book for steps/items requiring in-person or human interaction, POST /paper-form/select when the citizen prefers a pre-populated printable paper form to mail to another provincial ministry or federal department instead of sending data electronically, POST /conflicts/resolve, POST /reset, "
         f"{open_data_line}"
-        "3-5 mocked transactional ministry endpoints guarded by API-side _verify_consent_grant (HTTP 403) with rich OpenAPI docstrings at /openapi.json.\n"
+        "3-5 mocked transactional ministry endpoints guarded by API-side _verify_consent_grant (HTTP 403) with rich OpenAPI docstrings at /openapi.json. All citizen-facing strings spell out full provincial program/agency names (no bare acronyms).\n"
         f"{adk_contract_line}"
         "- Slice 3 (frontend/, port 3000): Official GoA Citizen Web Portal (`alberta-direct` theme pack + scoped `.goa-*` components + bundled `/goa-brand/alberta-shield.svg` & `/goa-brand/alberta-wordmark.svg`) "
         "with an EXPLICIT `Demo | Live` header switch (`mode-fixture-button`, `mode-live-button`): Demo Mode runs 100% self-contained from docs/STATE_CONTRACT.json example data; "
         "Live Mode connects directly to :8000 and :8080 with clear status/error visibility (ZERO silent fake fallback). "
-        "Full Pass-1 workspace: Simple Launch (`Home`) -> `40/60` Split (`Active Case`), Verified Account + Acting-For Delegate toggle, amber Proactive Next Step card, "
-        "multilingual EN/FR + Web Speech API voice, multipart FormData upload, collapsible AI Thinking strip, 4-state workflow cards, HITL Masked-PII Consent Gate above y=700px, "
-        "3-tab Receipts/QR Handoff Pass/MCP proof, Policy & Data Minimization Audit drawer, My Data & Conflicts radio resolver, official `.ab-footer`, 0px mobile overflow at 390px, and Alt+R Reset Demo.\n"
+        "Full Pass-1 workspace: **`Home`** (`nav-home`) acts as a calm, verified **request/response agent chat interface** (with Verified Account + Acting-For Delegate toggle and compact amber Proactive Next Step card) following a 3-stage flow: "
+        "(1) **Research & Advise** stays centered in chat, showing what the agent found, listing what needs to be done with official source links, and asking whether the citizen wants to build a plan (`build-plan-btn`) without executing anything yet; "
+        "(2) **Build Plan & Review in UI** dynamically alters into the **`40/60` Split View** when the citizen asks to build the plan (or clicks `Build My Plan` / `Review & Start`), presenting the structured steps in a **Review Your Plan** state before anything runs; "
+        "(3) **Approve & Execute** runs ministry actions only after explicit citizen approval. "
+        "**`Active Cases`** (`nav-active-cases`) renders a **collapsible list of active cases** (`active_cases[]`) expandable inline to show full case details, steps, approval gates, and receipts; "
+        "every item or step requiring an in-person visit or human interaction offers a **`Make an Appointment`** option (`book-appointment-btn` / `confirm-appointment-btn`, synced to `POST /appointments/book` in Live Mode and local state in Demo Mode); "
+        "every step suggesting sending data to another provincial ministry or federal department also offers a **`View Printable Paper Form`** option (`paper-form-btn` / `print-paper-form-btn` / `choose-paper-mail-btn`) opening a print-ready pre-populated paper form modal with mailing address, signature lines, and `I Will Mail This Myself` choice so the citizen never has to send data electronically; "
+        "plain-language citizen copy with NO bare acronyms, multilingual EN/FR + Web Speech API voice, multipart FormData upload, collapsible AI Thinking strip, 4-state workflow cards, Citizen Approval Gate above y=700px, "
+        "3-tab Receipts/QR Handoff Pass/Connected Assistant proof, Policy & Data Minimization Audit drawer, My Data & Conflicts radio resolver, official `.ab-footer`, 0px mobile overflow at 390px, and Alt+R Reset Demo.\n"
         "- Slice 4 (alberta-gov-plugin/, stdio MCP + ui://alberta-workflow/flow): Deliverable SEP-1865 AGY MCP App plugin with official Alberta Shield logo (`assets/logo.svg`), "
-        "scenario-agnostic outer tools (run_citizen_workflow, approve_pending_action, show_workflow_status), MIME text/html;profile=mcp-app, "
+        "scenario-agnostic outer tools (run_citizen_workflow, approve_pending_action, show_workflow_status) returning plain-language summaries without bare acronyms, MIME text/html;profile=mcp-app, "
         "single-file HTML bundle via @modelcontextprotocol/ext-apps + vite-plugin-singlefile using app.callServerTool().\n\n"
         "Create ONLY these 2 contract files (zero em-dashes, do NOT write docs/DESIGN.md, docs/SLICES.md, or app code yet; docs/FEEDBACK.md already exists):\n"
         f"1. docs/SPEC.md (STRICTLY <= 90 lines): Port map {port_map_desc}, locked personas & constraints, exact 3-5 mocked ministry FastAPI routes "
-        "(with _verify_consent_grant HTTP 403 guard), POST /conflicts/resolve, POST /workflow/run live ADK behavior, "
+        "(with _verify_consent_grant HTTP 403 guard), POST /appointments/book, POST /paper-form/select, POST /conflicts/resolve, POST /workflow/run live ADK 3-stage request/response behavior (`response_type: 'research' | 'plan_review' | 'execution' | 'chat'`), "
         + ("optional GET /open-data/live proxy, " if include_open_data else "")
         + ("ADK 2.x Workflow & OpenAPIToolset contract, " if include_adk else "")
-        + "scenario-agnostic MCP tool list, official GoA theme & `alberta_direct_workspace` layout summary (1280x720 projector legibility, html 16px / body >= 15px, zero sub-12px badges, zero internal L3/L4/L5 labels), "
-        "explicit Demo Mode vs Live Mode rules, Real vs. Mocked ledger boundary, and <= 12 core data-testid hooks (nav-home, nav-active-case, nav-conflicts, proactive-launch-cta, proactive-trigger-btn, consent-approve-btn, receipts-drawer-toggle, audit-drawer-toggle, tool-trace-card, demo-reset-btn, mode-live-button, mode-fixture-button).\n"
+        + "scenario-agnostic MCP tool list, official GoA theme & `alberta_direct_workspace` layout summary (Home 3-stage chat: Research & Advise -> Build Plan & Review in 40/60 Split UI -> Approve & Execute; Active Cases collapsible list; Make an Appointment option on in-person/human steps; View Printable Paper Form option on cross-ministry/federal data-sharing steps; plain-language copy with NO bare acronyms; 1280x720 projector legibility, html 16px / body >= 15px, zero sub-12px badges, zero internal L3/L4/L5 labels), "
+        "explicit Demo Mode vs Live Mode rules, Real vs. Mocked ledger boundary, and <= 20 core data-testid hooks (nav-home, nav-active-cases, nav-conflicts, home-chat-input, home-chat-submit, build-plan-btn, proactive-launch-cta, proactive-trigger-btn, consent-approve-btn, paper-form-btn, print-paper-form-btn, choose-paper-mail-btn, book-appointment-btn, confirm-appointment-btn, receipts-drawer-toggle, audit-drawer-toggle, tool-trace-card, demo-reset-btn, mode-live-button, mode-fixture-button).\n"
         "2. docs/STATE_CONTRACT.json: Complete valid JSON matching the shared GET /workflow-state & ui://alberta-workflow/flow contract AND serving as the rich self-contained Demo Mode scenario payload "
-        "(session_id, persona, acting_as, personas[], proactive_next_step, metrics, thoughts[], steps[] with id/agency/jurisdiction/action/mode/status/boundary_reason/policy_citation/receipt_id, "
+        "(session_id, plan_status, persona, acting_as, personas[], citizen_profile canonical 'Tell It Once' entity store with source/verified_fields[] containing key/label/masked_value/verified/shared_with[], emitted_artifacts dict mapping Wave 1 artifact keys to reference IDs, proactive_next_step, metrics, thoughts[], messages[] for Home request/response chat, demo_chat_replies[] including a Turn-1 'research' reply listing what needs to be done with offer_plan_build: true staying in centered chat AND a Turn-2 'plan_review' reply converting that list into DAG steps[] and expanding the 40/60 split for UI review, "
+        "detail_view with kind/title/summary/items[] (each item supporting requires_human_interaction/appointment_options/appointment), active_case_id, active_cases[] containing 2-3 realistic active cases each with id/case_number/title/summary/status/updated_at/acting_as/steps[]/pending_consent/qr_express_pass/audit_receipts[], "
+        "top-level steps[] synced to active case with id/wave/depends_on/agency/jurisdiction/action/execution_mode ('auto_api'|'hitl_consent'|'manual_in_person'|'professional_review')/assigned_actor/required_inputs/emitted_artifacts/status/shares_data_externally/paper_form/requires_human_interaction/appointment_options/appointment/boundary_reason/policy_citation/receipt_id (where every cross-ministry or federal data-sharing step includes a populated paper_form object with form_code, form_title, recipient_agency, mailing_address, prefilled_fields[], enclosures[], instructions, chosen_paper_mail), appointments[], "
         "pending_consent with required/tool_name/masked_pii, conflicts[] with id/field_label/options/affected_services/resolved, data_minimization with shared[]/withheld[], "
-        "qr_express_pass with enabled/pass_code/registry_checklist, audit_receipts[], open_data_snapshot, honest_boundaries[], real_vs_mocked[], path_to_real).\n\n"
+        "qr_express_pass with enabled/pass_code/registry_checklist, audit_receipts[], open_data_snapshot, honest_boundaries[], real_vs_mocked[], path_to_real). "
+        "IMPORTANT: Every citizen-facing title, agency name, step action, message, and summary in docs/STATE_CONTRACT.json MUST spell out full provincial program/ministry names in plain language and avoid bare acronyms!\n\n"
         "Verify docs/STATE_CONTRACT.json parses as valid JSON: python3 -m json.tool docs/STATE_CONTRACT.json\n"
         "Do NOT run git commit (committed deterministically in Python right after you finish).\n"
         f"{SHARED_HYGIENE}"
@@ -1113,6 +1252,9 @@ else:
     save_plan_checkpoint(
         {
             "architecture_track": "polyglot_adk_mcp",
+            "include_cuj_research": include_cuj_research,
+            "cuj_source": cuj_source,
+            "cuj_blueprint_ready": bool(cuj_blueprint_text),
             "include_adk": include_adk,
             "include_open_data": include_open_data,
             "generate_demo_script": generate_demo_script,
@@ -1136,10 +1278,10 @@ else:
     )
 
     p1_secs = time.monotonic() - p1_start
-    phase_timings.append(("🔍 1. Lean Contract Lock", p1_started_at, now_clock(), p1_secs))
+    phase_timings.append(("🔍 1. CUJ Discovery & Contract Lock", p1_started_at, now_clock(), p1_secs))
     tlog(
         f"Phase 1 complete in {format_duration(p1_secs)} "
-        f"(include_adk={include_adk}, include_open_data={include_open_data}, theme={theme_pack}, "
+        f"(cuj_source={cuj_source}, include_adk={include_adk}, include_open_data={include_open_data}, theme={theme_pack}, "
         f"spec={spec_res['spec_line_count']} lines, state_json_valid={spec_res['state_json_valid']}, commit={p1_commit_sha})",
         "ok",
     )
@@ -1154,12 +1296,14 @@ else:
             stages_override={"ideate": "done", "plan": "done"},
             gate="plan_review_gate",
         )
+        cuj_doc_line = "  - `docs/CUJ_BLUEPRINT.md`\n" if cuj_blueprint_text else ""
         plan_gate_md = (
             f"## ✋ HITL Plan Review Gate: {app_name}\n\n"
-            f"- **Stack**: `polyglot_adk_mcp` | **Include ADK**: `{include_adk}` | **Open Data Proxy**: `{include_open_data}`\n"
+            f"- **Stack**: `polyglot_adk_mcp` | **CUJ Discovery**: `{cuj_source}` | **Include ADK**: `{include_adk}` | **Open Data Proxy**: `{include_open_data}`\n"
             f"- **Model**: `{active_model_id}` | **Theme**: `{theme_pack}` (`{ux_archetype}`)\n"
             f"- **Fixed Wave 1 Topology**: `{active_slice_schedule['total_slices']}` parallel slices (`{wave_topology_summary}`)\n"
             "- **Locked Contract Files to Review / Edit**:\n"
+            f"{cuj_doc_line}"
             "  - `docs/SPEC.md`\n"
             "  - `docs/STATE_CONTRACT.json`\n\n"
             "**Next Step**: Present `plan_review.md` (`RequestFeedback: true`) to the user. Once approved (or after applying edits to `docs/*`), resume Phase 2 by re-running `vibe_sprint_workflow.py` with `\"resume_from\": \"build\"`.\n"
@@ -1168,6 +1312,9 @@ else:
             "status": "paused_at_plan_review_gate",
             "app_name": app_name,
             "architecture_track": "polyglot_adk_mcp",
+            "include_cuj_research": include_cuj_research,
+            "cuj_source": cuj_source,
+            "cuj_blueprint_ready": bool(cuj_blueprint_text),
             "include_adk": include_adk,
             "include_open_data": include_open_data,
             "model_id": active_model_id,
@@ -1268,7 +1415,7 @@ else:
         f"- Put `@import \"tailwindcss\";` followed immediately by `@import \"./styles/themes/{theme_pack}.css\";` in `frontend/src/index.css` so Tailwind v4 `@theme inline` tokens (`bg-alberta-navy`, `bg-emerald-tint`, `bg-amber-tint`, `border-warm-amber`, `bg-sky-tint`, `bg-indigo-ai-tint`, etc.) AND scoped official `.goa-*` components (`.goa-callout`, `.goa-button`, `.goa-table`, `.ab-skiplinks`, `.ab-footer`) compile cleanly together! ENFORCE `html {{ font-size: 16px; }}` with `body {{ font-size: 15px; }}`!\n"
         "- OFFICIAL GOA BRANDING: Official Alberta SVG assets are ALREADY pre-seeded in `frontend/public/goa-brand/`: render BOTH `/goa-brand/alberta-shield.svg` and `/goa-brand/alberta-wordmark.svg` (switching to `/goa-brand/alberta-wordmark-dark.svg` in dark mode) alongside the service title in the top bar, plus the wordmark in `.ab-footer`, paired with the slim `Alpha` prototype strip.\n"
         "- STRICTLY DISALLOW sub-12px classes (`text-[11px]`, `text-[10px]`, `text-[9px]`) anywhere in JSX/CSS; smallest allowed badge/label class is `text-xs` / `text-label-sm` (12px at 16px root).\n"
-        "- AUTHENTIC CITIZEN-FACING COPY: Do NOT display internal rubric labels like 'L3 -> L4 -> L5', 'Level 3/4/5', or 'Ambition Ladder' badges/pills anywhere in the UI.\n"
+        "- AUTHENTIC CITIZEN-FACING COPY (NO BARE ACRONYMS): Spell out full provincial program, agency, and service names in plain language everywhere citizens read them (e.g. 'Alberta Health Care Insurance Plan' instead of bare 'AHCIP', 'Assured Income for the Severely Handicapped' instead of bare 'AISH', 'personal details' instead of 'PII', 'your approval' instead of 'HITL', 'Connected Assistant' instead of bare 'MCP'). Do NOT display internal rubric labels like 'L3 -> L4 -> L5', 'Level 3/4/5', or 'Ambition Ladder' badges/pills anywhere in the UI.\n"
         "- Projector legibility: body >= 15px, large tabular-nums KPIs (28-36px), primary CTAs >= 44px, ZERO raw emoji icons in chrome, ZERO nested Cardocalypse boxes, GoA sentence-case headings.\n"
     )
 
@@ -1303,20 +1450,25 @@ else:
                 else "  6. *(Optional Open Data skipped on Pass 1)*: keep `open_data_snapshot` populated from `persona_seed.json`.\n"
             )
             adk_run_rule = (
-                "  5. `POST /workflow/run` -> accepts `{ goal, persona_id, image_note?, allow_mock_fallback?: false }` (plus multipart `FormData` document upload route `POST /workflow/upload` for real `File` bytes). "
-                "Calls the live ADK 2.x agent on `os.getenv('ADK_URL', 'http://127.0.0.1:8080')` and returns updated `CITIZEN_STATE` with `execution_mode: 'live_adk'`. "
+                "  5. `POST /workflow/run` (and alias `POST /chat`) -> accepts `{ goal/message, intent?: 'research'|'build_plan'|'execute'|'chat', history?, persona_id, image_note?, allow_mock_fallback?: false }` (plus multipart `FormData` document upload route `POST /workflow/upload` for real `File` bytes). "
+                "Calls the live ADK 2.x agent on `os.getenv('ADK_URL', 'http://127.0.0.1:8080')`, appends the citizen request and plain-language agent response (no bare acronyms!) into `CITIZEN_STATE['messages']`, and preserves the 3-stage citizen flow: "
+                "`response_type: 'research'` (initial research findings + list of what needs to be done + `offer_plan_build: true` asking whether to build a plan, zero ministry writes), "
+                "`response_type: 'plan_review'` (when the citizen asks to build the plan, converts the list into structured `steps[]` with `plan_status: 'awaiting_review'` and `paper_form` metadata on cross-ministry/federal steps for UI review without executing writes), "
+                "`response_type: 'execution'` (only after approval), or `'chat'` for quick Q&A. Syncs any newly created or updated workflow into `active_cases[]`, and returns updated `CITIZEN_STATE` with `execution_mode: 'live_adk'`. "
                 "If ADK `:8080` is unreachable or returns an error (and `allow_mock_fallback` is not explicitly true), return HTTP 503 JSON `{ error, execution_mode: 'adk_error', adk_url, detail }` so Live Mode NEVER silently pretends the agent ran!\n"
                 if include_adk
-                else "  5. `POST /workflow/run` -> accepts `{ goal, persona_id, image_note? }` (plus multipart `FormData` upload route `POST /workflow/upload`) to execute the workflow against the mocked ministry handlers and return updated `CITIZEN_STATE` with `execution_mode: 'live_backend'`.\n"
+                else "  5. `POST /workflow/run` (and alias `POST /chat`) -> accepts `{ goal/message, intent?: 'research'|'build_plan'|'execute'|'chat', history?, persona_id, image_note? }` (plus multipart `FormData` upload route `POST /workflow/upload`) following the 3-stage flow (`response_type: 'research' | 'plan_review' | 'execution' | 'chat'`, updating `plan_status`, `messages[]`, `steps[]`, and `active_cases[]`) and returns updated `CITIZEN_STATE` with `execution_mode: 'live_backend'`.\n"
             )
             kind_instructions = (
                 "You own Slice 1 (`backend/`, port 8000): the Single Shared FastAPI Backend & Mock Ministry API Hub.\n"
-                "- Create `backend/persona_seed.json` (seeding personas, citations, and initial state from `docs/STATE_CONTRACT.json`) and `backend/server.py` (FastAPI `app`).\n"
+                "- Create `backend/persona_seed.json` (seeding personas, `plan_status`, initial `messages[]`, 2-3 realistic `active_cases[]`, `paper_form` payloads on every cross-ministry or federal data-sharing step, citations, and initial state from `docs/STATE_CONTRACT.json`, spelling out all provincial program and ministry names in plain language without bare acronyms) and `backend/server.py` (FastAPI `app`).\n"
                 "- Implement ALL required endpoints on `app`:\n"
                 "  1. `GET /api/health` -> HTTP 200 JSON `{ status: 'ok', live_ready: true, adk_reachable: <quick 1.5s probe to ADK_URL or false>, agent_status: 'ready'|'adk_unreachable', provider, model_id }` (never `/healthz`).\n"
-                "  2. `GET /workflow-state` -> returns live shared `CITIZEN_STATE` matching `docs/STATE_CONTRACT.json`. Also support `POST /workflow-state` (merging `{'audit_receipts': [receipt]}` and state sync from ADK), `POST /conflicts/resolve` (`{ conflict_id, selected_value }`), and `POST /reset` (restores Scenario #1 cleanly for `Alt+R`).\n"
-                "  3. `POST /webhook/proactive-trigger` -> simulates an upstream proactive life event updating `CITIZEN_STATE` with pending consent & citations.\n"
-                "  4. `POST /consent/approve` -> approves or revokes `pending_consent` (masked PII), issues an approved `consent_grant_id`, invokes the actual idempotent `/ministries/*` handlers directly (do NOT only mutate status flags in memory!), marks matching `steps[]` completed with confirmation `receipt_id`, appends to `audit_receipts`, and returns updated `CITIZEN_STATE`.\n"
+                "  2. `GET /workflow-state` -> returns live shared `CITIZEN_STATE` matching `docs/STATE_CONTRACT.json` (including `plan_status`, canonical `citizen_profile` 'Tell It Once' store, `emitted_artifacts`, `messages[]`, `detail_view`, `active_case_id`, `active_cases[]`, and synced top-level DAG `steps[]`/`pending_consent`). Also support `POST /workflow-state` (merging `citizen_profile`, `emitted_artifacts`, `{'audit_receipts': [receipt]}`, and state sync from ADK), `POST /conflicts/resolve` (`{ conflict_id, selected_value }`), and `POST /reset` (restores Scenario #1 cleanly for `Alt+R`).\n"
+                "  3. `POST /webhook/proactive-trigger` -> simulates an upstream proactive life event updating `CITIZEN_STATE` (including `citizen_profile` + `active_cases[]` + `messages[]`) with `plan_status: 'awaiting_review'`, pending consent, and citations in plain language.\n"
+                "  4. `POST /consent/approve` -> accepts `{ session_id?, case_id?, approved }` to approve or revoke `pending_consent` (masked personal details), issues an approved `consent_grant_id`, and executes approved steps in **deterministic topological waves** derived from `step.depends_on`: invoke actual idempotent `/ministries/*` handlers for Wave 1 (do NOT only mutate status flags in memory!), capture emitted reference IDs into `CITIZEN_STATE['emitted_artifacts']`, automatically unlock and hydrate Wave 2 handlers once upstream dependencies succeed, cleanly pause any `manual_in_person` or `professional_review` step (leaving its downstream dependents in `'waiting_on_dependency'` without blocking independent branches), mark completed steps with confirmation `receipt_id`, update `plan_status`, sync the matching case inside `active_cases[]`, append to `audit_receipts`, and return updated `CITIZEN_STATE`.\n"
+                "  4b. `POST /appointments/book` -> accepts `{ session_id?, case_id?, step_id, appointment_type, location, date_time, notes? }` for any step or detail item requiring an in-person visit or human interaction; creates a confirmation code, attaches `appointment` onto the matching step/item, appends to `appointments[]` and `audit_receipts`, updates `qr_express_pass` and `active_cases[]`, and returns updated `CITIZEN_STATE`.\n"
+                "  4c. `POST /paper-form/select` -> accepts `{ session_id?, case_id?, step_id, delivery_method: 'paper_mail' }` when the citizen prefers printing and mailing a pre-populated paper form to another provincial ministry or federal department instead of sending data electronically; marks `step.paper_form.chosen_paper_mail = true`, sets `step.status = 'paper_form_ready'`, clears electronic transmission for that step, appends a plain-language audit receipt (`'Citizen selected printable paper form to mail directly; no data transmitted electronically'`), syncs `active_cases[]`, and returns updated `CITIZEN_STATE`.\n"
                 f"{adk_run_rule}"
                 f"{open_data_item}"
                 "  7. **3-5 Mocked Transactional Ministry Endpoints** (per `docs/SPEC.md`) with **rich, explicit FastAPI docstrings, Pydantic models, and descriptive operation IDs** (`update_*`, `submit_*`, `register_*`, `apply_*`, `verify_*`) so ADK's `OpenAPIToolset` auto-discovers them from `GET /openapi.json`. **SECURITY GUARD**: Every `/ministries/*` write route MUST enforce an API-side `_verify_consent_grant(consent_grant_id)` guard returning `HTTP 403` when `consent_grant_id` is missing or unapproved.\n"
@@ -1335,9 +1487,13 @@ else:
                 "- STRICT WAVE 1 SPEED RULE: Focus ONLY on: scaffold -> implement `Workflow` (`OpenAPIToolset` + HITL `before_tool_callback` + `after_tool_callback`) -> `py_compile` -> `smoke_test_adk_agent.py --soft-quota`. Do NOT write exhaustive pytest suites or run `agents-cli eval run` during Wave 1 (evals belong in optional `/vibe-e2e`).\n"
                 "- Scaffold `alberta-direct/` using `CI=1 HOME=/tmp/vibe-acli-home agents-cli create alberta-direct --agent adk --deployment-target cloud_run --prototype --yes --skip-checks --output-dir .` (or write `alberta-direct/pyproject.toml` + `alberta-direct/app/agent.py` cleanly if `agents-cli` is unavailable). **ADC RULE**: Only override `HOME=/tmp/vibe-acli-home` for `agents-cli create`; preserve real `$HOME` and `GOOGLE_APPLICATION_CREDENTIALS` for all other commands so Vertex ADC does not fail with `DefaultCredentialsError`.\n"
                 "- Build `alberta-direct/app/agent.py` strictly following the ADK 2.x pattern:\n"
-                "  1. Outer graph: `google.adk.workflow.Workflow` (`START -> workflow_planner -> ministry_executor`) - avoid deprecated `SequentialAgent`/`ParallelAgent`.\n"
-                "  2. Node 1 (`workflow_planner`, `LlmAgent`): reads `os.getenv('MODEL_ID')`, attaches `BuiltInPlanner(thinking_config=types.ThinkingConfig(include_thoughts=True))`, calls `alberta_policy_researcher` wrapped inside **`AgentTool`** (isolating `google_search` targeting `site:alberta.ca` and `site:canada.ca` to avoid `400 INVALID_ARGUMENT` multi-tool conflicts), and emits typed `output_schema=WorkflowPlan` with `output_key='workflow_plan'` classifying steps as `auto_api`, `requires_consent`, or `in_person_qr`.\n"
-                "  3. Node 2 (`ministry_executor`, `LlmAgent`): reads `{workflow_plan?}`, dynamically discovers endpoints via **`OpenAPIToolset`** pointed at `os.getenv('BACKEND_URL', 'http://127.0.0.1:8000') + '/openapi.json'` (ZERO hardcoded ministry wrappers! Initialize lazily or gracefully tolerate offline `:8000` during parallel build), attaches `before_tool_callback` calling `tool_context.request_confirmation` on mutating prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`) with masked PII, and attaches `after_tool_callback` appending receipts to `tool_context.state['audit_receipts']` and POSTing to `http://127.0.0.1:8000/workflow-state` using the exact JSON envelope `{\"audit_receipts\": [receipt]}` where `receipt` MUST include a valid `policy_citation` URL (`https://...`), `execution_mode` (`'live'` or `'fixture'`), and `initiated_by` (non-fatal if `:8000` is still booting).\n"
+                "  1. Outer graph: `google.adk.workflow.Workflow` with **sequential stage-gated conditional routing** (avoid deprecated `SequentialAgent`/`ParallelAgent`): `START -> workflow_planner`, then route conditionally to `END` when `workflow_plan.response_type` is `'research'`, `'plan_review'`, or `'chat'` (so the agent NEVER branches Plan Synthesizer to Consent and Executor in parallel and NEVER executes ministry tools during initial research or plan-building!), and route to `ministry_executor` ONLY when `workflow_plan.response_type == 'execution'` (after the citizen explicitly approved the plan/steps at the HITL Consent Gate).\n"
+                "  2. Node 1 (`workflow_planner`, `LlmAgent`): reads `os.getenv('MODEL_ID')` and enforces `os.environ['GOOGLE_CLOUD_LOCATION'] = 'global'` when `MODEL_ID` starts with `gemini-4` or `gemini-3` (so stale regional shell vars like `us-central1` never 404 on Vertex AI), attaches `BuiltInPlanner(thinking_config=types.ThinkingConfig(include_thoughts=True))`, populates canonical `session.state['citizen_profile']` ('Tell It Once' entity store) from multimodal chat/voice/document/webhook intake via `citizen_profile_updates`, calls `alberta_policy_researcher` wrapped inside **`AgentTool`** (isolating `google_search` with a **4-tier jurisdictional domain allowlist**: Provincial `site:alberta.ca`, Crown/Agencies `site:wcb.ab.ca` / `site:afsc.ca` / `site:albertahealthservices.ca`, Federal `site:canada.ca`, Municipal `site:edmonton.ca` / `site:calgary.ca` / `site:reddeer.ca`, instructing targeted 1-2 domain sub-queries to avoid `400 INVALID_ARGUMENT` or degraded OR-chain results), and emits typed `output_schema=WorkflowPlan` with `output_key='workflow_plan'` enforcing the **3-Stage Citizen Flow**:\n"
+                "     - **Stage 1 (`response_type: 'research'`)** *(Default on initial conversation)*: Do NOT execute or submit anything. Present plain-language findings from research with official links, list **what needs to be done** (`detail_items[]`), set `offer_plan_build: true`, and explicitly ask: *'Would you like me to build a step-by-step plan for you?'*\n"
+                "     - **Stage 2 (`response_type: 'plan_review'`)** *(When the citizen says 'build the plan' / 'yes' / clicks Build My Plan)*: Turn the researched list into structured DAG `steps[]` where every step specifies `id`, `wave` (`1, 2, ...`), `depends_on: list[str]`, `execution_mode` (`'auto_api'`, `'hitl_consent'`, `'manual_in_person'`, or `'professional_review'`), `assigned_actor` (`'Alberta Direct'`, `'Citizen'`, `'Family Delegate'`, `'Caseworker'`, `'Registry Agent'`, `'Legal Advisor'`), `required_inputs: list[str]`, and `emitted_artifacts: list[str]`; mark `requires_human_interaction: true` with `appointment_options` on `manual_in_person` / `professional_review` steps; mark `shares_data_externally: true` and populate `paper_form` with `form_code`, `form_title`, `recipient_agency`, `mailing_address`, `prefilled_fields`, `enclosures`, and `instructions` on EVERY step that sends data to another provincial ministry or federal department, and ask the citizen to **review the plan in the UI** before anything runs. Still ZERO mutating tool execution!\n"
+                "     - **Stage 3 (`response_type: 'execution'`)** *(ONLY when the citizen has explicitly approved the plan or consent step)*: Route to `ministry_executor` to run approved actions in topological wave order.\n"
+                "     - System instructions MUST direct the agent to spell out full provincial program and ministry names in plain language and NEVER use bare unexplained acronyms (`AHCIP`, `AISH`, `FOIP`, `WCB`, `CRA`, `PII`, `HITL`, `MCP`).\n"
+                "  3. Node 2 (`ministry_executor`, `LlmAgent`): reads `{workflow_plan?}`, `{citizen_profile?}`, and `{emitted_artifacts?}` ONLY during `'execution'` turns, hydrates OpenAPI tool parameters from the canonical `citizen_profile` ('Tell It Once') and upstream Wave 1 reference IDs, executes approved steps in topological wave order derived from `depends_on` (pausing `manual_in_person` / `professional_review` steps and their dependents without blocking independent branches), dynamically discovers endpoints via **`OpenAPIToolset`** pointed at `os.getenv('BACKEND_URL', 'http://127.0.0.1:8000') + '/openapi.json'` (ZERO hardcoded ministry wrappers! Initialize lazily or gracefully tolerate offline `:8000` during parallel build), attaches `before_tool_callback` calling `tool_context.request_confirmation` on mutating prefixes (`update_`, `submit_`, `register_`, `apply_`, `disburse_`, `book_`) with masked personal details and a plain-language `hint` spelling out the full program/ministry name (no bare acronyms), and attaches `after_tool_callback` appending receipts to `tool_context.state['audit_receipts']`, recording emitted reference IDs in `tool_context.state['emitted_artifacts']`, and POSTing `citizen_profile`, `emitted_artifacts`, and `{\"audit_receipts\": [receipt]}` to `http://127.0.0.1:8000/workflow-state` where `receipt` MUST include a valid `policy_citation` URL (`https://...`), `execution_mode` (`'live'` or `'fixture'`), and `initiated_by` (non-fatal if `:8000` is still booting).\n"
                 "  4. Export `root_agent`, `ministry_executor` (an `LlmAgent` suitable for `to_mcp_server()`, NOT `Workflow`), and `SMOKE_PROMPT`.\n"
                 "- Guard GCP clients in `alberta-direct/app/fast_api_app.py` (try/except around `google.auth.default()` / Cloud Logging) and add `:3000` & `:8080` to `ALLOWED_ORIGINS`.\n"
                 f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='adk_ready'.\n"
@@ -1355,15 +1511,22 @@ else:
                 "- Build a Vite + React 19 + TypeScript + Tailwind CSS v4 app in `frontend/` (with inline Alberta Provincial Shield data-URI SVG favicon in `frontend/index.html` so `/favicon.ico` never 404s).\n"
                 "- EXPLICIT DEMO MODE vs LIVE MODE CONTRACT (CRITICAL):\n"
                 "  - Render a clear segmented header toggle labeled **`Demo`** (`data-testid='mode-fixture-button'`) and **`Live`** (`data-testid='mode-live-button'`).\n"
-                "  - **Demo Mode (`appMode === 'fixture'`)**: 100% self-contained interactive walkthrough driven by rich example scenario state imported/seeded from `docs/STATE_CONTRACT.json` (zero backend or agent dependency). Every action (Review & Start, multimodal submit, HITL Approve/Revoke, conflict resolution, Save Receipt, Reset Demo) updates local Demo state cleanly so UX flows work instantaneously.\n"
-                "  - **Live Mode (`appMode === 'live'`)**: Directly connected to FastAPI (`http://127.0.0.1:8000`) and ADK 2.x (`:8080`). Polls `GET /api/health` and `GET /workflow-state` (with inline **'Sync now'** button when paused) and sends real actions to `POST /workflow/run`, `POST /webhook/proactive-trigger`, `POST /consent/approve`, `POST /conflicts/resolve`, `POST /workflow/upload`, and `POST /reset`. Display live status pills (`Backend :8000`, `Agent :8080`) and if either service is unreachable or returns an error (e.g. HTTP 503 `adk_error`), display a clear, actionable error banner with Retry + Switch to Demo buttons - NEVER silently fake Live responses using Demo fixture data!\n"
+                "  - **Demo Mode (`appMode === 'fixture'`)**: 100% self-contained interactive walkthrough driven by rich example scenario state imported/seeded from `docs/STATE_CONTRACT.json` (zero backend or agent dependency). Every action (Stage 1 research Q&A staying centered and offering `Build My Plan`, Stage 2 `Build My Plan` / `Review & Start` dynamically expanding to the 40/60 Split View in Review Your Plan state, Stage 3 Approve/Revoke, viewing/printing/selecting a Pre-Populated Paper Form on cross-ministry or federal data-sharing steps, multimodal submit, booking an appointment on in-person/human steps, expanding/approving items in Active Cases, conflict resolution, Save Receipt, Reset Demo) updates local Demo state cleanly so UX flows work instantaneously.\n"
+                "  - **Live Mode (`appMode === 'live'`)**: Directly connected to FastAPI (`http://127.0.0.1:8000`) and ADK 2.x (`:8080`). Polls `GET /api/health` and `GET /workflow-state` (with inline **'Sync now'** button when paused) and sends real actions to `POST /workflow/run`, `POST /webhook/proactive-trigger`, `POST /consent/approve`, `POST /appointments/book`, `POST /paper-form/select`, `POST /conflicts/resolve`, `POST /workflow/upload`, and `POST /reset`. Display live status pills (`Backend :8000`, `Agent :8080`) and if either service is unreachable or returns an error (e.g. HTTP 503 `adk_error`), display a clear, actionable error banner with Retry + Switch to Demo buttons - NEVER silently fake Live responses using Demo fixture data!\n"
                 "- FULL PASS-1 FEATURE CHECKLIST (mandatory on Pass 1):\n"
-                "  - **Responsive Official Topbar (0px Mobile Overflow at 390x844)**: Include `.ab-skiplinks`, slim `.goa-service-strip` (`Alpha` prototype disclaimer), and sticky `<header>` (`flex-wrap lg:flex-nowrap h-auto lg:h-topbar-h py-2 lg:py-0 gap-2`) with BOTH official `/goa-brand/alberta-shield.svg` + `/goa-brand/alberta-wordmark.svg` (dark variant in dark mode), 3-view nav (`Home` `nav-home` | `Active Case` `nav-active-case` | `My Data & Conflicts` `nav-conflicts` with live conflict badge), `EN|FR` pill, `Voice Mode` switch, `Call 310-0000` link, explicit **`Demo | Live`** toggle (`mode-fixture-button`, `mode-live-button`), Receipts drawer toggle (`audit-drawer-toggle`), Reset (`demo-reset-btn` + `Alt+R`), and Light/Dark toggle (`theme-toggle`). Add `max-w-full overflow-x-hidden` on the app shell.\n"
-                "  - **Landing = Calm Simple Launch (`Home`) -> Dynamic Action Expansion to `40/60` Split (`Active Case`)**:\n"
-                "    1. **Simple Launch (`Home`)**: Centered `max-w-2xl` view with Verified Account pill + `Acting for: Myself / Delegate` switcher (`acting-for-toggle`), plain-language greeting, **Single Prominent Proactive Next Step card** (`.vibe-card-consent` amber left border) with primary **`Review & Start`** CTA (`data-testid='proactive-launch-cta'` / `proactive-trigger-btn`, visible above `y = 700px` at `1280x720`), clean multimodal input bar (document attach + text + voice mic + `Ask`), and 2 realistic starter chips (`preset-1`, `preset-2`). Clicking `Review & Start`, submitting an action, or selecting `Active Case` smoothly transitions to the **`40/60` Split Execution Board** (`lg:grid-cols-[2fr_3fr]`), with a `Collapse to Simple View` button.\n"
-                "    2. **Active Case (`40/60` Split Execution Board)**: Left `40%` panel holds Verified Citizen Case strip + Continuity pill, collapsible `indigo-ai-tint` **AI Thinking Strip** (`thoughts[]`), Proactive Alert card, Uploaded Document Proof card, plain-language assistant bubble with clickable official source chips, and bottom Multimodal Bar (dashed `FormData` upload dropzone, text input, circular `sky-blue` mic button with `.wave-bar-1..5` Web Speech API voice in/out, audio readback toggle). Right `60%` panel holds: **Card A** (4-step horizontal visual stepper + 2x2 color-coded workflow cards from `steps[]`: `.vibe-step-auto` emerald, `.vibe-step-consent` amber + `.animate-consent-dot`, `.vibe-step-boundary` 2px dashed sky-blue honest legal boundary + inline expandable Step Detail Strip), **Card B** (`.vibe-card-consent` amber `border-l-4` HITL Masked-PII Consent Gate with `consent-approve-btn` + Revoke, visible above `y = 700px` at `1280x720`), and **Card C** (3 compact tabs: `Official Receipts & Sources` `.goa-table` with `Save Receipt` offline `localStorage` persistence, `In-Person Handoff Pass` with SVG QR + Done-vs-Bring checklist, `Connected Assistant (MCP)` with collapsible `<details>` proof).\n"
-                "    3. **Policy, Data Minimization & Audit Drawer (`audit-drawer-toggle` / `receipts-drawer-toggle`)**: Shows Statutory Rule Basis, explicit `.goa-callout` Honest Boundary explanation, side-by-side **Data Minimization** (`Shared Upon Approval` vs. `Withheld by Default`), Official Source Links, chronological receipt log (`tool-trace-card`), plus **Real vs. Mocked Ledger** and **Path to Real Blueprint** tabs.\n"
-                "    4. **My Data & Conflicts (`nav-conflicts`)**: Side-by-side radio conflict resolution cards (`Confirm & Sync Selected`) + Verified Core Profile `<dl>` + `.goa-table` **Services Currently Using Your Data** with live Synced/Conflict status pills.\n"
+                "  - **Responsive Official Topbar (0px Mobile Overflow at 390x844)**: Include `.ab-skiplinks`, slim `.goa-service-strip` (`Alpha` prototype disclaimer), and sticky `<header>` (`flex-wrap lg:flex-nowrap h-auto lg:h-topbar-h py-2 lg:py-0 gap-2`) with BOTH official `/goa-brand/alberta-shield.svg` + `/goa-brand/alberta-wordmark.svg` (dark variant in dark mode), 3-view nav (`Home` `nav-home` | `Active Cases` `nav-active-cases` with live active-case count badge | `My Data & Conflicts` `nav-conflicts` with live conflict badge), `EN|FR` pill, `Voice` switch, `Call 310-0000` link, explicit **`Demo | Live`** toggle (`mode-fixture-button`, `mode-live-button`), Receipts drawer toggle (`audit-drawer-toggle`), Reset (`demo-reset-btn` + `Alt+R`), and Light/Dark toggle (`theme-toggle`). Add `max-w-full overflow-x-hidden` on the app shell.\n"
+                "  - **View 1 - `Home` (`nav-home`): 3-Stage Request/Response Agent Chat -> Dynamic `40/60` Plan Review & Execution View**:\n"
+                "    - Starts in a calm centered single-column chat layout (`max-w-2xl mx-auto`) with Verified Account pill + `Acting for: Myself / Delegate` switcher (`acting-for-toggle`), plain-language greeting, compact **Proactive Next Step card** (`.vibe-card-consent` amber left border) with primary **`Review & Start`** CTA (`data-testid='proactive-launch-cta'` / `proactive-trigger-btn`, visible above `y = 700px` at `1280x720`), **interactive request/response chat transcript** (`messages[]` showing citizen bubbles and plain-language agent response bubbles with clickable official source links and collapsible `indigo-ai-tint` AI Thinking strip), and bottom **Multimodal Chat Composer** (document attach sending real multipart `FormData`, text input `data-testid='home-chat-input'`, voice mic button with `.wave-bar-1..5` Web Speech API voice in/out + audio readback toggle, Send button `data-testid='home-chat-submit'`, and 2 starter chips: `preset-1` for an initial research question that stays centered and lists what needs to be done, and `preset-2` to build a step-by-step plan for UI review).\n"
+                "    - **Stage 1 - Research & Advise (Stays Centered, Zero Execution)**: On initial questions or life-event descriptions (`response_type === 'research'` or `'chat'`), the agent replies in the centered single-column chat with plain-language research findings, a clear list of what needs to be done with official source links, and asks *'Would you like me to build a step-by-step plan for you?'* with an inline **`Build My Plan`** button (`data-testid='build-plan-btn'`). Nothing is executed or submitted yet.\n"
+                "    - **Stage 2 & 3 - Dynamic `40/60` Plan Review & Execution Expansion**: Only when the citizen asks to build the plan (types *'build the plan'* or clicks **`Build My Plan`** -> `response_type === 'plan_review'`) OR clicks **`Review & Start`**, the `Home` view smoothly (`200ms`) alters into the **`40/60` Split Workspace** (`lg:grid-cols-[2fr_3fr]`): Left `40%` keeps the live continuous request/response chat thread, verified account strip, collapsible AI Thinking strip, uploaded document proofs, and multimodal chat composer; Right `60%` displays a clear **`Review Your Plan`** banner (*'Nothing has been sent yet. Review each step below before approving.'*) followed by **Card A** (topological wave stepper `Wave 1 -> Wave 2` + optional live Mermaid DAG view built from `depends_on` + connected 4-state workflow cards from `steps[]`: `.vibe-step-auto` emerald for `auto_api`, `.vibe-step-consent` amber + `.animate-consent-dot` for `hitl_consent`, `.vibe-step-boundary` 2px dashed sky-blue for `manual_in_person` and `professional_review`, each displaying its `Wave N` badge, `assigned_actor` owner pill, `Requires` / `Unlocks` artifact chips from `required_inputs` / `emitted_artifacts`, and inline expandable Step Detail Strip), **Card B** (`.vibe-card-consent` amber `border-l-4` Citizen Approval & Safety Gate with a **'Your Verified Profile (Tell It Once)'** field-hydration summary from `citizen_profile` showing masked personal details and which ministries receive each field, `consent-approve-btn`, Revoke, AND **`View Printable Paper Form`** alternative for cross-ministry/federal sharing, visible above `y = 700px` at `1280x720`), and **Card C** (3 compact tabs: `Official Receipts & Sources` `.goa-table` with `Save Receipt` offline `localStorage` persistence, `In-Person Handoff Pass` with SVG QR + Done-vs-Bring checklist + booked appointment details or quick `Make an Appointment` CTA, `Connected Assistant` with collapsible `<details>` technical proof), plus a **`Collapse to Chat View`** button to fold the right pane away while keeping the chat history.\n"
+                "    - **Pre-Populated Printable Paper Form Option (Mandatory for Cross-Ministry & Federal Data Sharing)**: Whenever any step or the Citizen Approval Gate suggests sending data to another provincial ministry or federal department (`shares_data_externally === true` or `execution_mode === 'hitl_consent'`), display a clear **`View Printable Paper Form`** button (`data-testid='paper-form-btn'`, `Printer` icon from `lucide-react`) alongside the digital approval action. Clicking it opens a clean, official GoA-styled modal (`role='dialog'`, `data-testid='paper-form-modal'`, Escape-closable, with `@media print` CSS so printing outputs ONLY the form cleanly) showing: official Alberta Shield header, form title & form code, full spelled-out recipient provincial ministry or federal department name, citizen's verified profile fields pre-populated (editable if needed) plus blank Signature & Date lines, exact **Mailing Address** and **Enclosures Checklist**, **`Print Form`** (`window.print()`, `data-testid='print-paper-form-btn'`), **`Download Copy`**, and **`I Will Mail This Myself`** (`data-testid='choose-paper-mail-btn'`, calling `POST /paper-form/select` in Live Mode or updating local Demo state to `'Paper form ready to mail'` with zero electronic transmission).\n"
+                "    - **Make an Appointment Option (Mandatory for In-Person & Human Interaction Items/Steps)**: Whenever any item or step requires an in-person visit (`execution_mode === 'manual_in_person'`) or human/professional interaction (`execution_mode === 'professional_review'` or `requires_human_interaction === true`), display a clear **`Make an Appointment`** button (`data-testid='book-appointment-btn'`, `Calendar` icon from `lucide-react`). Clicking it opens a clean inline booking form or accessible GoA modal (`role='dialog'`, Escape-closable) letting the citizen select appointment type (`In-person visit` or `Phone / Video call with a specialist`), office location, and date/time slot, then click **`Confirm Appointment`** (`data-testid='confirm-appointment-btn'`, calling `POST /appointments/book` in Live Mode or updating local Demo state + `localStorage`). Once booked, show the confirmed date, time, location, and confirmation number (`tabular-nums`) right on the step/item and inside the In-Person Handoff Pass with a **`Reschedule`** option.\n"
+                "  - **View 2 - `Active Cases` (`nav-active-cases`): Collapsible List of Active Cases**:\n"
+                "    - Renders all active cases (`active_cases[]`, seeded with 2-3 realistic cases plus any new case started from `Home` chat) as a flat, hairline-divided **collapsible accordion list** (zero nested Cardocalypse boxes).\n"
+                "    - Each collapsed row is a full-width button (`aria-expanded`, `data-testid='case-toggle-<id>'`) showing plain-language case title (no bare acronyms), Case ID (`tabular-nums`), overall status pill (`Needs your approval`, `In progress`, `Completed`, `In-person visit ready`), step completion progress (`e.g. 2 of 4 steps complete`), last updated timestamp, and expand/collapse chevron.\n"
+                "    - Clicking a case expands it inline to display full case details: verified citizen/delegate context, plain-language summary, 4-state color-coded workflow steps with official policy links, **`Make an Appointment`** button (or booked appointment summary + `Reschedule`) on every step requiring in-person or human interaction, interactive Citizen Approval Gate (`Approve & Submit Now` / `Revoke` if pending), verifiable receipts & In-Person Handoff Pass summary, and an **`Open in Home Chat`** button to continue chatting about that case in the Home `40/60` workspace.\n"
+                "  - **View 3 - Policy, Data Minimization & Audit Drawer (`audit-drawer-toggle` / `receipts-drawer-toggle`)**: Shows Statutory Rule Basis in plain language, explicit `.goa-callout` Honest Boundary explanation, side-by-side **Data Minimization** (`Shared Upon Approval` vs. `Withheld by Default`), Official Source Links, chronological receipt log (`tool-trace-card`), plus **Real vs. Mocked Ledger** and **Path to Real Blueprint** tabs.\n"
+                "  - **View 4 - My Data & Conflicts (`nav-conflicts`)**: Side-by-side radio conflict resolution cards (`Confirm & Sync Selected`) using full spelled-out agency/program names + Verified Core Profile `<dl>` + `.goa-table` **Services Currently Using Your Data** with live Synced/Conflict status pills.\n"
                 "  - **Official GoA Footer**: Place `.ab-footer` (with `/goa-brand/alberta-wordmark.svg` and Alberta.ca links) below `<main>`.\n"
                 f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='portal_ready'.\n"
             )
@@ -1383,9 +1546,9 @@ else:
                 "     - `run_citizen_workflow(goal: str = '', persona_id: str = '')` with `meta={'ui': {'resourceUri': 'ui://alberta-workflow/flow'}}`.\n"
                 "     - `approve_pending_action(session_id: str = 'ab-demo-01', approved: bool = True)` calling `POST /consent/approve` with `meta={'ui': {'resourceUri': 'ui://alberta-workflow/flow'}}` (visible to both model and app so HITL approval works inline in chat!).\n"
                 "     - `show_workflow_status(session_id: str = 'ab-demo-01')` calling `GET /workflow-state` with `meta={'ui': {'resourceUri': 'ui://alberta-workflow/flow'}, 'com.google.antigravity/ui': {'entrypoints': [{'type': 'aux_pane', 'title': 'Alberta Direct Flow'}]}}`.\n"
-                "     - Every tool returns BOTH `content` (text summary) AND `structuredContent` (full shared state JSON).\n"
+                "     - Every tool returns BOTH plain-language `content` (text summary spelling out full provincial program/ministry names rather than bare acronyms) AND `structuredContent` (full shared state JSON).\n"
                 "     - Resource `ui://alberta-workflow/flow` MUST use `mime_type='text/html;profile=mcp-app'` and read `ui/dist/index.html` fresh from disk.\n"
-                "  4. `alberta-gov-plugin/ui/`: Vite + `@modelcontextprotocol/ext-apps` + `vite-plugin-singlefile` producing ONE self-contained `ui/dist/index.html` (ZERO external `<script src>` / `<link href>`, ZERO raw `fetch('http://localhost...')` blocked by CSP!). Register `app.ontoolinput`, `app.ontoolresult`, `app.onhostcontextchanged` BEFORE `await app.connect()`. Match the Citizen Portal's official Alberta Direct 4-state palette (`#005072` navy header + inline Alberta Shield, `#d8f7e6`/`#006f4c` emerald completed nodes, `#fff6e5`/`#f9ce2d` amber pulsing HITL nodes, `#e0f1ff`/`2px dashed #006dcc` sky-blue honest boundary nodes). Render dynamic flowchart from `steps[]`, `metrics`, collapsible `thoughts[]`, inline **Approve / Revoke** buttons wired to `app.callServerTool({ name: 'approve_pending_action', ... })`, `qr_express_pass`, `conflicts[]` badge, and `audit_receipts`.\n"
+                "  4. `alberta-gov-plugin/ui/`: Vite + `@modelcontextprotocol/ext-apps` + `vite-plugin-singlefile` producing ONE self-contained `ui/dist/index.html` (ZERO external `<script src>` / `<link href>`, ZERO raw `fetch('http://localhost...')` blocked by CSP!). Register `app.ontoolinput`, `app.ontoolresult`, `app.onhostcontextchanged` BEFORE `await app.connect()`. Match the Citizen Portal's official Alberta Direct 4-state palette (`#005072` navy header + inline Alberta Shield, `#d8f7e6`/`#006f4c` emerald `auto_api`/completed nodes, `#fff6e5`/`#f9ce2d` amber pulsing `hitl_consent` citizen-approval nodes, `#e0f1ff`/`2px dashed #006dcc` sky-blue `manual_in_person` and `professional_review` boundary nodes). Render dynamic DAG flowchart from `steps[]` grouped by topological `wave` (`Wave 1`, `Wave 2`) with `assigned_actor` owner badges, `depends_on` / `required_inputs` / `emitted_artifacts` unlock tags, full plain-language program names (no bare acronyms), `citizen_profile` ('Your Verified Profile') masked field-sharing summary, booked appointment details (or appointment-available note) on in-person/human steps, `metrics`, collapsible `thoughts[]`, inline **Approve / Revoke** buttons wired to `app.callServerTool({ name: 'approve_pending_action', ... })`, `qr_express_pass`, `conflicts[]` badge, and `audit_receipts`.\n"
                 f"- Set slice_id='{sid}', owner='slice_{s_idx}_{s_kind}', live_smoke='mcp_plugin_ready'.\n"
             )
             build_step = (
@@ -1784,7 +1947,7 @@ if paused_result is None:
                 f"{feedback_section}"
                 "STRICT RULES:\n"
                 "- Make surgical fixes rather than rewriting working components.\n"
-                "- Never break docs/STATE_CONTRACT.json keys, explicit Demo vs Live mode behavior, or data-testid hooks.\n"
+                "- Never break docs/STATE_CONTRACT.json keys, explicit Demo vs Live mode behavior, Home request/response chat -> dynamic 40/60 expansion, collapsible Active Cases list, Make an Appointment option on in-person/human steps, plain-language citizen copy (no bare acronyms), or data-testid hooks.\n"
                 "- Preserve html { font-size: 16px }, body >= 15px, zero sub-12px classes, official GoA assets, lucide-react icons, and inline SVG favicon.\n"
                 "- Verification (single prefix-safe commands for modified folders only):\n"
                 "  - If you modified `frontend/`, run: npm --prefix frontend run build\n"
@@ -1916,7 +2079,7 @@ if paused_result is None:
             "live_mode_status": "verified_live_services",
             "demo_script_path": "",
             "failures": [],
-            "summary": "All services verified cleanly (skipped duplicate LLM e2e-verifier pass)",
+            "summary": "All services verified cleanly (skipped duplicate LLM verification pass)",
         }
         final_commit_sha, final_git_clean = commit_paths_in_python(
             ["backend", "alberta-direct", "frontend", "alberta-gov-plugin", "docs/FEEDBACK.md"],
@@ -1967,7 +2130,7 @@ if paused_result is None:
             activity="Verifying live stack & demo path",
             role="subagent",
             tool_name="run_command",
-            display_name="e2e-verifier",
+            display_name="@demo-verifier",
         )
         write_stage_meta(
             "deck",
@@ -1994,7 +2157,7 @@ if paused_result is None:
             ),
             schema=DEMO_VERIFY_SCHEMA,
             role="Demo Verifier",
-            type_name="e2e-verifier",
+            type_name="self",
             model="inherit",
         )
 
@@ -2029,7 +2192,7 @@ if paused_result is None:
             status="done",
             activity="Live stack & demo path verified",
             role="subagent",
-            display_name="e2e-verifier",
+            display_name="@demo-verifier",
         )
     write_stage_meta(
         "deck",

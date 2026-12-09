@@ -3,8 +3,7 @@
 
 Captures rendered screenshots of the live frontend (1280x720 desktop Light/Dark,
 optional Audit Drawer open, and 390x844 mobile) plus deterministic DOM layout
-and anti-slop telemetry into an output directory (default: /tmp/vibe-ui-audit)
-for multimodal inspection by the `ui-auditor` subagent.
+and anti-slop telemetry into an output directory (default: /tmp/vibe-ui-audit).
 """
 
 from __future__ import annotations
@@ -240,13 +239,15 @@ def run_capture(url: str, out_dir: Path, mode: str, wait_ms: int, stage_mode: bo
 
         desktop_metrics = page.evaluate(DOM_AUDIT_JS)
 
-        # 2. Trigger Simple Launch -> 40/60 Split expansion (or alternate preset) to capture active state
+        # 2. Trigger Home chat -> dynamic 40/60 Split expansion (or Active Cases / preset) to capture active state
         preset_clicked = False
         for selector in [
             '[data-testid="proactive-launch-cta"]',
             '[data-testid="proactive-trigger-btn"]',
-            '[data-testid="nav-active-case"]',
+            '[data-testid="preset-2"]',
             '[data-testid="preset-1"]',
+            '[data-testid="nav-active-cases"]',
+            '[data-testid="nav-active-case"]',
             '[data-testid="scenario-1"]',
             '[data-testid="preset-chip"]',
             '[data-testid="scenario-chip"]',
@@ -334,7 +335,7 @@ def run_capture(url: str, out_dir: Path, mode: str, wait_ms: int, stage_mode: bo
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Capture rendered UI views and deterministic DOM anti-slop telemetry for ui-auditor."
+        description="Capture rendered UI views and deterministic DOM anti-slop telemetry."
     )
     parser.add_argument("--url", default="http://127.0.0.1:5173", help="Target frontend URL")
     parser.add_argument("--out-dir", default="/tmp/vibe-ui-audit", help="Output directory for PNGs and dom_metrics.json")

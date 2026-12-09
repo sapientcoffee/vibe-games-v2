@@ -609,6 +609,69 @@ def read_log_tail(log_path: Path, lines: int = 30) -> str:
         return ""
 
 
+_DOTENV_OVERRIDE_KEYS = frozenset(
+    {
+        "MODEL_ID",
+        "FAST_MODEL_ID",
+        "THINKING_LEVEL",
+        "GOOGLE_CLOUD_LOCATION",
+    }
+)
+
+
+def parse_dotenv_file(env_path: Path) -> dict[str, str]:
+    """Parse non-empty KEY=VALUE entries from a .env file."""
+    parsed: dict[str, str] = {}
+    if not env_path.is_file():
+        return parsed
+    try:
+        lines = env_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return parsed
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        if key and value != "":
+            parsed[key] = value
+    return parsed
+
+
+def build_service_env(
+    project_dir: Path,
+    service_dir: Path | None,
+    base_env: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Load .env overrides so probed Gemini 3/4 model + global Vertex location win over stale regional shell defaults."""
+    host_env = os.environ if base_env is None else base_env
+    merged_dotenv: dict[str, str] = {}
+    candidates: list[Path] = [project_dir / ".env", project_dir / ".env.local"]
+    if service_dir is not None and service_dir.resolve() != project_dir.resolve():
+        candidates.append(service_dir / ".env")
+    for candidate in candidates:
+        merged_dotenv.update(parse_dotenv_file(candidate))
+
+    overrides: dict[str, str] = {}
+    for key, value in merged_dotenv.items():
+        if key in _DOTENV_OVERRIDE_KEYS or not str(host_env.get(key, "")).strip():
+            overrides[key] = value
+
+    effective_model = str(overrides.get("MODEL_ID") or host_env.get("MODEL_ID") or "").strip().lower()
+    effective_loc = str(
+        overrides.get("GOOGLE_CLOUD_LOCATION") or host_env.get("GOOGLE_CLOUD_LOCATION") or ""
+    ).strip()
+    if effective_model.startswith(("gemini-4", "gemini-3")) and effective_loc != "global":
+        overrides["GOOGLE_CLOUD_LOCATION"] = "global"
+    return overrides
+
+
 def start_detached(cmd: str, cwd: Path, extra_env: dict[str, str], log_path: Path) -> int:
     env = os.environ.copy()
     env.update(extra_env)
@@ -813,17 +876,19 @@ def cmd_start(
     }
 
     if backend_dir is not None:
+        backend_env = {**build_service_env(project_dir, backend_dir), **shared_env, "PORT": str(backend_port)}
         backend_pid = start_detached(
             backend_cmd,
             backend_dir,
-            {**shared_env, "PORT": str(backend_port)},
+            backend_env,
             backend_log,
         )
     if adk_dir is not None:
+        adk_env = {**build_service_env(project_dir, adk_dir), **shared_env, "PORT": str(adk_port)}
         adk_pid = start_detached(
             adk_cmd,
             adk_dir,
-            {**shared_env, "PORT": str(adk_port)},
+            adk_env,
             adk_log,
         )
     if frontend_dir is not None:

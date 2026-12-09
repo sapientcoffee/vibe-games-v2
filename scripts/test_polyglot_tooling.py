@@ -1,6 +1,8 @@
 """Unit tests for polyglot ADK 2.x + SEP-1865 MCP App tooling upgrades."""
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -42,6 +44,85 @@ class LivePreviewPolyglotTests(unittest.TestCase):
             self.assertEqual(a_dir, root / "alberta-direct")
             self.assertIn("--port 8080", a_cmd)
             self.assertIn(a_mode, ("adk_web", "adk_fastapi"))
+
+    def test_build_service_env_overrides_stale_regional_location_for_gemini_4(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adk_dir = root / "alberta-direct"
+            adk_dir.mkdir()
+            (root / ".env").write_text(
+                "MODEL_ID=gemini-4-neon\n"
+                "FAST_MODEL_ID=gemini-4-hydrogen\n"
+                "GOOGLE_CLOUD_LOCATION=global\n"
+                "GEMINI_API_KEY=\n",
+                encoding="utf-8",
+            )
+            host_env = {
+                "GOOGLE_CLOUD_PROJECT": "demo-proj",
+                "GOOGLE_CLOUD_LOCATION": "us-central1",
+                "GEMINI_API_KEY": "keep-host-secret",
+            }
+            overrides = live_preview.build_service_env(root, adk_dir, base_env=host_env)
+            self.assertEqual(overrides["MODEL_ID"], "gemini-4-neon")
+            self.assertEqual(overrides["FAST_MODEL_ID"], "gemini-4-hydrogen")
+            self.assertEqual(overrides["GOOGLE_CLOUD_LOCATION"], "global")
+            self.assertNotIn("GEMINI_API_KEY", overrides)
+
+            # Even when .env omits GOOGLE_CLOUD_LOCATION, Gemini 4 normalizes us-central1 -> global
+            (root / ".env").write_text("MODEL_ID=gemini-4-neon\n", encoding="utf-8")
+            overrides_no_loc = live_preview.build_service_env(root, adk_dir, base_env=host_env)
+            self.assertEqual(overrides_no_loc["GOOGLE_CLOUD_LOCATION"], "global")
+
+
+class ProbeGeminiEnvLocationTests(unittest.TestCase):
+    def test_probe_forces_global_vertex_location_and_upgrades_stale_gemini_25_dotenv(self):
+        plugin_root = Path(__file__).resolve().parent.parent
+        probe_script = plugin_root / "scripts" / "probe_gemini_env.mjs"
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp)
+            # Simulate a stale .env left behind by an earlier regional fallback
+            (proj / ".env").write_text(
+                "MODEL_ID=gemini-2.5-flash\n"
+                "FAST_MODEL_ID=gemini-2.5-flash\n"
+                "GOOGLE_CLOUD_LOCATION=us-central1\n",
+                encoding="utf-8",
+            )
+            env = {
+                "PATH": os.environ.get("PATH", ""),
+                "HOME": os.environ.get("HOME", tmp),
+                "GOOGLE_CLOUD_PROJECT": "demo-vertex-project",
+                "GOOGLE_CLOUD_LOCATION": "us-central1",
+                "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
+            }
+            proc = subprocess.run(
+                [
+                    "node",
+                    str(probe_script),
+                    "--project-dir",
+                    str(proj),
+                    "--no-network",
+                    "--write-env",
+                    ".env",
+                    "--also-write-env",
+                    "alberta-direct/.env",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"stderr={proc.stderr}")
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["model_id"], "gemini-4-neon")
+            self.assertEqual(data["fast_model_id"], "gemini-4-hydrogen")
+            self.assertEqual(data["location"], "global")
+
+            for env_file in (proj / ".env", proj / "alberta-direct" / ".env"):
+                text = env_file.read_text(encoding="utf-8")
+                self.assertIn("MODEL_ID=gemini-4-neon", text)
+                self.assertIn("FAST_MODEL_ID=gemini-4-hydrogen", text)
+                self.assertIn("GOOGLE_CLOUD_LOCATION=global", text)
+                self.assertNotIn("gemini-2.5-flash", text)
 
 
 class SmokeTestAdk2WorkflowTests(unittest.TestCase):
@@ -105,6 +186,18 @@ class SmokeTestAdk2WorkflowTests(unittest.TestCase):
             hitl_paused=True,
         )
         self.assertEqual(failures, [])
+
+    def test_normalize_vertex_location_forces_global_for_gemini_4_and_3(self):
+        env_g4 = {"MODEL_ID": "gemini-4-neon", "GOOGLE_CLOUD_LOCATION": "us-central1"}
+        self.assertEqual(smoke_test_adk_agent.normalize_vertex_location(env_g4), "global")
+        self.assertEqual(env_g4["GOOGLE_CLOUD_LOCATION"], "global")
+
+        env_g3 = {"MODEL_ID": "gemini-3.1-pro-preview", "GOOGLE_CLOUD_LOCATION": "us-central1"}
+        self.assertEqual(smoke_test_adk_agent.normalize_vertex_location(env_g3), "global")
+        self.assertEqual(env_g3["GOOGLE_CLOUD_LOCATION"], "global")
+
+        env_other = {"MODEL_ID": "custom-regional-model", "GOOGLE_CLOUD_LOCATION": "us-central1"}
+        self.assertEqual(smoke_test_adk_agent.normalize_vertex_location(env_other), "us-central1")
 
 
 class VerifyMcpPluginTests(unittest.TestCase):
@@ -260,6 +353,119 @@ class GoaDirectAssetsTests(unittest.TestCase):
         self.assertNotIn("#E2E8F0", design_md)
         self.assertNotIn("#F8FAFC", design_md)
         self.assertNotIn("\u2014", design_md)
+
+    def test_citizen_ux_contracts_enforce_plain_language_collapsible_cases_and_dynamic_home_chat(self):
+        plugin_root = Path(__file__).resolve().parent.parent
+
+        rules_md = (plugin_root / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+        ui_skill = (plugin_root / "skills" / "vibe-ui-goa" / "SKILL.md").read_text(encoding="utf-8")
+        design_md = (plugin_root / "skills" / "vibe-ui-goa" / "assets" / "DESIGN.md").read_text(encoding="utf-8")
+        shell_ref = (plugin_root / "skills" / "vibe-ui-goa" / "references" / "alberta-direct-shell.md").read_text(encoding="utf-8")
+        adk_skill = (plugin_root / "skills" / "vibe-adk-agent" / "SKILL.md").read_text(encoding="utf-8")
+        workflow_py = (plugin_root / "scripts" / "vibe_sprint_workflow.py").read_text(encoding="utf-8")
+
+        # 1. Plain-language citizen output / no bare acronyms across rules, UI, ADK, and sprint workflow
+        for doc_name, text in (
+            ("rules/AGENTS.md", rules_md),
+            ("vibe-ui-goa/SKILL.md", ui_skill),
+            ("DESIGN.md", design_md),
+            ("vibe-adk-agent/SKILL.md", adk_skill),
+            ("vibe_sprint_workflow.py", workflow_py),
+        ):
+            self.assertIn("bare acronyms", text.lower(), f"Missing no-bare-acronyms rule in {doc_name}")
+            self.assertIn("Alberta Health Care Insurance Plan", text, f"Missing spelled-out example in {doc_name}")
+            self.assertNotIn("\u2014", text, f"Unexpected em-dash found in {doc_name}")
+
+        # 2. Collapsible Active Cases tab & active_cases[] contract
+        self.assertIn('data-testid="nav-active-cases"', shell_ref)
+        self.assertIn("Active Cases", shell_ref)
+        self.assertNotIn('data-testid="nav-active-case"', shell_ref)
+        self.assertIn("nav-active-cases", ui_skill)
+        self.assertIn("collapsible", ui_skill.lower())
+        self.assertIn("active_cases[]", workflow_py)
+        self.assertIn("nav-active-cases", workflow_py)
+
+        # 3. Home request/response chat dynamically altering to 40/60 split when detailed info returns
+        self.assertIn("home-chat-input", workflow_py)
+        self.assertIn("home-chat-submit", workflow_py)
+        self.assertIn("response_type", workflow_py)
+        self.assertIn("response_type", adk_skill)
+        self.assertIn("request/response", ui_skill.lower())
+        self.assertIn("40/60", ui_skill)
+
+        # 4. Make an Appointment option on items/steps requiring in-person or human interaction
+        self.assertIn("POST /appointments/book", rules_md)
+        self.assertIn("POST /appointments/book", workflow_py)
+        self.assertIn("book-appointment-btn", ui_skill)
+        self.assertIn("book-appointment-btn", workflow_py)
+        self.assertIn("confirm-appointment-btn", workflow_py)
+        self.assertIn("Make an Appointment", design_md)
+        self.assertIn("requires_human_interaction", adk_skill)
+        self.assertIn("requires_human_interaction", workflow_py)
+
+        # 5. 3-stage citizen flow (research -> plan_review -> execution) with Build My Plan CTA
+        self.assertIn("plan_review", workflow_py)
+        self.assertIn("plan_review", adk_skill)
+        self.assertIn("build-plan-btn", workflow_py)
+        self.assertIn("build-plan-btn", ui_skill)
+        self.assertIn("build-plan-btn", design_md)
+        self.assertIn("offer_plan_build", workflow_py)
+        self.assertIn("offer_plan_build", adk_skill)
+
+        # 6. Pre-populated printable paper form option for cross-ministry / federal data sharing
+        self.assertIn("POST /paper-form/select", rules_md)
+        self.assertIn("POST /paper-form/select", workflow_py)
+        self.assertIn("paper-form-btn", ui_skill)
+        self.assertIn("paper-form-btn", workflow_py)
+        self.assertIn("paper-form-btn", design_md)
+        self.assertIn("print-paper-form-btn", workflow_py)
+        self.assertIn("choose-paper-mail-btn", workflow_py)
+        self.assertIn("shares_data_externally", adk_skill)
+        self.assertIn("paper_form", adk_skill)
+        self.assertIn("paper_form", workflow_py)
+
+    def test_cuj_researcher_and_vibe_cuj_skill_are_wired_into_vibe_sprint(self):
+        plugin_root = Path(__file__).resolve().parent.parent
+
+        cuj_agent = (plugin_root / "agents" / "cuj-researcher.md").read_text(encoding="utf-8")
+        cuj_skill = (plugin_root / "skills" / "vibe-cuj" / "SKILL.md").read_text(encoding="utf-8")
+        cuj_exemplar = (
+            plugin_root / "skills" / "vibe-cuj" / "references" / "alberta-direct-cuj-exemplar.md"
+        ).read_text(encoding="utf-8")
+        sprint_skill = (plugin_root / "skills" / "vibe-sprint" / "SKILL.md").read_text(encoding="utf-8")
+        workflow_py = (plugin_root / "scripts" / "vibe_sprint_workflow.py").read_text(encoding="utf-8")
+
+        for name, content in (
+            ("agents/cuj-researcher.md", cuj_agent),
+            ("skills/vibe-cuj/SKILL.md", cuj_skill),
+            ("skills/vibe-cuj/references/alberta-direct-cuj-exemplar.md", cuj_exemplar),
+            ("skills/vibe-sprint/SKILL.md", sprint_skill),
+        ):
+            self.assertNotIn("\u2014", content, f"Unexpected em-dash found in {name}")
+
+        # cuj-researcher contract
+        self.assertIn("name: cuj-researcher", cuj_agent)
+        self.assertIn("search_web", cuj_agent)
+        self.assertIn("How It Works Today (As-Is)", cuj_agent)
+        self.assertIn("Top Agentic CUJ (To-Be)", cuj_agent)
+        self.assertIn("bare acronyms", cuj_agent.lower())
+
+        # dedicated /vibe-cuj skill + exemplar
+        self.assertIn("name: vibe-cuj", cuj_skill)
+        self.assertIn("docs/CUJ_BLUEPRINT.md", cuj_skill)
+        self.assertIn("alberta-direct-cuj-exemplar.md", cuj_skill)
+        self.assertIn("Marcus & Jen", cuj_exemplar)
+        self.assertIn("Dev, 41", cuj_exemplar)
+        self.assertIn("Jordan, 18", cuj_exemplar)
+        self.assertIn("Dale, 67", cuj_exemplar)
+
+        # default-on Phase 1A CUJ discovery in vibe_sprint_workflow.py + vibe-sprint/SKILL.md
+        self.assertIn('include_cuj_research = bool(raw_args.get("include_cuj_research", True))', workflow_py)
+        self.assertIn('type_name="cuj-researcher"', workflow_py)
+        self.assertIn("docs/CUJ_BLUEPRINT.md", workflow_py)
+        self.assertIn("CUJ_RESEARCH_SCHEMA", workflow_py)
+        self.assertIn('"include_cuj_research": true', sprint_skill)
+        self.assertIn("/vibe-cuj", sprint_skill)
 
 
 if __name__ == "__main__":
