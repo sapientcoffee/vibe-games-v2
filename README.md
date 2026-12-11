@@ -80,6 +80,14 @@ node sidecars/christmas-stage/server.mjs --project /path/to/your-app
 # Standard: http://127.0.0.1:4321/  |  Projector: http://127.0.0.1:4321/?mode=projector
 ```
 
+### How the Plugin UI Sidecar Works
+
+Antigravity automatically spawns `sidecars/christmas-stage/server.mjs` as a local Node.js background process bound to `127.0.0.1` (declared in `sidecar.json`), aggregating lifecycle hooks, transcripts/swarms, project artifacts, and local dev server discovery into `GET /api/state` for the embedded UI and two-way conversation bridge:
+
+<p align="center">
+  <img src="assets/plugin-ui-architecture-sketch.png" alt="Antigravity Plugin UI architecture sketch showing how the Vibe Games Sidecar works" width="100%">
+</p>
+
 ## Included Skills & Subagents
 
 - **Primary workflows:** `/vibe-cuj` (standalone As-Is vs. To-Be Agentic CUJ discovery -> `docs/CUJ_BLUEPRINT.md`), `/vibe-sprint` (fast-demo 4-slice build & iteration loop with auto CUJ discovery)
