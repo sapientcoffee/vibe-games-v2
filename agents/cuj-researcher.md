@@ -24,8 +24,9 @@ Given a citizen problem statement, life event, or persona scenario, you uncover 
    - **Federal**: `canada.ca` (Canada Revenue Agency, Service Canada, Employment Insurance, Social Insurance Number)
    - **Municipal**: `edmonton.ca`, `calgary.ca`, `reddeer.ca` (or the relevant Alberta municipality)
    *(If the prompt targets a jurisdiction outside Alberta, substitute the matching official government portals while keeping the same multi-tier rigor.)*
-3. **Extract Concrete Friction, Not Generic Complaints**:
+3. **Extract Concrete Friction & Value Stream Baseline, Not Generic Complaints**:
    - Real portals, official form codes, statutory reporting windows (e.g., 48-hour / 72-hour deadlines), fees, mail waits, and session/eligibility traps.
+   - **As-Is vs. To-Be Value Stream Baseline**: Grounded estimates for active citizen touch time (`as_is_touch_minutes` vs. `to_be_touch_minutes`), calendar queue/mail wait (`as_is_wait_days` vs. `to_be_wait_days`, plus `paper_mail_wait_days` for external paper fallbacks), agency/portal handoffs, duplicate fields re-keyed ("Tell It Once" delta), and the top first-time-right rework trap prevented. Classify each step as `value_add` (direct outcome), `statutory_guardrail` (required consent, in-person, or licensed-professional check intentionally preserved), or `eliminated_waste` (duplicate re-keying or avoidable queue wait removed).
    - The **Core Bureaucratic Trap or Deadlock** (e.g., "Tell It Three Times", ID-vs-address Catch-22, missing marital-status sync, or federal tax vs. provincial land title mismatch).
    - **Honest Jurisdictional Boundaries**: Distinguish what can be automated via provincial APIs vs. what crosses into another provincial ministry or federal department (requiring a pre-populated printable paper form option, `shares_data_externally: true`), requires an in-person visit or specialist call (`requires_human_interaction: true`), or requires licensed professional sign-off (`professional_review`).
 4. **Design the Top "To-Be" Agentic CUJ**:
@@ -62,6 +63,7 @@ Return concise Markdown structured as follows:
 ### How It Works Today (As-Is)
 - **<Friction Point 1>:** <Concrete portal, form code, statutory deadline, fee, or UX trap with public URL>
 - **<Friction Point 2 / Core Trap>:** <Deadlock, cross-jurisdictional seam, or duplicate-reporting mandate>
+- **Value Stream Baseline (As-Is -> To-Be):** <Touch Time: Xm -> Ym | Calendar Wait: Xd -> Yd | Handoffs: N -> M | Duplicate Fields Retyped: K -> 0 | Guardrails Preserved: <list> | First-Time-Right Trap Prevented: <trap>>
 - **Honest Boundaries:** <What requires federal/external sharing (printable paper form), in-person appointment, or licensed professional review>
 
 ### Top Agentic CUJ (To-Be)

@@ -1806,6 +1806,90 @@ function inspectProjectStages(projectRoot, liveAgents) {
     return null;
   };
 
+  const readProjectValueStream = () => {
+    if (!hasProjectDir) return null;
+    const contractPath = path.join(projectRoot, 'docs', 'STATE_CONTRACT.json');
+    let parsed = null;
+    try {
+      if (fs.existsSync(contractPath)) {
+        parsed = JSON.parse(fs.readFileSync(contractPath, 'utf8'));
+      }
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const rawSteps = Array.isArray(parsed.steps) ? parsed.steps : [];
+    const steps = rawSteps
+      .filter((s) => s && typeof s === 'object' && s.vsm && typeof s.vsm === 'object')
+      .map((s) => ({
+        id: sanitizeText(s.id || '', 48),
+        agency: sanitizeText(s.agency || s.vsm.handoff_agency || 'Government of Alberta', 80),
+        action: sanitizeText(s.action || s.title || '', 120),
+        execution_mode: sanitizeText(s.execution_mode || s.mode || 'auto_api', 32),
+        status: sanitizeText(s.status || 'pending', 32),
+        chosen_paper_mail: Boolean(s.paper_form && s.paper_form.chosen_paper_mail),
+        vsm: {
+          step_class: sanitizeText(s.vsm.step_class || 'value_add', 32),
+          as_is_touch_minutes: Number(s.vsm.as_is_touch_minutes) || 0,
+          to_be_touch_minutes: Number(s.vsm.to_be_touch_minutes) || 0,
+          as_is_wait_days: Number(s.vsm.as_is_wait_days) || 0,
+          to_be_wait_days: Number(s.vsm.to_be_wait_days) || 0,
+          paper_mail_wait_days: Number(s.vsm.paper_mail_wait_days) || 0,
+          fields_reused: Number(s.vsm.fields_reused) || 0,
+          handoff_agency: sanitizeText(s.vsm.handoff_agency || s.agency || '', 80),
+          rework_trap_prevented: sanitizeText(s.vsm.rework_trap_prevented || '', 160),
+        },
+      }));
+
+    const vs = parsed.value_stream && typeof parsed.value_stream === 'object' ? parsed.value_stream : null;
+    if (!vs && steps.length === 0) return null;
+
+    const asIs = (vs && vs.as_is && typeof vs.as_is === 'object') ? vs.as_is : {};
+    const toBe = (vs && vs.to_be && typeof vs.to_be === 'object') ? vs.to_be : {};
+    const savings = (vs && vs.savings && typeof vs.savings === 'object') ? vs.savings : {};
+
+    return {
+      source: 'docs/STATE_CONTRACT.json',
+      status: 'locked',
+      persona: sanitizeText(
+        (parsed.persona && typeof parsed.persona === 'object' ? parsed.persona.name : parsed.persona) || '',
+        80,
+      ),
+      as_is: {
+        touch_minutes: Number(asIs.touch_minutes) || steps.reduce((a, s) => a + s.vsm.as_is_touch_minutes, 0),
+        wait_days: Number(asIs.wait_days) || steps.reduce((a, s) => a + s.vsm.as_is_wait_days, 0),
+        portal_handoffs: Number(asIs.portal_handoffs) || steps.length,
+        fields_retyped: Number(asIs.fields_retyped) || steps.reduce((a, s) => a + s.vsm.fields_reused, 0),
+        flow_efficiency_pct: Number(asIs.flow_efficiency_pct) || 0,
+      },
+      to_be: {
+        touch_minutes: Number(toBe.touch_minutes) || steps.reduce((a, s) => a + s.vsm.to_be_touch_minutes, 0),
+        wait_days: Number(toBe.wait_days) || steps.reduce((a, s) => a + (s.chosen_paper_mail && s.vsm.paper_mail_wait_days ? s.vsm.paper_mail_wait_days : s.vsm.to_be_wait_days), 0),
+        portal_handoffs: Number(toBe.portal_handoffs) || 1,
+        fields_retyped: Number(toBe.fields_retyped) || 0,
+        flow_efficiency_pct: Number(toBe.flow_efficiency_pct) || 0,
+      },
+      savings: {
+        touch_minutes_saved: Number(savings.touch_minutes_saved) || 0,
+        wait_days_saved: Number(savings.wait_days_saved) || 0,
+        fields_eliminated: Number(savings.fields_eliminated) || 0,
+        handoffs_eliminated: Number(savings.handoffs_eliminated) || 0,
+        statutory_guardrails_preserved:
+          Number(savings.statutory_guardrails_preserved) ||
+          steps.filter((s) => s.vsm.step_class === 'statutory_guardrail').length,
+        citizen_plain_summary: sanitizeText(savings.citizen_plain_summary || '', 220),
+      },
+      bottleneck_boundary: sanitizeText((vs && vs.bottleneck_boundary) || '', 180),
+      rework_traps_prevented: Array.isArray(vs && vs.rework_traps_prevented)
+        ? vs.rework_traps_prevented.slice(0, 6).map((t) => sanitizeText(t, 140))
+        : steps.map((s) => s.vsm.rework_trap_prevented).filter(Boolean).slice(0, 6),
+      steps,
+    };
+  };
+
+  const valueStream = readProjectValueStream();
+
   let competition = null;
   if (
     explicitStageData &&
@@ -1882,6 +1966,7 @@ function inspectProjectStages(projectRoot, liveAgents) {
     explicitCurrentStage: normalizeStage(explicitStageData?.currentStage),
     stageStatus,
     competition,
+    valueStream,
   };
 }
 
@@ -3077,6 +3162,7 @@ function buildStateResponse({
     activeStages,
     stageStatus,
     competition: projectInspection.competition || null,
+    valueStream: projectInspection.valueStream || null,
     localServers,
     stages: activeStagesMeta,
     stageVariant: 'unified',

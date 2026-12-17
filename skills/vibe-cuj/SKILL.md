@@ -40,10 +40,10 @@ Merge the `cuj-researcher` output(s) into a crisp, zero-em-dash `docs/CUJ_BLUEPR
 1. **Recommended Lead CUJ & Why** (when multiple personas were analyzed, rank which scenario delivers the clearest end-to-end demo and strongest real-world impact, while preserving all personas so one engine serves all of them).
 2. **Per-Persona Sections**:
    - **Definition of Done** (plain-language citizen outcome quote)
-   - **How It Works Today (As-Is)** (concrete portals, form codes, deadlines, traps, and honest jurisdictional boundaries)
+   - **How It Works Today (As-Is)** (concrete portals, form codes, deadlines, traps, As-Is vs. To-Be Value Stream Baseline covering touch minutes, calendar wait days, handoffs, duplicate fields re-keyed, first-time-right rework trap prevented, and honest jurisdictional boundaries)
    - **Top Agentic CUJ (To-Be)** (zero-typing intake, 4-tier search domains, Key Graph Pattern, HITL approval gate, Topological Wave Execution with `execution_mode` / `assigned_actor` / `depends_on` / `emitted_artifacts`, `shares_data_externally` printable paper form flags, `requires_human_interaction` appointment flags, Done Receipt + Hero UI Payoff)
    - **Build-Ready Contract Seed** (3-5 mock FastAPI endpoints, plain-language citizen glossary without bare acronyms, and Recommended Anti-Scope)
-3. **1 Engine, N Personas Cheat Sheet Table** (columns: Dimension | Persona 1 | ...; rows: Hero Intake Modal, Search Domains Hit, Key Graph Feature Tested, Mock FastAPI Endpoints, Paper Form / Appointment Seams, Hero UI Payoff).
+3. **1 Engine, N Personas Cheat Sheet Table** (columns: Dimension | Persona 1 | ...; rows: Hero Intake Modal, Search Domains Hit, Key Graph Feature Tested, As-Is -> To-Be Value Stream, Mock FastAPI Endpoints, Paper Form / Appointment Seams, Hero UI Payoff).
 
 ## Step 4: Present Review Artifact & Handoff to `/vibe-sprint`
 

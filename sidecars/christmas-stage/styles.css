@@ -66,6 +66,11 @@ body {
   min-width: 0;
 }
 
+.top-bar-main {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 .brand-group {
   display: flex;
   align-items: center;
@@ -490,8 +495,10 @@ body {
 .controls-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 5px 8px;
   flex: 0 0 auto;
+  max-width: 100%;
 }
 
 .counter-pill {
@@ -509,7 +516,9 @@ body {
 .toggle-group {
   display: flex;
   align-items: center;
-  gap: 5px;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  max-width: 100%;
 }
 
 .stopwatch-group {
@@ -2012,6 +2021,12 @@ body.is-resizing-dock * {
 body.projector-mode .top-bar {
   padding: 9px 18px;
   gap: 8px;
+}
+
+/* Reserve space on the top-right for host window controls when
+   SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN overlays the sidebar header. */
+body.projector-mode .top-bar-main {
+  padding-right: 124px;
 }
 
 body.projector-mode .stage-title {
@@ -3926,4 +3941,318 @@ body.sketch-mode .whiteboard-modal-tray {
   .wb-tray-hint {
     display: none;
   }
+}
+
+
+/* ============================================================================
+   Value Stream Mapping (VSM) Pill & Interactive Sawtooth Modal
+   ============================================================================ */
+.vsm-progress-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+.vsm-progress-pill[hidden] {
+  display: none !important;
+}
+.vsm-progress-pill:hover {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.7);
+  transform: translateY(-1px);
+}
+.vsm-progress-pill.is-verified {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: rgba(16, 185, 129, 0.22);
+}
+
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-progress-pill {
+  background: #d8f7e6;
+  border-color: #006f4c;
+  color: #005238;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-progress-pill:hover {
+  background: #c1f0d7;
+}
+body.sketch-mode .vsm-progress-pill {
+  background: #eefaf2;
+  border: 1.5px solid #1e293b;
+  color: #065f46;
+  box-shadow: 1.5px 1.5px 0 rgba(30, 41, 59, 0.35);
+}
+
+.vsm-modal {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(94vw, 960px);
+  width: min(94vw, 960px);
+  max-height: 90vh;
+  color: #e2e8f0;
+}
+.vsm-modal::backdrop {
+  background: rgba(8, 15, 28, 0.72);
+  backdrop-filter: blur(4px);
+}
+.vsm-modal-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #0f172a;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.vsm-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.96);
+}
+.vsm-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vsm-modal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  flex-shrink: 0;
+}
+.vsm-modal-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.vsm-modal-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+.vsm-modal-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.vsm-paper-toggle {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vsm-paper-toggle.is-active {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #fbbf24;
+  color: #fef3c7;
+}
+.vsm-modal-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vsm-summary-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 4px solid #10b981;
+  background: rgba(16, 185, 129, 0.1);
+  color: #ecfdf5;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.vsm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+.vsm-kpi-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-left-width: 3px;
+  background: rgba(30, 41, 59, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vsm-tone-sky { border-left-color: #38bdf8; }
+.vsm-tone-emerald { border-left-color: #10b981; }
+.vsm-tone-amber { border-left-color: #f59e0b; }
+.vsm-kpi-label {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.vsm-kpi-value {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+}
+.vsm-sawtooth-wrap {
+  padding: 10px 8px 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  overflow-x: auto;
+}
+.vsm-sawtooth-svg {
+  width: 100%;
+  min-width: 520px;
+  height: 126px;
+  color: #e2e8f0;
+}
+.vsm-table-wrap {
+  overflow-x: auto;
+}
+.vsm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.vsm-table th,
+.vsm-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  vertical-align: top;
+}
+.vsm-table th {
+  font-size: 11.5px;
+  text-transform: none;
+  color: #94a3b8;
+  font-weight: 700;
+}
+.vsm-step-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.vsm-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vsm-class-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vsm-class-value_add {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+.vsm-class-statutory_guardrail {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+.vsm-class-eliminated_waste {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  text-decoration: line-through;
+}
+.vsm-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.92);
+  font-size: 12px;
+}
+.vsm-bottleneck-note {
+  color: #cbd5e1;
+}
+
+/* Light & Sketch theme parity for VSM modal */
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-modal-frame,
+body.sketch-mode .vsm-modal-frame {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-modal-header,
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-modal-footer,
+body.sketch-mode .vsm-modal-header,
+body.sketch-mode .vsm-modal-footer {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-modal-title,
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-kpi-value,
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-sawtooth-svg,
+body.sketch-mode .vsm-modal-title,
+body.sketch-mode .vsm-kpi-value,
+body.sketch-mode .vsm-sawtooth-svg {
+  color: #005072;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-summary-banner,
+body.sketch-mode .vsm-summary-banner {
+  background: #d8f7e6;
+  color: #004730;
+  border-left-color: #006f4c;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-kpi-card,
+body.sketch-mode .vsm-kpi-card {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-kpi-label,
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-table th,
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-step-sub,
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-bottleneck-note,
+body.sketch-mode .vsm-kpi-label,
+body.sketch-mode .vsm-table th,
+body.sketch-mode .vsm-step-sub,
+body.sketch-mode .vsm-bottleneck-note {
+  color: #475569;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-paper-toggle,
+body.sketch-mode .vsm-paper-toggle {
+  background: #fff6e5;
+  color: #8a5300;
+  border-color: #f59e0b;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-class-value_add,
+body.sketch-mode .vsm-class-value_add {
+  background: #d8f7e6;
+  color: #005238;
+}
+html[data-stage-theme="light"] body:not(.sketch-mode) .vsm-class-statutory_guardrail,
+body.sketch-mode .vsm-class-statutory_guardrail {
+  background: #fff6e5;
+  color: #8a5300;
 }

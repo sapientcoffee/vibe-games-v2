@@ -278,3 +278,162 @@ export function AlbertaDirectShell({
   );
 }
 ```
+
+## Reference Component: Audit Drawer Sawtooth Value Stream Map (`ValueStreamSawtoothMap`)
+
+Render this inside **Receipts & Audit Drawer -> Tab 3 (`Path to Real`)** with zero nested bordered cards (`nestedCardCount === 0`), zero external CDNs, `>= 12px` text floor, and Light/Dark GoA tokens:
+
+```tsx
+export interface StepVsm {
+  step_class: "value_add" | "statutory_guardrail" | "eliminated_waste";
+  as_is_touch_minutes: number;
+  to_be_touch_minutes: number;
+  as_is_wait_days: number;
+  to_be_wait_days: number;
+  paper_mail_wait_days?: number;
+  fields_reused: number;
+  handoff_agency: string;
+  rework_trap_prevented?: string;
+}
+
+export interface ValueStreamSummary {
+  as_is: { touch_minutes: number; wait_days: number; portal_handoffs: number; fields_retyped: number; flow_efficiency_pct: number };
+  to_be: { touch_minutes: number; wait_days: number; portal_handoffs: number; fields_retyped: number; flow_efficiency_pct: number };
+  savings: {
+    touch_minutes_saved: number;
+    wait_days_saved: number;
+    fields_eliminated: number;
+    handoffs_eliminated: number;
+    statutory_guardrails_preserved: number;
+    citizen_plain_summary: string;
+  };
+  bottleneck_boundary?: string;
+  rework_traps_prevented?: string[];
+}
+
+export function ValueStreamSawtoothMap({
+  valueStream,
+  steps,
+}: {
+  valueStream: ValueStreamSummary;
+  steps: Array<{ id: string; agency: string; action: string; paper_form?: { chosen_paper_mail?: boolean }; vsm?: StepVsm }>;
+}) {
+  const safeSteps = steps.filter((s) => s.vsm);
+  const segW = 140;
+  const svgW = Math.max(420, safeSteps.length * segW + 40);
+
+  return (
+    <section data-testid="vsm-sawtooth-map" aria-label="As-Is vs. To-Be Value Stream Map" className="space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-subtle pb-2">
+        <h3 className="font-headline text-body-md font-bold text-alberta-navy">
+          Value stream map: As-Is vs. To-Be service flow
+        </h3>
+        <span className="text-label-sm font-mono tabular-nums text-light-on-surface-variant">
+          Flow efficiency: {valueStream.as_is.flow_efficiency_pct}% -&gt; {valueStream.to_be.flow_efficiency_pct}%
+        </span>
+      </div>
+
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-body-sm">
+        <div className="border-l-2 border-sky-blue pl-2.5">
+          <dt className="text-label-sm text-light-on-surface-variant">Active touch time</dt>
+          <dd className="font-mono font-bold tabular-nums text-alberta-navy">
+            {valueStream.as_is.touch_minutes}m -&gt; {valueStream.to_be.touch_minutes}m
+          </dd>
+        </div>
+        <div className="border-l-2 border-emerald-primary pl-2.5">
+          <dt className="text-label-sm text-light-on-surface-variant">Calendar wait time</dt>
+          <dd className="font-mono font-bold tabular-nums text-alberta-navy">
+            {valueStream.as_is.wait_days}d -&gt; {valueStream.to_be.wait_days}d
+          </dd>
+        </div>
+        <div className="border-l-2 border-warm-amber pl-2.5">
+          <dt className="text-label-sm text-light-on-surface-variant">Fields retyped</dt>
+          <dd className="font-mono font-bold tabular-nums text-alberta-navy">
+            {valueStream.as_is.fields_retyped} -&gt; {valueStream.to_be.fields_retyped}
+          </dd>
+        </div>
+        <div className="border-l-2 border-alberta-navy pl-2.5">
+          <dt className="text-label-sm text-light-on-surface-variant">Guardrails preserved</dt>
+          <dd className="font-mono font-bold tabular-nums text-alberta-navy">
+            {valueStream.savings.statutory_guardrails_preserved}
+          </dd>
+        </div>
+      </dl>
+
+      {safeSteps.length > 0 && (
+        <div className="overflow-x-auto border-y border-border-subtle py-3">
+          <svg
+            viewBox={`0 0 ${svgW} 110`}
+            className="w-full min-w-[420px] h-28"
+            role="img"
+            aria-label="Sawtooth timeline comparing queue wait days against active touch minutes per step"
+          >
+            {safeSteps.map((step, idx) => {
+              const vsm = step.vsm!;
+              const x0 = 20 + idx * segW;
+              const waitDays = step.paper_form?.chosen_paper_mail && vsm.paper_mail_wait_days ? vsm.paper_mail_wait_days : vsm.to_be_wait_days;
+              const stroke =
+                vsm.step_class === "statutory_guardrail" ? "#f9ce2d" : vsm.step_class === "eliminated_waste" ? "#64748b" : "#006f4c";
+              return (
+                <g key={step.id}>
+                  {/* Upper plateau: Queue / Wait Time */}
+                  <line x1={x0} y1={28} x2={x0 + 70} y2={28} stroke="#64748b" strokeWidth={2} strokeDasharray={waitDays === 0 ? "4 3" : undefined} />
+                  <text x={x0 + 35} y={19} textAnchor="middle" fontSize={12} fill="currentColor">
+                    Wait {vsm.as_is_wait_days}d -&gt; {waitDays}d
+                  </text>
+                  {/* Vertical transition into active touch trough */}
+                  <line x1={x0 + 70} y1={28} x2={x0 + 70} y2={74} stroke={stroke} strokeWidth={2} />
+                  {/* Lower trough: Active Touch Time */}
+                  <line x1={x0 + 70} y1={74} x2={x0 + segW} y2={74} stroke={stroke} strokeWidth={3} />
+                  <text x={x0 + 105} y={96} textAnchor="middle" fontSize={12} fill="currentColor">
+                    {vsm.as_is_touch_minutes}m -&gt; {vsm.to_be_touch_minutes}m
+                  </text>
+                  {idx < safeSteps.length - 1 && (
+                    <line x1={x0 + segW} y1={74} x2={x0 + segW} y2={28} stroke="#94a3b8" strokeWidth={1.5} />
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
+
+      <table className="goa-table w-full text-body-sm">
+        <thead>
+          <tr>
+            <th scope="col">Step &amp; Agency</th>
+            <th scope="col">Classification</th>
+            <th scope="col">Touch Time</th>
+            <th scope="col">Calendar Wait</th>
+            <th scope="col">First-Time-Right Protection</th>
+          </tr>
+        </thead>
+        <tbody>
+          {safeSteps.map((step) => {
+            const vsm = step.vsm!;
+            const waitDays = step.paper_form?.chosen_paper_mail && vsm.paper_mail_wait_days ? vsm.paper_mail_wait_days : vsm.to_be_wait_days;
+            const classLabel =
+              vsm.step_class === "statutory_guardrail"
+                ? "Required statutory guardrail"
+                : vsm.step_class === "eliminated_waste"
+                  ? "Eliminated administrative waste"
+                  : "Value-adding outcome";
+            return (
+              <tr key={step.id}>
+                <td>
+                  <strong>{step.agency}</strong>
+                  <div className="text-label-sm text-light-on-surface-variant">{step.action}</div>
+                </td>
+                <td>{classLabel}</td>
+                <td className="font-mono tabular-nums">{vsm.as_is_touch_minutes}m -&gt; {vsm.to_be_touch_minutes}m</td>
+                <td className="font-mono tabular-nums">{vsm.as_is_wait_days}d -&gt; {waitDays}d</td>
+                <td>{vsm.rework_trap_prevented || "Pre-validated from verified profile"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+```

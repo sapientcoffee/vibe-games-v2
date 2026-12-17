@@ -467,6 +467,46 @@ class GoaDirectAssetsTests(unittest.TestCase):
         self.assertIn('"include_cuj_research": true', sprint_skill)
         self.assertIn("/vibe-cuj", sprint_skill)
 
+    def test_value_stream_mapping_contract_wired_across_plugin(self):
+        plugin_root = Path(__file__).resolve().parent.parent
+        files = {
+            "scripts/vsm_metrics.py": (plugin_root / "scripts" / "vsm_metrics.py").read_text(encoding="utf-8"),
+            "scripts/vibe_sprint_workflow.py": (plugin_root / "scripts" / "vibe_sprint_workflow.py").read_text(encoding="utf-8"),
+            "agents/cuj-researcher.md": (plugin_root / "agents" / "cuj-researcher.md").read_text(encoding="utf-8"),
+            "agents/agent-architect.md": (plugin_root / "agents" / "agent-architect.md").read_text(encoding="utf-8"),
+            "rules/AGENTS.md": (plugin_root / "rules" / "AGENTS.md").read_text(encoding="utf-8"),
+            "skills/vibe-cuj/SKILL.md": (plugin_root / "skills" / "vibe-cuj" / "SKILL.md").read_text(encoding="utf-8"),
+            "skills/vibe-cuj/references/alberta-direct-cuj-exemplar.md": (
+                plugin_root / "skills" / "vibe-cuj" / "references" / "alberta-direct-cuj-exemplar.md"
+            ).read_text(encoding="utf-8"),
+            "skills/vibe-ui-goa/SKILL.md": (plugin_root / "skills" / "vibe-ui-goa" / "SKILL.md").read_text(encoding="utf-8"),
+            "skills/vibe-ui-goa/references/alberta-direct-shell.md": (
+                plugin_root / "skills" / "vibe-ui-goa" / "references" / "alberta-direct-shell.md"
+            ).read_text(encoding="utf-8"),
+            "skills/vibe-adk-agent/SKILL.md": (plugin_root / "skills" / "vibe-adk-agent" / "SKILL.md").read_text(encoding="utf-8"),
+            "skills/vibe-mcp-app/SKILL.md": (plugin_root / "skills" / "vibe-mcp-app" / "SKILL.md").read_text(encoding="utf-8"),
+            "skills/vibe-e2e/SKILL.md": (plugin_root / "skills" / "vibe-e2e" / "SKILL.md").read_text(encoding="utf-8"),
+            "skills/vibe-deck-html/SKILL.md": (plugin_root / "skills" / "vibe-deck-html" / "SKILL.md").read_text(encoding="utf-8"),
+        }
+
+        for rel, content in files.items():
+            self.assertNotIn("\u2014", content, f"Unexpected em-dash found in {rel}")
+
+        workflow_py = files["scripts/vibe_sprint_workflow.py"]
+        self.assertIn("vsm_metrics", workflow_py)
+        self.assertIn("normalize_state_contract_file", workflow_py)
+        self.assertIn("citizen-time-saved-strip", workflow_py)
+        self.assertIn("vsm-sawtooth-map", workflow_py)
+        self.assertIn("paper_mail_wait_days", workflow_py)
+
+        self.assertIn("Value Stream Baseline", files["agents/cuj-researcher.md"])
+        self.assertIn("Value Stream Baseline", files["skills/vibe-cuj/references/alberta-direct-cuj-exemplar.md"])
+        self.assertIn("citizen-time-saved-strip", files["skills/vibe-ui-goa/SKILL.md"])
+        self.assertIn("vsm-sawtooth-map", files["skills/vibe-ui-goa/SKILL.md"])
+        self.assertIn("ValueStreamSawtoothMap", files["skills/vibe-ui-goa/references/alberta-direct-shell.md"])
+        self.assertIn("Value Stream Summary Bar", files["skills/vibe-mcp-app/SKILL.md"])
+        self.assertIn("value_stream", files["skills/vibe-deck-html/SKILL.md"])
+
 
 if __name__ == "__main__":
     unittest.main()

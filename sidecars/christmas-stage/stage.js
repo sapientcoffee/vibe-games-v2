@@ -136,6 +136,16 @@
   const stagePillsEl = document.getElementById('stage-pills');
   const localServersStripEl = document.getElementById('local-servers-strip');
   const sliceProgressPillEl = document.getElementById('slice-progress-pill');
+  const vsmProgressPillEl = document.getElementById('vsm-progress-pill');
+  const vsmModalEl = document.getElementById('vsm-modal');
+  const vsmModalCloseEl = document.getElementById('vsm-modal-close');
+  const vsmModalBadgeEl = document.getElementById('vsm-modal-badge');
+  const vsmSummaryBannerEl = document.getElementById('vsm-summary-banner');
+  const vsmKpiGridEl = document.getElementById('vsm-kpi-grid');
+  const vsmPaperToggleEl = document.getElementById('vsm-paper-toggle');
+  const vsmSawtoothWrapEl = document.getElementById('vsm-sawtooth-wrap');
+  const vsmStepsTbodyEl = document.getElementById('vsm-steps-tbody');
+  const vsmBottleneckNoteEl = document.getElementById('vsm-bottleneck-note');
   const stageProgressEl = document.getElementById('stage-progress');
   const btnStopwatch = document.getElementById('btn-stopwatch');
   const stopwatchTimeEl = document.getElementById('stopwatch-time');
@@ -430,6 +440,9 @@
     hoveredWhiteboard: false,
     whiteboardOpen: false,
     whiteboardZoom: 1,
+    vsmOpen: false,
+    vsmSimulatePaper: false,
+    latestValueStream: null,
     selectedSlicePlan: false,
     openConversationId: null,
     openConversationAgentId: null,
@@ -759,9 +772,9 @@
       };
 
       const counter = {
-        x: coffeeX + coffeeW * 0.68,
+        x: coffeeX + coffeeW * 0.61,
         y: wallY + 6,
-        w: coffeeW * 0.28,
+        w: coffeeW * 0.36,
         h: Math.max(30, coffeeFloorH * 0.11),
       };
 
@@ -788,12 +801,12 @@
           chairColor: '#14532d',
           nearFire: true,
         },
-        // Priority 2: Espresso bar stool (well above lower-right bistro table)
+        // Priority 2: Espresso bar stool (cleanly in front of counter so BARISTA ROB plaque stays unobstructed)
         {
           id: 'bar-stool',
           kind: 'stool',
           x: coffeeX + coffeeW * 0.83,
-          y: wallY + coffeeFloorH * 0.27,
+          y: wallY + coffeeFloorH * 0.35,
           facing: -1,
           nearFire: false,
         },
@@ -910,9 +923,9 @@
     };
 
     const counter = {
-      x: w * 0.63,
+      x: w * 0.57,
       y: coffeeWallY + 2,
-      w: w * 0.33,
+      w: w * 0.40,
       h: Math.max(22, coffeeFloorH * 0.12),
     };
 
@@ -942,7 +955,7 @@
         id: 'bar-stool',
         kind: 'stool',
         x: w * 0.82,
-        y: coffeeWallY + coffeeFloorH * 0.25,
+        y: coffeeWallY + coffeeFloorH * 0.36,
         facing: -1,
         nearFire: false,
       },
@@ -2462,6 +2475,120 @@
         ? demoSlices.findIndex((s) => s.id === demoWorkingSlices[0].id) + 1
         : demoCompletedSlices;
     const demoCurrentWave = t < 14 ? 0 : 1;
+    const demoVsmStatus =
+      t < 6 ? 'researching' : t < 14 ? 'locked' : t < 26.5 ? 'building' : 'verified';
+    const demoValueStream = {
+      source: 'docs/STATE_CONTRACT.json',
+      status: demoVsmStatus,
+      persona: 'Marcus & Jen (Red Deer - First-Time Parents)',
+      as_is: {
+        touch_minutes: 95,
+        wait_days: 28,
+        portal_handoffs: 4,
+        fields_retyped: 42,
+        flow_efficiency_pct: 0.24,
+      },
+      to_be: {
+        touch_minutes: 4,
+        wait_days: 0,
+        portal_handoffs: 1,
+        fields_retyped: 0,
+        flow_efficiency_pct: 100.0,
+      },
+      savings: {
+        touch_minutes_saved: 91,
+        wait_days_saved: 28,
+        fields_eliminated: 42,
+        handoffs_eliminated: 3,
+        statutory_guardrails_preserved: 2,
+        citizen_plain_summary:
+          'About 4 minutes online today instead of 95 minutes across 4 separate forms, with 0 personal details retyped.',
+      },
+      bottleneck_boundary:
+        'Optional printable paper mail to the Canada Revenue Agency adds about 21 days postal wait if selected.',
+      rework_traps_prevented: [
+        '60-minute session timeout wipe on Online Birth Registry',
+        'Missing Canada Revenue Agency Form RC65 marital-status sync',
+      ],
+      steps: [
+        {
+          id: 'birth_reg',
+          agency: 'Alberta Vital Statistics',
+          action: 'Register newborn birth record and emit birth registration ID',
+          execution_mode: 'hitl_consent',
+          status: t < 18.5 ? 'planned' : 'verified',
+          chosen_paper_mail: false,
+          vsm: {
+            step_class: 'statutory_guardrail',
+            as_is_touch_minutes: 35,
+            to_be_touch_minutes: 1,
+            as_is_wait_days: 7,
+            to_be_wait_days: 0,
+            paper_mail_wait_days: 0,
+            fields_reused: 14,
+            handoff_agency: 'Alberta Vital Statistics',
+            rework_trap_prevented: '60-minute session timeout wipe on Online Birth Registry',
+          },
+        },
+        {
+          id: 'ahcip_add',
+          agency: 'Alberta Health Care Insurance Plan',
+          action: 'Add newborn dependant to family provincial health coverage',
+          execution_mode: 'auto_api',
+          status: t < 19.5 ? 'planned' : 'verified',
+          chosen_paper_mail: false,
+          vsm: {
+            step_class: 'value_add',
+            as_is_touch_minutes: 15,
+            to_be_touch_minutes: 1,
+            as_is_wait_days: 7,
+            to_be_wait_days: 0,
+            paper_mail_wait_days: 14,
+            fields_reused: 8,
+            handoff_agency: 'Alberta Health Care Insurance Plan',
+            rework_trap_prevented: 'Eliminates manual paper Notice of Change form at registry counter',
+          },
+        },
+        {
+          id: 'service_canada_sin',
+          agency: 'Service Canada',
+          action: 'Chain birth registration ID to request newborn Social Insurance Number',
+          execution_mode: 'hitl_consent',
+          status: t < 23.5 ? 'planned' : 'verified',
+          chosen_paper_mail: false,
+          vsm: {
+            step_class: 'statutory_guardrail',
+            as_is_touch_minutes: 20,
+            to_be_touch_minutes: 1,
+            as_is_wait_days: 7,
+            to_be_wait_days: 0,
+            paper_mail_wait_days: 21,
+            fields_reused: 10,
+            handoff_agency: 'Service Canada',
+            rework_trap_prevented: 'Prevents mismatched parent details across provincial and federal filings',
+          },
+        },
+        {
+          id: 'cra_ccb',
+          agency: 'Canada Revenue Agency',
+          action: 'Verify marital status sync and enroll in Canada Child Benefit',
+          execution_mode: 'hitl_consent',
+          status: t < 26.5 ? 'planned' : 'verified',
+          chosen_paper_mail: false,
+          vsm: {
+            step_class: 'value_add',
+            as_is_touch_minutes: 25,
+            to_be_touch_minutes: 1,
+            as_is_wait_days: 7,
+            to_be_wait_days: 0,
+            paper_mail_wait_days: 21,
+            fields_reused: 10,
+            handoff_agency: 'Canada Revenue Agency',
+            rework_trap_prevented: 'Missing Canada Revenue Agency Form RC65 marital-status sync',
+          },
+        },
+      ],
+    };
 
     return {
       mode: 'demo',
@@ -2487,6 +2614,7 @@
       completedStages,
       activeStages,
       stageStatus,
+      valueStream: demoValueStream,
       competition: {
         mode: 'unified',
         architecture: 'polyglot_adk_mcp',
@@ -3083,6 +3211,35 @@
         sliceProgressPillEl.hidden = false;
       } else {
         sliceProgressPillEl.hidden = true;
+      }
+    }
+
+    // Dynamic Value Stream Mapping pill & live modal sync
+    const vs = state && state.valueStream && typeof state.valueStream === 'object' ? state.valueStream : null;
+    appState.latestValueStream = vs;
+    if (vsmProgressPillEl) {
+      if (vs && vs.as_is && vs.to_be) {
+        const eff = computeEffectiveVsm(vs, appState.vsmSimulatePaper);
+        const statusTag = String(vs.status || 'locked').toLowerCase();
+        vsmProgressPillEl.textContent =
+          statusTag === 'researching'
+            ? `VSM · As-Is ${eff.asIsTouch}m / ${eff.asIsWait}d`
+            : `VSM · ${eff.asIsTouch}m→${eff.toBeTouch}m · ${eff.asIsWait}d→${eff.toBeWait}d`;
+        vsmProgressPillEl.classList.toggle('is-verified', statusTag === 'verified');
+        vsmProgressPillEl.title = [
+          `Value Stream Map (${vs.persona || 'Active Citizen Journey'})`,
+          `Active Touch Time: ${eff.asIsTouch}m -> ${eff.toBeTouch}m`,
+          `Calendar Wait: ${eff.asIsWait}d -> ${eff.toBeWait}d`,
+          `Flow Efficiency: ${eff.asIsEff}% -> ${eff.toBeEff}%`,
+          `Statutory Guardrails Preserved: ${eff.guardrails}`,
+          'Click to open interactive Value Stream Map',
+        ].join('\n');
+        vsmProgressPillEl.hidden = false;
+        if (appState.vsmOpen) {
+          renderVsmModal(vs);
+        }
+      } else {
+        vsmProgressPillEl.hidden = true;
       }
     }
 
@@ -5386,6 +5543,200 @@
     }
   }
 
+  function escapeVsmHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function computeEffectiveVsm(vs, simulatePaper) {
+    const steps = Array.isArray(vs.steps) ? vs.steps : [];
+    const asIsTouch = Number(vs.as_is?.touch_minutes) || 0;
+    const toBeTouch = Number(vs.to_be?.touch_minutes) || 0;
+    const asIsWait = Number(vs.as_is?.wait_days) || 0;
+    let toBeWait = Number(vs.to_be?.wait_days) || 0;
+    let paperAdded = 0;
+
+    if (simulatePaper && steps.length > 0) {
+      const externalStep = steps.find((s) => s && s.vsm && Number(s.vsm.paper_mail_wait_days) > 0 && !s.chosen_paper_mail);
+      if (externalStep) {
+        paperAdded = Number(externalStep.vsm.paper_mail_wait_days) || 21;
+        toBeWait = Math.max(toBeWait, paperAdded);
+      }
+    }
+
+    const calcEff = (pt, wd) => {
+      const total = pt + wd * 1440;
+      if (total <= 0) return 0;
+      if (wd <= 0 && pt > 0) return 100;
+      return Math.round((pt / total) * 10000) / 100;
+    };
+
+    const asIsEff = Number.isFinite(Number(vs.as_is?.flow_efficiency_pct))
+      ? Number(vs.as_is.flow_efficiency_pct)
+      : calcEff(asIsTouch, asIsWait);
+    const toBeEff = simulatePaper && paperAdded > 0
+      ? calcEff(toBeTouch, toBeWait)
+      : (Number.isFinite(Number(vs.to_be?.flow_efficiency_pct)) ? Number(vs.to_be.flow_efficiency_pct) : calcEff(toBeTouch, toBeWait));
+
+    return {
+      asIsTouch,
+      toBeTouch,
+      asIsWait,
+      toBeWait,
+      asIsEff,
+      toBeEff,
+      paperAdded,
+      asIsFields: Number(vs.as_is?.fields_retyped) || 0,
+      toBeFields: Number(vs.to_be?.fields_retyped) || 0,
+      guardrails: Number(vs.savings?.statutory_guardrails_preserved) || 0,
+      steps,
+    };
+  }
+
+  function renderVsmModal(vs) {
+    if (!vs || !vsmModalEl) return;
+    const eff = computeEffectiveVsm(vs, appState.vsmSimulatePaper);
+    const statusMap = {
+      researching: 'As-Is Baseline',
+      locked: 'Contract Locked',
+      building: 'Building Waves',
+      verified: 'Verified Live',
+    };
+
+    if (vsmModalBadgeEl) {
+      vsmModalBadgeEl.textContent = statusMap[String(vs.status || 'locked').toLowerCase()] || 'Value Stream';
+    }
+    if (vsmPaperToggleEl) {
+      vsmPaperToggleEl.setAttribute('aria-pressed', appState.vsmSimulatePaper ? 'true' : 'false');
+      vsmPaperToggleEl.classList.toggle('is-active', appState.vsmSimulatePaper);
+      vsmPaperToggleEl.textContent = appState.vsmSimulatePaper
+        ? `Paper Mail Active (+${eff.paperAdded || 21}d)`
+        : 'Simulate Paper Mail (+21d)';
+    }
+    if (vsmSummaryBannerEl) {
+      const personaHtml = vs.persona ? `<strong>${escapeVsmHtml(vs.persona)}:</strong> ` : '';
+      const plainSummary = appState.vsmSimulatePaper && eff.paperAdded > 0
+        ? `About ${eff.toBeTouch} minutes online today instead of ${eff.asIsTouch} minutes, with ${eff.toBeFields} personal details retyped, plus about ${eff.toBeWait} days postal wait for your chosen paper form.`
+        : (vs.savings?.citizen_plain_summary || `About ${eff.toBeTouch} minutes instead of ${eff.asIsTouch} minutes across separate forms.`);
+      vsmSummaryBannerEl.innerHTML = `${personaHtml}${escapeVsmHtml(plainSummary)}`;
+    }
+    if (vsmKpiGridEl) {
+      vsmKpiGridEl.innerHTML = [
+        { label: 'Active Touch Time', value: `${eff.asIsTouch}m → ${eff.toBeTouch}m`, tone: 'sky' },
+        { label: 'Calendar Wait Time', value: `${eff.asIsWait}d → ${eff.toBeWait}d`, tone: eff.toBeWait > 0 ? 'amber' : 'emerald' },
+        { label: 'Fields Retyped', value: `${eff.asIsFields} → ${eff.toBeFields}`, tone: 'emerald' },
+        { label: 'Flow Efficiency', value: `${eff.asIsEff}% → ${eff.toBeEff}%`, tone: 'sky' },
+        { label: 'Guardrails Preserved', value: `${eff.guardrails} statutory`, tone: 'amber' },
+      ]
+        .map(
+          (k) =>
+            `<div class="vsm-kpi-card vsm-tone-${k.tone}"><span class="vsm-kpi-label">${escapeVsmHtml(k.label)}</span><strong class="vsm-kpi-value">${escapeVsmHtml(k.value)}</strong></div>`,
+        )
+        .join('');
+    }
+    if (vsmSawtoothWrapEl) {
+      const segW = 165;
+      const svgW = Math.max(520, eff.steps.length * segW + 40);
+      let paperApplied = false;
+      const svgParts = eff.steps.map((step, idx) => {
+        const sv = step.vsm || {};
+        const x0 = 20 + idx * segW;
+        let waitDays = step.chosen_paper_mail && sv.paper_mail_wait_days ? Number(sv.paper_mail_wait_days) : Number(sv.to_be_wait_days) || 0;
+        if (appState.vsmSimulatePaper && !paperApplied && Number(sv.paper_mail_wait_days) > 0 && !step.chosen_paper_mail) {
+          waitDays = Number(sv.paper_mail_wait_days);
+          paperApplied = true;
+        }
+        const stroke =
+          sv.step_class === 'statutory_guardrail'
+            ? '#f59e0b'
+            : sv.step_class === 'eliminated_waste'
+              ? '#94a3b8'
+              : '#10b981';
+        const waitStroke = waitDays > 0 ? '#f59e0b' : '#64748b';
+        const connector = idx < eff.steps.length - 1
+          ? `<line x1="${x0 + segW}" y1="78" x2="${x0 + segW}" y2="30" stroke="#94a3b8" stroke-width="1.5" />`
+          : '';
+        return `
+          <g>
+            <line x1="${x0}" y1="30" x2="${x0 + 82}" y2="30" stroke="${waitStroke}" stroke-width="2.5" ${waitDays === 0 ? 'stroke-dasharray="5 3"' : ''} />
+            <text x="${x0 + 41}" y="20" text-anchor="middle" font-size="12" fill="currentColor">Wait ${sv.as_is_wait_days || 0}d → ${waitDays}d</text>
+            <line x1="${x0 + 82}" y1="30" x2="${x0 + 82}" y2="78" stroke="${stroke}" stroke-width="2.5" />
+            <line x1="${x0 + 82}" y1="78" x2="${x0 + segW}" y2="78" stroke="${stroke}" stroke-width="3.5" />
+            <text x="${x0 + 123}" y="98" text-anchor="middle" font-size="12" fill="currentColor">Touch ${sv.as_is_touch_minutes || 0}m → ${sv.to_be_touch_minutes || 0}m</text>
+            <text x="${x0 + 82}" y="116" text-anchor="middle" font-size="11.5" opacity="0.78" fill="currentColor">${escapeVsmHtml(String(step.agency || '').slice(0, 22))}</text>
+            ${connector}
+          </g>
+        `;
+      });
+      vsmSawtoothWrapEl.innerHTML =
+        eff.steps.length > 0
+          ? `<svg viewBox="0 0 ${svgW} 126" class="vsm-sawtooth-svg" role="img" aria-label="As-Is vs. To-Be Sawtooth Value Stream Timeline">${svgParts.join('')}</svg>`
+          : '<p class="vsm-empty-note">Waiting for Phase 1B contract lock...</p>';
+    }
+    if (vsmStepsTbodyEl) {
+      let paperAppliedRow = false;
+      vsmStepsTbodyEl.innerHTML = eff.steps
+        .map((step) => {
+          const sv = step.vsm || {};
+          let waitDays = step.chosen_paper_mail && sv.paper_mail_wait_days ? Number(sv.paper_mail_wait_days) : Number(sv.to_be_wait_days) || 0;
+          if (appState.vsmSimulatePaper && !paperAppliedRow && Number(sv.paper_mail_wait_days) > 0 && !step.chosen_paper_mail) {
+            waitDays = Number(sv.paper_mail_wait_days);
+            paperAppliedRow = true;
+          }
+          const cls = sv.step_class || 'value_add';
+          const clsLabel =
+            cls === 'statutory_guardrail'
+              ? 'Required statutory guardrail'
+              : cls === 'eliminated_waste'
+                ? 'Eliminated administrative waste'
+                : 'Value-adding outcome';
+          return `
+            <tr>
+              <td><strong>${escapeVsmHtml(step.agency)}</strong><div class="vsm-step-sub">${escapeVsmHtml(step.action)}</div></td>
+              <td><span class="vsm-class-badge vsm-class-${escapeVsmHtml(cls)}">${escapeVsmHtml(clsLabel)}</span></td>
+              <td class="vsm-mono">${sv.as_is_touch_minutes || 0}m → ${sv.to_be_touch_minutes || 0}m</td>
+              <td class="vsm-mono">${sv.as_is_wait_days || 0}d → ${waitDays}d</td>
+              <td>${escapeVsmHtml(sv.rework_trap_prevented || 'Pre-validated from verified profile')}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+    if (vsmBottleneckNoteEl) {
+      vsmBottleneckNoteEl.textContent = vs.bottleneck_boundary || 'All eligible provincial steps complete online.';
+    }
+  }
+
+  function openVsmModal() {
+    if (!vsmModalEl || !appState.latestValueStream) return;
+    closeInspectDrawer();
+    closeWhiteboardModal();
+    appState.vsmOpen = true;
+    renderVsmModal(appState.latestValueStream);
+    if (!vsmModalEl.open) {
+      if (typeof vsmModalEl.showModal === 'function') {
+        vsmModalEl.showModal();
+      } else {
+        vsmModalEl.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVsmModal() {
+    appState.vsmOpen = false;
+    if (!vsmModalEl) return;
+    if (vsmModalEl.open) {
+      if (typeof vsmModalEl.close === 'function') {
+        vsmModalEl.close();
+      } else {
+        vsmModalEl.removeAttribute('open');
+      }
+    }
+  }
+
   function drawLocalServerRack(c, layout, servers, time, selectedServerId, hoveredServerId) {
     const rack = layout?.serverRack;
     if (!rack) return [];
@@ -6863,8 +7214,8 @@
     // 5. CENTERPIECE OPEN HEARTH FIREPLACE (Stone chimney, mantel, garland, stockings, roaring flames, embers!)
     drawOpenFireplace(c, layout.fireplace, layout.rug, time, layout.scale, cf.y);
 
-    // 6. Espresso Counter & Brass Espresso Machine with Rising Steam
-    drawEspressoCounter(c, layout.counter, layout.scale, time);
+    // 6. Specialty Coffee Bar: Barista Rob, Espresso Machine, Hario V60 & Siphon Brewer
+    drawEspressoCounter(c, layout.counter, layout.scale, time, layout.coffee);
 
     // 7. Tufted Velvet Fireside Armchairs (angled toward the open hearth)
     for (const seat of layout.seats) {
@@ -7347,9 +7698,723 @@
     c.restore();
   }
 
-  function drawEspressoCounter(c, ct, scale, time) {
+  function drawBaristaRob(c, cx, counterTopY, s, time) {
     c.save();
-    // Counter shadow
+    const bob = Math.sin(time * 2.1) * 0.9 * s;
+    c.translate(cx, counterTopY + bob);
+
+    // Subtle pouring tilt animation for right arm + gooseneck kettle
+    const pourWave = 0.5 + 0.5 * Math.sin(time * 1.45);
+    const armTilt = -0.18 - pourWave * 0.16;
+
+    // 1. Dark Charcoal Zip-Up Hoodie Torso & Shoulders (matching Rob's cartoon avatar)
+    c.fillStyle = '#52525b';
+    c.strokeStyle = '#0f172a';
+    c.lineWidth = Math.max(1.2, 1.5 * s);
+    roundRectPath(c, -15.5 * s, -29 * s, 31 * s, 31 * s, 8 * s);
+    c.fill();
+    c.stroke();
+
+    // Hoodie hood collar bunched behind neck
+    c.fillStyle = '#475569';
+    c.beginPath();
+    c.ellipse(0, -27.5 * s, 11.5 * s, 4.6 * s, 0, Math.PI, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Left arm (resting relaxed near counter)
+    c.fillStyle = '#52525b';
+    roundRectPath(c, -20.5 * s, -24 * s, 7 * s, 18 * s, 3.5 * s);
+    c.fill();
+    c.stroke();
+    // Left hand (peach skin)
+    c.fillStyle = '#f6be87';
+    c.beginPath();
+    c.ellipse(-16.8 * s, -5.2 * s, 3.8 * s, 2.8 * s, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Right arm holding gooseneck pour-over kettle elevated neatly above the V60
+    c.save();
+    c.translate(14.0 * s, -22.5 * s);
+    c.rotate(armTilt - 0.14);
+    c.fillStyle = '#52525b';
+    roundRectPath(c, -2.5 * s, -2.2 * s, 11.5 * s, 5.8 * s, 3 * s);
+    c.fill();
+    c.stroke();
+    // Right hand gripping kettle handle
+    c.fillStyle = '#f6be87';
+    c.beginPath();
+    c.arc(9.4 * s, 0.8 * s, 2.9 * s, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    // Sleek matte-black gooseneck pour-over kettle
+    c.fillStyle = '#1e293b';
+    c.strokeStyle = '#0f172a';
+    c.lineWidth = Math.max(1, 1.1 * s);
+    c.beginPath();
+    c.moveTo(8.8 * s, -5.2 * s);
+    c.lineTo(14.6 * s, -5.2 * s);
+    c.lineTo(16.0 * s, 2.4 * s);
+    c.lineTo(7.6 * s, 2.4 * s);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    // Kettle lid knob
+    c.fillStyle = '#94a3b8';
+    c.beginPath();
+    c.arc(11.7 * s, -6.0 * s, 1.2 * s, 0, Math.PI * 2);
+    c.fill();
+    // Curved gooseneck spout arcing above V60
+    c.strokeStyle = '#475569';
+    c.lineWidth = Math.max(1.3, 1.6 * s);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(15.0 * s, 0.6 * s);
+    c.quadraticCurveTo(19.6 * s, -0.4 * s, 21.0 * s, -3.6 * s);
+    c.stroke();
+    c.restore();
+
+    // Hoodie zipper line (visible near top collar above apron)
+    c.strokeStyle = '#1e293b';
+    c.lineWidth = Math.max(1, 1.2 * s);
+    c.beginPath();
+    c.moveTo(0, -26 * s);
+    c.lineTo(0, -18 * s);
+    c.stroke();
+
+    // 2. Classic Specialty Barista Apron over the grey hoodie
+    // Apron neck strap
+    c.strokeStyle = '#92400e';
+    c.lineWidth = Math.max(1.5, 2.1 * s);
+    c.beginPath();
+    c.moveTo(-6.2 * s, -21 * s);
+    c.quadraticCurveTo(-6.8 * s, -27 * s, -3.8 * s, -27.5 * s);
+    c.moveTo(6.2 * s, -21 * s);
+    c.quadraticCurveTo(6.8 * s, -27 * s, 3.8 * s, -27.5 * s);
+    c.stroke();
+
+    // Apron bib & body (rich coffee-canvas brown)
+    c.fillStyle = '#78350f';
+    c.strokeStyle = '#451a03';
+    c.lineWidth = Math.max(1, 1.2 * s);
+    roundRectPath(c, -9.2 * s, -21.5 * s, 18.4 * s, 22.5 * s, 2.4 * s);
+    c.fill();
+    c.stroke();
+
+    // Brass apron grommets
+    c.fillStyle = '#fbbf24';
+    c.beginPath();
+    c.arc(-6.2 * s, -19.5 * s, 1.2 * s, 0, Math.PI * 2);
+    c.arc(6.2 * s, -19.5 * s, 1.2 * s, 0, Math.PI * 2);
+    c.fill();
+
+    // Apron chest pocket with tiny cream coffee bean badge
+    c.fillStyle = '#5c280b';
+    roundRectPath(c, -4.6 * s, -14.5 * s, 9.2 * s, 6.2 * s, 1.2 * s);
+    c.fill();
+    c.strokeStyle = '#b45309';
+    c.lineWidth = Math.max(0.8, 0.9 * s);
+    c.stroke();
+    c.fillStyle = '#fde68a';
+    c.beginPath();
+    c.ellipse(0, -11.4 * s, 1.8 * s, 1.2 * s, -0.35, 0, Math.PI * 2);
+    c.fill();
+
+    // 3. Head, Ear, Hair, Eyes, Nose, Beard & Smile (faithful to Rob's cartoon avatar!)
+    const headY = -40.5 * s;
+
+    // Right ear
+    c.fillStyle = '#f6be87';
+    c.strokeStyle = '#0f172a';
+    c.lineWidth = Math.max(1.1, 1.3 * s);
+    c.beginPath();
+    c.ellipse(10.8 * s, headY - 1.5 * s, 2.8 * s, 4.4 * s, 0.12, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Face shape (warm peach rounded cartoon head)
+    c.fillStyle = '#f6be87';
+    roundRectPath(c, -11 * s, headY - 13 * s, 22 * s, 24 * s, 8.8 * s);
+    c.fill();
+    c.stroke();
+
+    // Short jet-black hair with signature left spiky tuft + sideburns
+    c.fillStyle = '#0a0a0a';
+    c.beginPath();
+    c.moveTo(-11.2 * s, headY - 3.5 * s);
+    c.lineTo(-10.8 * s, headY - 11.2 * s);
+    // Signature upper-left spiky hair tuft
+    c.lineTo(-13.4 * s, headY - 12.2 * s);
+    c.lineTo(-10.2 * s, headY - 14.6 * s);
+    c.lineTo(-12.2 * s, headY - 15.8 * s);
+    c.quadraticCurveTo(-2 * s, headY - 18.8 * s, 9.2 * s, headY - 15.4 * s);
+    c.lineTo(11.2 * s, headY - 7.5 * s);
+    c.lineTo(9.8 * s, headY - 3.5 * s);
+    c.lineTo(8.2 * s, headY - 11.0 * s);
+    c.quadraticCurveTo(0, headY - 12.6 * s, -9.0 * s, headY - 10.6 * s);
+    c.lineTo(-9.6 * s, headY - 3.5 * s);
+    c.closePath();
+    c.fill();
+
+    // Full thick black beard wrapping jawline & chin to gentle point
+    c.fillStyle = '#0a0a0a';
+    c.beginPath();
+    c.moveTo(-11.0 * s, headY - 4.2 * s);
+    c.quadraticCurveTo(-11.8 * s, headY + 9.0 * s, 0, headY + 15.2 * s);
+    c.quadraticCurveTo(11.8 * s, headY + 9.0 * s, 11.0 * s, headY - 4.2 * s);
+    c.lineTo(9.2 * s, headY - 4.2 * s);
+    c.quadraticCurveTo(9.0 * s, headY + 4.8 * s, 5.2 * s, headY + 6.4 * s);
+    c.quadraticCurveTo(0, headY + 7.2 * s, -5.2 * s, headY + 6.4 * s);
+    c.quadraticCurveTo(-9.0 * s, headY + 4.8 * s, -9.2 * s, headY - 4.2 * s);
+    c.closePath();
+    c.fill();
+
+    // Thick black mustache + soul patch framing the cheerful smile
+    c.fillStyle = '#0a0a0a';
+    c.beginPath();
+    c.moveTo(-6.2 * s, headY + 7.8 * s);
+    c.quadraticCurveTo(-5.8 * s, headY + 1.4 * s, 0, headY + 1.6 * s);
+    c.quadraticCurveTo(5.8 * s, headY + 1.4 * s, 6.2 * s, headY + 7.8 * s);
+    c.lineTo(4.0 * s, headY + 8.6 * s);
+    c.quadraticCurveTo(3.6 * s, headY + 4.0 * s, 0, headY + 4.0 * s);
+    c.quadraticCurveTo(-3.6 * s, headY + 4.0 * s, -4.0 * s, headY + 8.6 * s);
+    c.closePath();
+    c.fill();
+
+    // Cheerful white-toothed smile inside the beard (upward happy curve!)
+    c.fillStyle = '#ffffff';
+    c.strokeStyle = '#0a0a0a';
+    c.lineWidth = Math.max(0.8, 0.9 * s);
+    c.beginPath();
+    c.moveTo(-3.9 * s, headY + 4.7 * s);
+    c.quadraticCurveTo(0, headY + 5.7 * s, 3.9 * s, headY + 4.7 * s);
+    c.quadraticCurveTo(0, headY + 8.7 * s, -3.9 * s, headY + 4.7 * s);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Soul patch / chin accent
+    c.fillStyle = '#0a0a0a';
+    c.fillRect(-1.3 * s, headY + 7.5 * s, 2.6 * s, 3.0 * s);
+
+    // Broad rounded cartoon nose
+    c.fillStyle = '#f6be87';
+    c.strokeStyle = '#0f172a';
+    c.lineWidth = Math.max(0.9, 1.0 * s);
+    c.beginPath();
+    c.ellipse(-0.8 * s, headY + 0.5 * s, 3.6 * s, 2.3 * s, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Expressive round white cartoon eyes (with natural periodic blink)
+    const blinking = ((time * 0.9 + 1.3) % 4.6) < 0.14;
+    for (const ex of [-4.2 * s, 3.0 * s]) {
+      const ey = headY - 4.4 * s;
+      // Eyebrow
+      c.strokeStyle = '#0a0a0a';
+      c.lineWidth = Math.max(1.1, 1.3 * s);
+      c.beginPath();
+      c.moveTo(ex - 2.3 * s, ey - 3.6 * s);
+      c.quadraticCurveTo(ex, ey - 4.5 * s, ex + 2.3 * s, ey - 3.4 * s);
+      c.stroke();
+
+      if (blinking) {
+        c.beginPath();
+        c.moveTo(ex - 2.2 * s, ey);
+        c.lineTo(ex + 2.2 * s, ey);
+        c.stroke();
+      } else {
+        c.fillStyle = '#ffffff';
+        c.strokeStyle = '#0a0a0a';
+        c.lineWidth = Math.max(0.9, 1.0 * s);
+        c.beginPath();
+        c.arc(ex, ey, 2.5 * s, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        // Crisp black pupil
+        c.fillStyle = '#0a0a0a';
+        c.beginPath();
+        c.arc(ex + 0.2 * s, ey, 1.15 * s, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    c.restore();
+  }
+
+  function drawEspressoMachine(c, mx, counterTopY, mw, mh, scale, time) {
+    const my = counterTopY - mh;
+
+    // Chrome cup-warmer rail on top + 2 tiny white demitasse cups
+    c.fillStyle = '#f8fafc';
+    roundRectPath(c, mx + mw * 0.16, my - 4.5 * scale, 5 * scale, 4.5 * scale, 1);
+    c.fill();
+    roundRectPath(c, mx + mw * 0.34, my - 4.5 * scale, 5 * scale, 4.5 * scale, 1);
+    c.fill();
+    c.strokeStyle = '#cbd5e1';
+    c.lineWidth = Math.max(1, 1.2 * scale);
+    c.beginPath();
+    c.moveTo(mx + 2, my - 2.2 * scale);
+    c.lineTo(mx + mw - 2, my - 2.2 * scale);
+    c.stroke();
+
+    // Main gleaming brass & brushed steel machine chassis
+    c.fillStyle = '#b45309';
+    roundRectPath(c, mx, my, mw, mh, 3.5);
+    c.fill();
+    c.strokeStyle = '#78350f';
+    c.lineWidth = 1;
+    c.stroke();
+
+    // Brushed stainless upper fascia + warm gold top bar
+    c.fillStyle = '#e2e8f0';
+    c.fillRect(mx + 2.5, my + 2, mw - 5, mh * 0.42);
+    c.fillStyle = '#fbbf24';
+    c.fillRect(mx + 2.5, my + 1.5, mw - 5, 3.2 * scale);
+
+    // Recessed dark brew bay + slotted drip tray
+    c.fillStyle = '#1e293b';
+    c.fillRect(mx + 3.5, my + mh * 0.46, mw - 7, mh * 0.44);
+    c.fillStyle = '#94a3b8';
+    c.fillRect(mx + 2, counterTopY - 2.8 * scale, mw - 4, 2.8 * scale);
+
+    // Analog pressure dial gauge with tiny red needle
+    const gx = mx + mw * 0.28;
+    const gy = my + mh * 0.26;
+    const gr = Math.max(2.6, 3.2 * scale);
+    c.fillStyle = '#fef3c7';
+    c.strokeStyle = '#475569';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.strokeStyle = '#dc2626';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(gx, gy);
+    c.lineTo(gx + Math.cos(-0.6 + Math.sin(time * 1.5) * 0.15) * (gr * 0.72), gy + Math.sin(-0.6) * (gr * 0.72));
+    c.stroke();
+
+    // Chrome group head + black-handled portafilter
+    const phx = mx + mw * 0.56;
+    const phy = my + mh * 0.46;
+    c.fillStyle = '#cbd5e1';
+    c.fillRect(phx - 4.5 * scale, phy, 9 * scale, 4 * scale);
+    c.fillStyle = '#0f172a';
+    c.fillRect(phx - 3 * scale, phy + 3.5 * scale, 6 * scale, 2.6 * scale);
+    // Portafilter handle jutting right
+    c.strokeStyle = '#0f172a';
+    c.lineWidth = Math.max(1.8, 2.1 * scale);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(phx + 3 * scale, phy + 4.8 * scale);
+    c.lineTo(phx + 10 * scale, phy + 6.5 * scale);
+    c.stroke();
+
+    // Tiny espresso cup catching rich crema shot
+    c.fillStyle = '#f8fafc';
+    roundRectPath(c, phx - 3.2 * scale, counterTopY - 7.8 * scale, 6.4 * scale, 5.2 * scale, 1.5);
+    c.fill();
+    // Thin dark espresso stream
+    c.strokeStyle = '#78350f';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(phx, phy + 6.1 * scale);
+    c.lineTo(phx, counterTopY - 7.8 * scale);
+    c.stroke();
+
+    // Angled chrome steam wand on right side
+    c.strokeStyle = '#e2e8f0';
+    c.lineWidth = Math.max(1.2, 1.5 * scale);
+    c.beginPath();
+    c.moveTo(mx + mw - 3.5 * scale, my + mh * 0.42);
+    c.lineTo(mx + mw + 2.5 * scale, my + mh * 0.72);
+    c.stroke();
+
+    // Animated rising steam wisps from espresso machine
+    for (const s of espressoSteam) {
+      const sx = mx + mw * 0.55 + s.xOff * 0.55 + Math.sin(time * 2.8 + s.phase) * s.curl;
+      const sy = my - 4 - s.life * 24 * scale;
+      const alpha = Math.sin(s.life * Math.PI) * 0.34;
+      c.fillStyle = `rgba(248, 250, 252, ${alpha})`;
+      c.beginPath();
+      c.arc(sx, sy, (2.0 + s.life * 3.8) * scale, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  function drawV60PourOver(c, vx, counterTopY, scale, time) {
+    c.save();
+    // 1. Glass Range Server / Carafe at bottom
+    const cw = 15 * scale;
+    const ch = 12 * scale;
+    const baseY = counterTopY;
+
+    // Carafe handle on right
+    c.strokeStyle = 'rgba(226, 232, 240, 0.8)';
+    c.lineWidth = Math.max(1.3, 1.6 * scale);
+    c.beginPath();
+    c.arc(vx + cw * 0.48, baseY - ch * 0.52, 3.4 * scale, -Math.PI * 0.45, Math.PI * 0.45);
+    c.stroke();
+
+    // Carafe glass body (trapezoid flask)
+    c.fillStyle = 'rgba(226, 232, 240, 0.28)';
+    c.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+    c.lineWidth = Math.max(1, 1.1 * scale);
+    c.beginPath();
+    c.moveTo(vx - cw * 0.34, baseY - ch);
+    c.lineTo(vx + cw * 0.34, baseY - ch);
+    c.lineTo(vx + cw * 0.52, baseY - 1);
+    c.lineTo(vx - cw * 0.52, baseY - 1);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Rich amber-brown brewed coffee inside carafe
+    c.fillStyle = '#78350f';
+    c.beginPath();
+    c.moveTo(vx - cw * 0.42, baseY - ch * 0.52);
+    c.lineTo(vx + cw * 0.42, baseY - ch * 0.52);
+    c.lineTo(vx + cw * 0.49, baseY - 1.5);
+    c.lineTo(vx - cw * 0.49, baseY - 1.5);
+    c.closePath();
+    c.fill();
+    // Specular glass highlight
+    c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(vx - cw * 0.26, baseY - ch * 0.85);
+    c.lineTo(vx - cw * 0.36, baseY - 2.5);
+    c.stroke();
+
+    // Animated drip falling from V60 cone into carafe
+    const dripPhase = (time * 1.9) % 1;
+    c.fillStyle = '#92400e';
+    c.beginPath();
+    c.arc(vx, baseY - ch + dripPhase * (ch * 0.46), 1.1 * scale, 0, Math.PI * 2);
+    c.fill();
+
+    // 2. Iconic Conical White Ceramic Hario V60 Dripper seated on carafe
+    const coneBottomY = baseY - ch;
+    const coneH = 10.5 * scale;
+    const coneTopW = 14.5 * scale;
+
+    // White paper filter peeking above V60 rim + dark coffee bloom
+    c.fillStyle = '#fefce8';
+    c.beginPath();
+    c.moveTo(vx - coneTopW * 0.44, coneBottomY - coneH);
+    c.lineTo(vx - coneTopW * 0.30, coneBottomY - coneH - 3.2 * scale);
+    c.lineTo(vx + coneTopW * 0.38, coneBottomY - coneH - 2.6 * scale);
+    c.lineTo(vx + coneTopW * 0.44, coneBottomY - coneH);
+    c.closePath();
+    c.fill();
+
+    // Ceramic V60 base collar
+    c.fillStyle = '#f8fafc';
+    c.fillRect(vx - cw * 0.44, coneBottomY - 1.8 * scale, cw * 0.88, 2.2 * scale);
+
+    // Conical white V60 body
+    c.fillStyle = '#f8fafc';
+    c.strokeStyle = '#64748b';
+    c.lineWidth = Math.max(0.9, 1.0 * scale);
+    c.beginPath();
+    c.moveTo(vx - coneTopW * 0.5, coneBottomY - coneH);
+    c.lineTo(vx + coneTopW * 0.5, coneBottomY - coneH);
+    c.lineTo(vx + 2.4 * scale, coneBottomY - 1.2 * scale);
+    c.lineTo(vx - 2.4 * scale, coneBottomY - 1.2 * scale);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Signature V60 spiral ribs (subtle diagonal lines on cone)
+    c.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+    c.lineWidth = 0.8;
+    for (const rx of [-0.26, 0, 0.26]) {
+      c.beginPath();
+      c.moveTo(vx + coneTopW * rx, coneBottomY - coneH + 1.5);
+      c.quadraticCurveTo(vx + coneTopW * (rx * 0.65 + 0.08), coneBottomY - coneH * 0.48, vx + rx * 4 * scale, coneBottomY - 2 * scale);
+      c.stroke();
+    }
+
+    // V60 side ring handle
+    c.strokeStyle = '#f8fafc';
+    c.lineWidth = Math.max(1.3, 1.6 * scale);
+    c.beginPath();
+    c.arc(vx + coneTopW * 0.46, coneBottomY - coneH * 0.56, 2.6 * scale, -Math.PI * 0.5, Math.PI * 0.5);
+    c.stroke();
+
+    // Gentle rising aroma steam wisp above V60
+    const steamY = coneBottomY - coneH - 6 * scale - ((time * 10) % 10) * scale;
+    const steamA = 0.28 * (1 - ((time * 10) % 10) / 10);
+    c.strokeStyle = `rgba(248, 250, 252, ${steamA})`;
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(vx + Math.sin(time * 3) * 1.5, steamY + 5 * scale);
+    c.quadraticCurveTo(vx - 2, steamY + 2 * scale, vx + Math.cos(time * 3) * 1.5, steamY);
+    c.stroke();
+
+    c.restore();
+  }
+
+  function drawSiphonBrewer(c, sx, counterTopY, scale, time) {
+    c.save();
+    const baseY = counterTopY;
+
+    // 1. Metal Stand Base & Vertical Support Post
+    c.fillStyle = '#334155';
+    roundRectPath(c, sx - 8.5 * scale, baseY - 2.6 * scale, 17 * scale, 2.6 * scale, 1);
+    c.fill();
+    // Vertical brass/steel stand post on right
+    c.strokeStyle = '#d97706';
+    c.lineWidth = Math.max(1.4, 1.8 * scale);
+    c.beginPath();
+    c.moveTo(sx + 6.5 * scale, baseY - 2.4 * scale);
+    c.lineTo(sx + 6.5 * scale, baseY - 22 * scale);
+    c.lineTo(sx + 1.5 * scale, baseY - 22 * scale);
+    c.stroke();
+    // Angled black siphon handle on right
+    c.strokeStyle = '#0f172a';
+    c.lineWidth = Math.max(1.8, 2.2 * scale);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(sx + 6.5 * scale, baseY - 19 * scale);
+    c.lineTo(sx + 11.2 * scale, baseY - 11.5 * scale);
+    c.stroke();
+
+    // 2. Alcohol / Halogen Burner & Flickering Blue-Orange Flame under lower bulb
+    c.fillStyle = '#94a3b8';
+    roundRectPath(c, sx - 3.6 * scale, baseY - 6.2 * scale, 7.2 * scale, 3.8 * scale, 1.2);
+    c.fill();
+    const flick = Math.sin(time * 12.5) * 0.8 * scale;
+    // Orange outer flame
+    c.fillStyle = 'rgba(251, 146, 60, 0.9)';
+    c.beginPath();
+    c.ellipse(sx + flick * 0.25, baseY - 8.2 * scale, 2.1 * scale, 2.8 * scale, 0, 0, Math.PI * 2);
+    c.fill();
+    // Bright blue inner burner core
+    c.fillStyle = '#38bdf8';
+    c.beginPath();
+    c.ellipse(sx, baseY - 7.6 * scale, 1.1 * scale, 1.6 * scale, 0, 0, Math.PI * 2);
+    c.fill();
+
+    // 3. Lower Glass Bulb (glowing amber liquid heated from below)
+    const lowerY = baseY - 14.5 * scale;
+    const lowerR = 5.8 * scale;
+    c.fillStyle = 'rgba(226, 232, 240, 0.26)';
+    c.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+    c.lineWidth = Math.max(1, 1.1 * scale);
+    c.beginPath();
+    c.arc(sx, lowerY, lowerR, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Warm illuminated amber-orange liquid in lower half of bulb
+    c.fillStyle = 'rgba(217, 119, 6, 0.82)';
+    c.beginPath();
+    c.arc(sx, lowerY, lowerR - 0.8, 0.15, Math.PI - 0.15);
+    c.closePath();
+    c.fill();
+
+    // 4. Thin Vertical Glass Siphon Tube & Black Rubber Gasket Collar
+    c.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+    c.lineWidth = Math.max(1.2, 1.4 * scale);
+    c.beginPath();
+    c.moveTo(sx, lowerY + lowerR * 0.55);
+    c.lineTo(sx, baseY - 24 * scale);
+    c.stroke();
+    // Rubber seal collar between bulbs
+    c.fillStyle = '#1e293b';
+    roundRectPath(c, sx - 3.2 * scale, baseY - 22.8 * scale, 6.4 * scale, 3.2 * scale, 1);
+    c.fill();
+
+    // 5. Upper Glass Chamber (classic hourglass vacuum coffee top!)
+    const upperBottomY = baseY - 22.4 * scale;
+    const upperTopY = baseY - 35.5 * scale;
+    const upperW = 10.6 * scale;
+
+    c.fillStyle = 'rgba(226, 232, 240, 0.26)';
+    c.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+    c.lineWidth = Math.max(1, 1.1 * scale);
+    c.beginPath();
+    c.moveTo(sx - upperW * 0.5, upperTopY);
+    c.lineTo(sx + upperW * 0.5, upperTopY);
+    c.lineTo(sx + upperW * 0.44, upperBottomY - 3.2 * scale);
+    c.quadraticCurveTo(sx + upperW * 0.22, upperBottomY, sx, upperBottomY);
+    c.quadraticCurveTo(sx - upperW * 0.22, upperBottomY, sx - upperW * 0.44, upperBottomY - 3.2 * scale);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Dark bubbling brewed coffee inside upper chamber
+    c.fillStyle = 'rgba(120, 53, 15, 0.9)';
+    c.beginPath();
+    c.moveTo(sx - upperW * 0.45, upperBottomY - 8.2 * scale);
+    c.lineTo(sx + upperW * 0.45, upperBottomY - 8.2 * scale);
+    c.lineTo(sx + upperW * 0.42, upperBottomY - 3.2 * scale);
+    c.quadraticCurveTo(sx, upperBottomY - 0.3 * scale, sx - upperW * 0.42, upperBottomY - 3.2 * scale);
+    c.closePath();
+    c.fill();
+
+    // Animated vacuum bubbles rising in the upper siphon chamber!
+    for (let i = 0; i < 3; i += 1) {
+      const bLife = (time * 1.6 + i * 0.33) % 1;
+      const bx = sx + Math.sin(time * 4 + i * 2.1) * (upperW * 0.22);
+      const by = upperBottomY - 2.5 * scale - bLife * 5.6 * scale;
+      c.fillStyle = `rgba(254, 243, 199, ${0.75 * (1 - bLife)})`;
+      c.beginPath();
+      c.arc(bx, by, (0.9 + (1 - bLife) * 0.6) * scale, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // Siphon top lid rim + glass specular gleam
+    c.fillStyle = '#334155';
+    roundRectPath(c, sx - upperW * 0.54, upperTopY - 1.6 * scale, upperW * 1.08, 2.0 * scale, 1);
+    c.fill();
+    c.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(sx - upperW * 0.34, upperTopY + 2 * scale);
+    c.lineTo(sx - upperW * 0.32, upperBottomY - 4 * scale);
+    c.stroke();
+
+    c.restore();
+  }
+
+  const BARISTA_COFFEE_QUIPS = [
+    'Grind finer? Always.',
+    '9 bars of pressure, 0 bugs',
+    'Siphon: coffee or chemistry?',
+    'Blooming the V60... patience!',
+    'Decaf? That is a 404 here.',
+    'No deploy before espresso!',
+    'Dialing in the single origin...',
+    'Channeling? Must be a merge bug',
+    'Latte art? Best I got is a blob',
+    'Tasting notes: ship-it & cocoa',
+    'V60 pour-over: pure liquid zen',
+    'Siphon brew: science you drink',
+  ];
+
+  function drawBaristaSpeechBubble(c, anchorX, headTopY, scale, time, coffeeRect) {
+    const slotDuration = 6.2;
+    const idx = Math.floor(time / slotDuration) % BARISTA_COFFEE_QUIPS.length;
+    const phase = (time % slotDuration) / slotDuration;
+    // Stay crisp & visible most of the slot with a gentle fade transition between quips
+    let alpha = 1;
+    if (phase < 0.06) {
+      alpha = phase / 0.06;
+    } else if (phase > 0.88 && phase < 0.94) {
+      alpha = (0.94 - phase) / 0.06;
+    } else if (phase >= 0.94) {
+      alpha = 0;
+    }
+    if (alpha <= 0.02) return;
+
+    const text = BARISTA_COFFEE_QUIPS[idx];
+    c.save();
+    c.globalAlpha = alpha;
+    const fontSize = Math.max(9, Math.round(10.2 * scale));
+    c.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    const tw = c.measureText(text).width;
+    const bw = tw + 16;
+    const bh = fontSize + 10;
+
+    const minX = coffeeRect ? coffeeRect.x + 8 : anchorX - bw * 0.5;
+    const maxX = coffeeRect ? coffeeRect.x + coffeeRect.w - bw - 8 : anchorX - bw * 0.5;
+    let bx = Math.max(minX, Math.min(Math.max(minX, maxX), anchorX - bw * 0.5));
+    let by = headTopY - bh - 9;
+
+    // In compact vertical layout, if the bubble would touch the marquee sign, tuck it neatly left of Rob's head
+    const signBottomLimit = coffeeRect ? coffeeRect.y + (coffeeRect.wallY - coffeeRect.y) * 0.44 : 0;
+    let sidePointer = false;
+    if (coffeeRect && by < signBottomLimit) {
+      by = Math.max(coffeeRect.y + 6, headTopY + 2);
+      const leftBx = anchorX - bw - 18 * scale;
+      if (leftBx >= minX) {
+        bx = leftBx;
+        sidePointer = true;
+      } else {
+        by = Math.max(coffeeRect.y + 6, headTopY - bh - 6);
+      }
+    }
+
+    // Gentle floating motion
+    by += Math.sin(time * 2.4) * 1.1;
+
+    if (appState.sketchMode) {
+      c.fillStyle = '#fef3c7';
+      roundRectPath(c, bx, by, bw, bh, 8);
+      c.fill();
+      c.strokeStyle = '#1e293b';
+      c.lineWidth = 1.4;
+      c.stroke();
+
+      c.fillStyle = '#fef3c7';
+      c.beginPath();
+      if (sidePointer) {
+        c.moveTo(bx + bw - 0.5, by + bh * 0.5 - 4);
+        c.lineTo(bx + bw - 0.5, by + bh * 0.5 + 4);
+        c.lineTo(bx + bw + 6, by + bh * 0.5);
+      } else {
+        const tailX = Math.max(bx + 10, Math.min(bx + bw - 10, anchorX));
+        c.moveTo(tailX - 4.5, by + bh - 0.5);
+        c.lineTo(tailX + 4.5, by + bh - 0.5);
+        c.lineTo(tailX, by + bh + 5.5);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      c.fillStyle = '#1e293b';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(text, bx + bw * 0.5, by + bh * 0.52);
+    } else {
+      c.fillStyle = 'rgba(255, 251, 235, 0.96)';
+      roundRectPath(c, bx, by, bw, bh, 8);
+      c.fill();
+      c.strokeStyle = '#d97706';
+      c.lineWidth = 1.5;
+      c.stroke();
+
+      c.fillStyle = 'rgba(255, 251, 235, 0.96)';
+      c.beginPath();
+      if (sidePointer) {
+        c.moveTo(bx + bw - 0.5, by + bh * 0.5 - 4);
+        c.lineTo(bx + bw - 0.5, by + bh * 0.5 + 4);
+        c.lineTo(bx + bw + 6, by + bh * 0.5);
+      } else {
+        const tailX = Math.max(bx + 10, Math.min(bx + bw - 10, anchorX));
+        c.moveTo(tailX - 4.5, by + bh - 0.5);
+        c.lineTo(tailX + 4.5, by + bh - 0.5);
+        c.lineTo(tailX, by + bh + 5.5);
+      }
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = '#451a03';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(text, bx + bw * 0.5, by + bh * 0.52);
+    }
+    c.restore();
+  }
+
+  function drawEspressoCounter(c, ct, scale, time, coffeeRect) {
+    c.save();
+    const counterTopY = ct.y - 4;
+
+    // 1. Barista Rob standing proudly behind the specialty coffee bar!
+    // Clamp headroom so his head stays cleanly below the "COCOA & CODE" marquee sign in both layouts
+    const headroom = coffeeRect ? Math.max(46, counterTopY - (coffeeRect.y + (coffeeRect.wallY - coffeeRect.y) * 0.44)) : 96;
+    const baristaScale = Math.min(scale * 1.12, headroom / 58);
+    const baristaX = ct.x + ct.w * 0.44;
+    drawBaristaRob(c, baristaX, counterTopY + 3, baristaScale, time);
+
+    // 2. Counter shadow
     c.fillStyle = 'rgba(0, 0, 0, 0.32)';
     c.fillRect(ct.x + 3, ct.y + ct.h - 2, ct.w, 8);
 
@@ -7361,50 +8426,62 @@
     c.lineWidth = 1;
     c.stroke();
 
-    // Marble/cream counter top
-    c.fillStyle = '#d6c7b2';
-    roundRectPath(c, ct.x - 3, ct.y - 4, ct.w + 6, 8, 3);
-    c.fill();
-
-    // Gleaming Brass Espresso Machine
-    const mx = ct.x + ct.w * 0.28;
-    const my = ct.y - 24 * scale;
-    const mw = Math.min(34 * scale, ct.w * 0.44);
-    const mh = 21 * scale;
-
-    c.fillStyle = '#b45309';
-    roundRectPath(c, mx, my, mw, mh, 4);
-    c.fill();
-    c.fillStyle = '#fbbf24';
-    c.fillRect(mx + 3, my + 2, mw - 6, 5 * scale);
-    // Espresso dial gauge
-    c.fillStyle = '#fef3c7';
-    c.beginPath();
-    c.arc(mx + mw * 0.5, my + mh * 0.45, 3.2 * scale, 0, Math.PI * 2);
-    c.fill();
-    // Portafilter spout
-    c.fillStyle = '#1e293b';
-    c.fillRect(mx + mw * 0.38, my + mh * 0.65, mw * 0.24, 5 * scale);
-
-    // Stacked ceramic cocoa mugs on counter
-    const mugX = ct.x + ct.w * 0.72;
-    c.fillStyle = '#dc2626';
-    roundRectPath(c, mugX, ct.y - 11 * scale, 8 * scale, 8 * scale, 2);
-    c.fill();
-    c.fillStyle = '#f8fafc';
-    roundRectPath(c, mugX + 9 * scale, ct.y - 11 * scale, 8 * scale, 8 * scale, 2);
-    c.fill();
-
-    // Animated rising steam wisps from espresso machine
-    for (const s of espressoSteam) {
-      const sx = mx + mw * 0.5 + s.xOff * 0.6 + Math.sin(time * 2.8 + s.phase) * s.curl;
-      const sy = my - 2 - s.life * 28 * scale;
-      const alpha = Math.sin(s.life * Math.PI) * 0.34;
-      c.fillStyle = `rgba(248, 250, 252, ${alpha})`;
+    // Subtle vertical wood slats on counter front
+    c.strokeStyle = 'rgba(20, 10, 4, 0.35)';
+    c.lineWidth = 1;
+    const slatStep = Math.max(12, ct.w / 10);
+    for (let sx = ct.x + slatStep; sx < ct.x + ct.w - 4; sx += slatStep) {
       c.beginPath();
-      c.arc(sx, sy, (2.2 + s.life * 4.5) * scale, 0, Math.PI * 2);
-      c.fill();
+      c.moveTo(sx, ct.y + 4);
+      c.lineTo(sx, ct.y + ct.h - 2);
+      c.stroke();
     }
+
+    // Small brass "BARISTA ROB" plaque on the front of the timber counter
+    if (ct.w >= 90 && ct.h >= 20) {
+      const pw = Math.min(ct.w * 0.52, 82 * scale);
+      const ph = Math.min(ct.h * 0.52, 13 * scale);
+      const px = ct.x + (ct.w - pw) * 0.5;
+      const py = ct.y + (ct.h - ph) * 0.56;
+      c.fillStyle = '#29150d';
+      roundRectPath(c, px, py, pw, ph, 2.5);
+      c.fill();
+      c.strokeStyle = '#d97706';
+      c.lineWidth = 1;
+      c.stroke();
+      c.fillStyle = '#fde68a';
+      c.font = `700 ${Math.max(7, Math.round(7.8 * scale))}px system-ui, -apple-system, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('BARISTA ROB', px + pw * 0.5, py + ph * 0.54);
+    }
+
+    // Marble/cream counter top
+    c.fillStyle = '#e5dcc8';
+    roundRectPath(c, ct.x - 3, counterTopY, ct.w + 6, 8, 3);
+    c.fill();
+    c.strokeStyle = 'rgba(120, 53, 15, 0.35)';
+    c.lineWidth = 1;
+    c.stroke();
+
+    // 3. Left: Pro Brass & Steel Espresso Machine with gauge, portafilter, cup & steam
+    const equipScale = Math.min(scale, ct.w / 148);
+    const mw = Math.min(44 * equipScale, ct.w * 0.30);
+    const mh = 24 * equipScale;
+    const mx = ct.x + ct.w * 0.04;
+    drawEspressoMachine(c, mx, counterTopY, mw, mh, equipScale, time);
+
+    // 4. Center-Right: Hario V60 Pour-Over Dripper + Glass Carafe
+    const vx = ct.x + ct.w * 0.64;
+    drawV60PourOver(c, vx, counterTopY, equipScale, time);
+
+    // 5. Right: Glass Siphon / Syphon Vacuum Coffee Brewer with Burner Flame
+    const sx = ct.x + ct.w * 0.86;
+    drawSiphonBrewer(c, sx, counterTopY, equipScale, time);
+
+    // 6. Rotating coffee-humor speech bubble above Barista Rob
+    const robHeadTopY = counterTopY + 3 - 57 * baristaScale;
+    drawBaristaSpeechBubble(c, baristaX, robHeadTopY, scale, time, coffeeRect);
 
     c.restore();
   }
@@ -8852,6 +9929,40 @@
   if (whiteboardModalCloseEl) {
     whiteboardModalCloseEl.addEventListener('click', closeWhiteboardModal);
   }
+  if (vsmProgressPillEl) {
+    vsmProgressPillEl.addEventListener('click', () => {
+      if (appState.vsmOpen) {
+        closeVsmModal();
+      } else {
+        openVsmModal();
+      }
+    });
+  }
+  if (vsmModalEl) {
+    vsmModalEl.addEventListener('click', (ev) => {
+      if (ev.target === vsmModalEl) {
+        closeVsmModal();
+      }
+    });
+    vsmModalEl.addEventListener('close', () => {
+      appState.vsmOpen = false;
+    });
+  }
+  if (vsmModalCloseEl) {
+    vsmModalCloseEl.addEventListener('click', closeVsmModal);
+  }
+  if (vsmPaperToggleEl) {
+    vsmPaperToggleEl.addEventListener('click', () => {
+      appState.vsmSimulatePaper = !appState.vsmSimulatePaper;
+      if (appState.latestValueStream) {
+        renderVsmModal(appState.latestValueStream);
+        if (vsmProgressPillEl) {
+          const eff = computeEffectiveVsm(appState.latestValueStream, appState.vsmSimulatePaper);
+          vsmProgressPillEl.textContent = `VSM · ${eff.asIsTouch}m→${eff.toBeTouch}m · ${eff.asIsWait}d→${eff.toBeWait}d`;
+        }
+      }
+    });
+  }
   if (btnWbZoomIn) {
     btnWbZoomIn.addEventListener('click', () => stepWhiteboardZoom(1));
   }
@@ -8889,6 +10000,9 @@
     if (ev.key === 'Escape') {
       if (appState.whiteboardOpen) {
         closeWhiteboardModal();
+      }
+      if (appState.vsmOpen) {
+        closeVsmModal();
       }
       closeInspectDrawer();
       if (projectFilterPopoverEl && !projectFilterPopoverEl.hidden) {

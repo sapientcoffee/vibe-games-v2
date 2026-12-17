@@ -155,9 +155,9 @@ def default_polyglot_four_slice_plan(app_name="Alberta Direct", include_adk=True
                     "Build backend/server.py and backend/persona_seed.json on port 8000 holding "
                     "in-memory CITIZEN_STATE (with plan_status and 3-stage research -> plan_review -> execution flow), "
                     "GET /api/health, GET /workflow-state, POST /webhook/proactive-trigger, "
-                    "POST /consent/approve invoking idempotent ministry handlers, POST /appointments/book for "
+                    "POST /consent/approve invoking idempotent ministry handlers and recalculating value_stream rollups, POST /appointments/book for "
                     "in-person or human-interaction steps, POST /paper-form/select for pre-populated printable paper forms "
-                    "on cross-ministry/federal data sharing, 1 live public Alberta Open Data proxy, "
+                    "on cross-ministry/federal data sharing (honestly reflecting paper_mail_wait_days), 1 live public Alberta Open Data proxy, "
                     "and 3-5 mocked transactional ministry endpoints guarded by _verify_consent_grant (HTTP 403) "
                     "with rich OpenAPI docstrings and CORS for :3000/:8081."
                 ),

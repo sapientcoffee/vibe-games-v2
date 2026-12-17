@@ -86,7 +86,7 @@ When Run 1 returns cleanly with `status: "paused_at_plan_review_gate"`:
 2. Write `<Artifact Directory Path>/plan_review.md` with `ArtifactMetadata: { UserFacing: true, RequestFeedback: true, Summary: "..." }` presenting:
    - Synthesized **As-Is Today vs. To-Be Agentic CUJ** summary (Definition of Done, core bureaucratic traps, Key Graph Pattern, and Hero UI Payoff from `docs/CUJ_BLUEPRINT.md`)
    - Locked personas, 3-5 mocked transactional FastAPI ministry routes (with `_verify_consent_grant` `HTTP 403` guard), and optional Open Data route (if enabled)
-   - Key `docs/STATE_CONTRACT.json` fields (`messages[]`, `demo_chat_replies[]`, `active_cases[]`, `steps[]`, `appointments[]`, `pending_consent`, `qr_express_pass`, `conflicts[]`, `audit_receipts`) powering both **Demo Mode** and **Live Mode** in plain language without bare acronyms
+   - Key `docs/STATE_CONTRACT.json` fields (`messages[]`, `demo_chat_replies[]`, `active_cases[]`, `steps[]` with `vsm`, top-level `value_stream` As-Is vs. To-Be rollup, `appointments[]`, `pending_consent`, `qr_express_pass`, `conflicts[]`, `audit_receipts`) powering both **Demo Mode** and **Live Mode** in plain language without bare acronyms
    - Fixed Wave 1 directory & port map (`backend/:8000`, `alberta-direct/:8081` if `include_adk=true`, `frontend/:3000`, `alberta-gov-plugin/ ui://`)
 3. Wait for the user to approve (click **Proceed**) or request edits. If the user requests edits, apply them directly to `docs/CUJ_BLUEPRINT.md`, `docs/SPEC.md`, or `docs/STATE_CONTRACT.json` first.
 4. Once approved, launch **Run 2** with `"resume_from": "build"` (keeping `"interactive_checkpoint": true` and all other `Args` identical).

@@ -193,3 +193,31 @@ test('index.html does not require an external demo_state.js route (works without
   assert.doesNotMatch(htmlSrc, /demo_state\.js/);
   assert.match(htmlSrc, /Polish &amp; QA/);
 });
+
+test('Demo Mode exposes live-evolving Value Stream Mapping telemetry and modal UI hooks', () => {
+  const { buildUnifiedDemoState } = loadUnifiedDemoStateBuilder();
+  const sIdeate = buildUnifiedDemoState(2.0, { nowMs: 1_700_000_002_000 });
+  const sPlan = buildUnifiedDemoState(10.0, { nowMs: 1_700_000_010_000 });
+  const sBuild = buildUnifiedDemoState(20.0, { nowMs: 1_700_000_020_000 });
+  const sDone = buildUnifiedDemoState(35.0, { nowMs: 1_700_000_035_000 });
+
+  assert.equal(sIdeate.valueStream.status, 'researching');
+  assert.equal(sPlan.valueStream.status, 'locked');
+  assert.equal(sBuild.valueStream.status, 'building');
+  assert.equal(sDone.valueStream.status, 'verified');
+
+  assert.equal(sDone.valueStream.as_is.touch_minutes, 95);
+  assert.equal(sDone.valueStream.to_be.touch_minutes, 4);
+  assert.equal(sDone.valueStream.as_is.wait_days, 28);
+  assert.equal(sDone.valueStream.to_be.wait_days, 0);
+  assert.equal(sDone.valueStream.savings.statutory_guardrails_preserved, 2);
+  assert.equal(sDone.valueStream.steps.length, 4);
+
+  const htmlSrc = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const stageSrc = fs.readFileSync(path.join(__dirname, 'stage.js'), 'utf8');
+  assert.match(htmlSrc, /id="vsm-progress-pill"/);
+  assert.match(htmlSrc, /id="vsm-modal"/);
+  assert.match(htmlSrc, /id="vsm-paper-toggle"/);
+  assert.match(stageSrc, /function renderVsmModal\(/);
+  assert.match(stageSrc, /function openVsmModal\(/);
+});

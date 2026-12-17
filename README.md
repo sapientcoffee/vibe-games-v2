@@ -50,7 +50,7 @@ Open your target project folder in Antigravity Hub and run:
 | Phase | What Happens | Checkpoint |
 | :--- | :--- | :--- |
 | **0. Kickoff** | Hardlinks pre-warmed caches, probes a working Gemini model into `.env` + `alberta-direct/.env`, and asks 1 quick scoping question. | Scope confirmed |
-| **1. Plan** | Runs `cuj-researcher` (`include_cuj_research=true` default, or reuses existing `docs/CUJ_BLUEPRINT.md` from `/vibe-cuj`) to map real As-Is friction -> To-Be Agentic CUJ, then locks `docs/SPEC.md` (`<= 90` lines), `docs/STATE_CONTRACT.json`, and a blank `docs/FEEDBACK.md`. | **HITL Plan Gate** (`plan_review.md`) before any code is written |
+| **1. Plan** | Runs `cuj-researcher` (`include_cuj_research=true` default, or reuses existing `docs/CUJ_BLUEPRINT.md` from `/vibe-cuj`) to map real As-Is friction + Value Stream baselines -> To-Be Agentic CUJ, then locks `docs/SPEC.md` (`<= 90` lines), `docs/STATE_CONTRACT.json` (with deterministically normalized `value_stream` rollups via `scripts/vsm_metrics.py`), and a blank `docs/FEEDBACK.md`. | **HITL Plan Gate** (`plan_review.md`) before any code is written |
 | **2. Parallel Build** | Builds all 4 slices concurrently and boots each service live as soon as its slice finishes, followed by a 3s DOM check and MCP verification. | **Interactive Testing Pause** with all servers running |
 | **3. On-Demand Polish** | Test the app yourself and drop notes into `docs/FEEDBACK.md` (`[backend]`, `[adk]`, `[frontend]`, `[mcp]`). Resume with `polish` to apply fixes and reload only modified services. | Ready to demo |
 
@@ -60,7 +60,7 @@ Open your target project folder in Antigravity Hub and run:
 | :--- | :--- | :--- | :--- |
 | **1. Backend Hub** | `backend/` | `http://127.0.0.1:8000` | Shared FastAPI state, `/api/health`, `/workflow/run`, `/consent/approve`, and 3-5 mocked ministry APIs with HTTP 403 consent guards. |
 | **2. ADK 2.x Agent** | `alberta-direct/` | `http://127.0.0.1:8081` | Google ADK 2.x `Workflow` (`adk web`) using lazy `OpenAPIToolset` against `:8000/openapi.json` and native HITL confirmation callbacks. |
-| **3. Citizen Portal** | `frontend/` | `http://127.0.0.1:3000` | Official Government of Alberta React 19 + Tailwind v4 UI (`Home` 3-stage research -> plan -> execute chat expanding to `40/60` split, collapsible `Active Cases`, plain-language copy, Citizen Approval Gate, appointment booking, printable paper forms, 3-tab Receipts drawer, `Alt+R` Reset). |
+| **3. Citizen Portal** | `frontend/` | `http://127.0.0.1:3000` | Official Government of Alberta React 19 + Tailwind v4 UI (`Home` 3-stage research -> plan -> execute chat expanding to `40/60` split, plain-language time-saved strip, collapsible `Active Cases`, Citizen Approval Gate, appointment booking, printable paper forms with postal-wait transparency, 3-tab Receipts drawer with Sawtooth Value Stream Map, `Alt+R` Reset). |
 | **4. MCP App Plugin** | `alberta-gov-plugin/` | `stdio` + `ui://` | Deliverable SEP-1865 Antigravity MCP App plugin synced to `:8000/workflow-state`. |
 
 **Demo Mode vs. Live Mode:** The Citizen Portal header includes an explicit **`Demo | Live`** switch. **Demo Mode** runs offline from `docs/STATE_CONTRACT.json` with zero backend required. **Live Mode** talks directly to `:8000` and `:8081` and shows an explicit error banner if either service is unreachable (never silently faking live responses).
